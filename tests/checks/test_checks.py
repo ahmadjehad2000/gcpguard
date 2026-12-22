@@ -1,3 +1,4 @@
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -24,13 +25,28 @@ def every_case() -> Iterator[Any]:
                 yield pytest.param(check, answer, case, id=f"{check}-{answer}-{i}")
 
 
-@pytest.mark.parametrize(("name", "answer", "case"), every_case())
+@pytest.mark.parametrize(("name", "answer", "case"), list(every_case()))
 def test_case(name: str, answer: str, case: dict[str, Any], tmp_path: Path) -> None:
     context = build(tmp_path, CHECKS[name], case)
     results = run_check(CHECKS[name], context)
     # The first asset is the one in question. Others belong to the scenario.
     subject = [r for r in results if r.resource.name.endswith("/r0")] or results
     assert worst(r.status for r in subject) is Status[answer.upper()], results
+
+
+FACTS = re.compile(
+    r"runs? as |is not set$|supported until|days old$|ends on|renews it|starts at|enforced (?:on|by)"
+    r"|collects them$|no public address$"
+)
+
+
+@pytest.mark.parametrize(("name", "answer", "case"), list(every_case()))
+def test_a_pass_never_describes_a_problem(
+    name: str, answer: str, case: dict[str, Any], tmp_path: Path
+) -> None:
+    for result in run_check(CHECKS[name], build(tmp_path, CHECKS[name], case)):
+        if result.status is Status.PASS and result.detail:
+            assert FACTS.search(result.detail), result.detail
 
 
 def test_every_check_has_all_three_answers() -> None:
@@ -60,8 +76,9 @@ def test_extract_reaches_into_lists_and_reports_what_is_missing() -> None:
 
     data = {"a": [{"b": {"c": 1}}, {"b": {}}, {}]}
     assert list(extract(data, "a[].b.c")) == [1, MISSING, MISSING]
-    assert list(extract(data, "x[].b")) == [MISSING]
-    assert list(extract({"a": []}, "a[].b")) == [MISSING]
+    assert list(extract(data, "x[].b")) == []
+    assert list(extract({"a": []}, "a[].b")) == []
+    assert list(extract(data, "x.b")) == [MISSING]
 
 
 GOOD = {

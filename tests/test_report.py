@@ -1,6 +1,8 @@
 import random
+from collections import Counter
 from datetime import UTC, date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from demo import ORG, demo_cloud
@@ -9,12 +11,13 @@ from fakecloud import FakeCloud
 from world import FakeClock, direct_call
 
 from gcpguard.checks.engine import load_checks, types_to_read
-from gcpguard.model import Status
-from gcpguard.report import Settings, evaluate, save_score
+from gcpguard.model import Completeness, Evidence, Resource, Status, accept, decide, score
+from gcpguard.report import Report, Settings, evaluate, save_score
 from gcpguard.review.exceptions import RiskException
 from gcpguard.scan.session import scan
 from gcpguard.store import Snapshot
 
+FULL = (Evidence("u", Completeness.COMPLETE),)
 NOW = datetime(2027, 1, 10, tzinfo=UTC)
 
 
@@ -86,3 +89,26 @@ def test_an_empty_snapshot_says_that_nothing_was_checked(tmp_path: Path, empty: 
         report = evaluate(snap, now=NOW)
     assert not report.complete and report.exit_code == 2
     assert "PASS" not in {r.status for r in report.results}
+
+
+@pytest.mark.parametrize(
+    ("status", "maybe", "words"),
+    [
+        (Status.FAIL, True, "There may be one way"),
+        (Status.FAIL, False, "No takeover path was found"),
+        (Status.EXCEPTED, False, "Accepted for now: 1 risk"),
+        (Status.PASS, False, "Every check passed"),
+    ],
+)
+def test_the_verdict_never_says_more_than_was_proven(
+    status: Status, maybe: bool, words: str
+) -> None:
+    result = decide("x.y", Resource("//x/a", "t"), status is not Status.PASS, FULL)
+    if status is Status.EXCEPTED:
+        result = accept(result, "ok")
+    stub = SimpleNamespace(
+        score=score([result]), complete=True, by_severity=Counter(),
+        paths=[SimpleNamespace(sure=False, reach="projects")] if maybe else [],
+    )  # fmt: skip
+    text = Report.verdict.fget(stub)  # type: ignore[attr-defined]
+    assert words in text

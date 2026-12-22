@@ -40,6 +40,7 @@ _GRANTS: tuple[tuple[str, str], ...] = (
      r"/repositories/(?P<id>[^/]+)$",
      f"gcloud artifacts repositories {_REMOVE} {{id}} --location={{l}} --project={{p}} {_MEMBER}"),
 )  # fmt: skip
+_NO_CONDITIONS = r"gcloud (?:pubsub|functions) "
 _GRANT_WARNING = "This identity loses the access at once. Ask who uses it before you remove it."
 
 
@@ -71,7 +72,7 @@ def _change(result: Result) -> tuple[str, str, dict[str, str], str, str]:
     values = dict(result.values)
     if result.source is Source.NATIVE:
         check = load_checks()[result.check_id]
-        return check.finding, check.fix, values, check.warning, check.reason
+        return check.finding, values.get("fix") or check.fix, values, check.warning, check.reason
     if result.source is Source.IDENTITY and values.get("grant_node"):
         return _remove_grant(values)
     return result.detail, "", values, "", values.get("advice", "")
@@ -83,11 +84,19 @@ def _remove_grant(values: Mapping[str, str]) -> tuple[str, str, dict[str, str], 
     title = f"Remove {role} from {member} on {where}"
     for pattern, template in _GRANTS:
         if match := re.match(pattern, node):
+            warning = _GRANT_WARNING
+            if values.get("grant_condition"):
+                if re.match(_NO_CONDITIONS, template):
+                    break  # these commands cannot name a grant that has a condition
+                # Only this option removes a grant that has a condition.
+                template = template.replace("--condition=None", "--all")
+                template += "" if "--all" in template else " --all"
+                warning += " It also removes grants of this role with other conditions."
             return (
                 title,
                 template,
                 {**match.groupdict(), "member": member, "role": role},
-                _GRANT_WARNING,
+                warning,
                 "",
             )
     advice = f"Open the permissions of {where} and remove {member} from {role}."
@@ -104,7 +113,7 @@ def make_plan(results: Iterable[Result]) -> list[Action]:
         title, template, values, _, advice = change
         if template:
             used = sorted(set(re.findall(r"\{(\w+)\}", template)))
-            known = tuple(values.get(name, "") for name in used)
+            known = tuple(values.get(name.removeprefix("opt_"), "") for name in used)
             # Without any name in it, the same words can still mean different changes.
             key = (template, *known) if any(known) else (template, result.check_id, result.part)
         elif result.source is Source.IDENTITY:

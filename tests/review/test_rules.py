@@ -132,3 +132,8 @@ def test_mistakes_name_the_line(tmp_path: Path, text: str, line: int, words: str
     with pytest.raises(FileMistake) as caught:
         read_rules(path)
     assert f"line {line}" in str(caught.value) and words in str(caught.value)
+
+
+def test_a_role_with_a_spelling_mistake_is_never_a_pass(org: Org, tmp_path: Path) -> None:
+    [(status, detail)] = states(org, tmp_path, ONLY.replace("roles/owner", "roles/ownr"))
+    assert status is N and "roles/ownr" in detail

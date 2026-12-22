@@ -16,14 +16,53 @@ def _at(data: dict[str, Any], path: str) -> Any:
     return value
 
 
+_ON_GKE = Seen(False, "it runs on a Kubernetes cluster, which has its own checks", applicable=False)
+
+
+@check_function("dataproc.public_ip")
+def dataproc_public_ip(asset: Asset, context: Context) -> Seen:
+    if _at(asset.data, "virtualClusterConfig"):
+        return _ON_GKE
+    private = _at(asset.data, "config.gceClusterConfig.internalIpOnly") is True
+    return Seen(not private, "its machines have public addresses")
+
+
+@check_function("gke.no_binary_authorization")
+def no_binary_authorization(asset: Asset, context: Context) -> Seen:
+    settings = asset.data.get("binaryAuthorization") or {}
+    mode = settings.get("evaluationMode", "EVALUATION_MODE_UNSPECIFIED")
+    if mode == "EVALUATION_MODE_UNSPECIFIED":  # older clusters only have a switch
+        return Seen(settings.get("enabled") is not True, "nothing checks its images")
+    return Seen(mode == "DISABLED", "nothing checks its images")
+
+
+@check_function("gke.client_certificate")
+def client_certificate(asset: Asset, context: Context) -> Seen:
+    auth = asset.data.get("masterAuth") or {}
+    asked = _at(auth, "clientCertificateConfig.issueClientCertificate") is True
+    return Seen(asked or bool(auth.get("clientCertificate")), "a certificate was issued")
+
+
+@check_function("iam.uploaded_key")
+def uploaded_key(asset: Asset, context: Context) -> Seen:
+    origin = asset.data.get("keyOrigin", "ORIGIN_UNSPECIFIED")
+    if origin == "ORIGIN_UNSPECIFIED":
+        return Seen(None, "the key does not report where it comes from")
+    if asset.data.get("disabled") is True:
+        return Seen(False, "the key is switched off", applicable=False)
+    return Seen(origin == "USER_PROVIDED", "somebody uploaded this key")
+
+
 @check_function("platform.default_account")
 def default_account(asset: Asset, context: Context, field: str) -> Seen:
+    if _at(asset.data, "virtualClusterConfig"):
+        return _ON_GKE
     return _account(asset, field)
 
 
 def _account(asset: Asset, field: str) -> Seen:
     email = str(_at(asset.data, field) or "")
-    return Seen(is_default_account(email), f"runs as {email or 'the default account'}")
+    return Seen(is_default_account(email), f"runs as {email or 'the default account'}", fact=True)
 
 
 @check_function("appengine.plain_http")
@@ -86,7 +125,8 @@ def vertex_shell(asset: Asset, context: Context) -> Seen:
 
 @check_function("vertex.notebook_account")
 def notebook_account(asset: Asset, context: Context) -> Seen:
-    accounts = _at(asset.data, "gceSetup.serviceAccounts") or [{}]
+    old = asset.data.get("serviceAccount")  # where the first version of the API keeps it
+    accounts = _at(asset.data, "gceSetup.serviceAccounts") or [{"email": old or ""}]
     emails = [str(a.get("email", "")) for a in accounts]
     bad = [e for e in emails if is_default_account(e)]
     return Seen(bool(bad), f"runs as {bad[0] or 'the default account'}" if bad else "")

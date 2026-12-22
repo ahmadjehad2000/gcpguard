@@ -66,13 +66,13 @@ def run_default_account(asset: Asset, context: Context) -> Seen:
     else:
         inner = data.get("template", {})
         email = inner.get("template", inner).get("serviceAccount", "")
-    return Seen(is_default_account(email), f"runs as {email or 'the default account'}")
+    return Seen(is_default_account(email), f"runs as {email or 'the default account'}", fact=True)
 
 
 @check_function("functions.default_account")
 def functions_default_account(asset: Asset, context: Context) -> Seen:
     email = asset.data.get("serviceConfig", {}).get("serviceAccountEmail", "")
-    return Seen(is_default_account(email), f"runs as {email or 'the default account'}")
+    return Seen(is_default_account(email), f"runs as {email or 'the default account'}", fact=True)
 
 
 @check_function("functions.plain_http")

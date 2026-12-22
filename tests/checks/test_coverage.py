@@ -13,6 +13,10 @@ def snapshot(tmp_path: Path, *kinds: str) -> Snapshot:
     snap.add_units([NAMES])
     rows = [Asset(f"//{k}/{i}", k, "", (), {}) for i, k in enumerate(kinds)]
     snap.save_page(NAMES, rows, next_token="")
+    for row in rows:
+        unit = Unit(row.asset_type, "RESOURCE", ORG)
+        snap.add_units([unit])
+        snap.save_page(unit, [row], next_token="")
     return snap
 
 

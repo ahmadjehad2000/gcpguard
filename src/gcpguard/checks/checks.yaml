@@ -95,9 +95,7 @@
   tier: 1
   severity: medium
   type: container.googleapis.com/Cluster
-  field: masterAuth.clientCertificateConfig.issueClientCertificate
-  op: is_true
-  missing: pass
+  function: gke.client_certificate
   schema: ["container.v1:Cluster.masterAuth.clientCertificateConfig.issueClientCertificate"]
   finding: The cluster issues client certificates
   reason: These certificates cannot be revoked and work until they expire.
@@ -144,8 +142,8 @@
   unverified_because: Kubernetes objects are not part of Google's API descriptions
   finding: Kubernetes roles are given to unauthenticated or to all authenticated users
   reason: Every Google account counts as authenticated, so this is close to public access.
-  fix: kubectl delete clusterrolebinding {name}
-  warning: Check who uses this binding first. For a RoleBinding use kubectl delete rolebinding.
+  fix: kubectl delete {binding} {name} --context=gke_{project}_{location}_{cluster} {opt_namespace}
+  warning: Check who uses this binding first. The context exists after gcloud container clusters get-credentials.
 
 - id: gke.cluster_admin
   tier: 1
@@ -158,7 +156,7 @@
   unverified_because: Kubernetes objects are not part of Google's API descriptions
   finding: The cluster-admin role is given to additional identities
   reason: Whoever controls one of them controls every workload and secret in the cluster.
-  fix: kubectl delete clusterrolebinding {name}
+  fix: kubectl delete {binding} {name} --context=gke_{project}_{location}_{cluster} {opt_namespace}
   warning: Give a smaller role first, or the owner of this binding loses access.
 
 # --- Cloud Run and Cloud Functions
@@ -258,9 +256,9 @@
     - cloudfunctions.v2:Function.buildConfig.environmentVariables
   finding: A secret is stored in an environment variable of a function
   reason: Everyone who may view the function can read it.
-  fix: gcloud functions deploy {name} --region={location} --project={project}
+  fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --update-secrets={your_variable}={your_secret}:latest
-  warning: This deploys the function again. Change the secret itself too.
+  warning: This deploys the code from the folder that you name as source. Use the right version. Change the secret itself too.
 
 - id: functions.default_account
   tier: 1
@@ -270,9 +268,9 @@
   schema: ["cloudfunctions.v2:Function.serviceConfig.serviceAccountEmail"]
   finding: The function runs as a default account
   reason: The default account is shared and often an editor of the project.
-  fix: gcloud functions deploy {name} --region={location} --project={project}
+  fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --service-account={your_account}
-  warning: This deploys the function again. The new account needs the rights it really uses.
+  warning: This deploys the code from the folder that you name as source. Use the right version. The new account needs the rights it really uses.
 
 - id: functions.public_ingress
   tier: 1
@@ -285,9 +283,9 @@
   schema: ["cloudfunctions.v2:Function.serviceConfig.ingressSettings"]
   finding: The function accepts traffic from the whole internet
   reason: Requests can skip a load balancer and its Cloud Armor rules.
-  fix: gcloud functions deploy {name} --region={location} --project={project}
+  fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --ingress-settings=internal-and-gclb
-  warning: This deploys the function again, and direct calls from the internet stop working.
+  warning: This deploys the code from the folder that you name as source. Use the right version. Then direct calls from the internet stop working.
 
 - id: functions.plain_http
   tier: 1
@@ -300,9 +298,9 @@
     - cloudfunctions.v2:Function.serviceConfig.securityLevel
   finding: The function accepts connections without encryption
   reason: Tokens and data can be read on the way.
-  fix: gcloud functions deploy {name} --region={location} --project={project}
+  fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --security-level=secure-always
-  warning: This deploys the function again. Callers that use http:// are redirected.
+  warning: This deploys the code from the folder that you name as source. Use the right version. Callers that use http:// are redirected.
 
 # --- Network and Compute Engine
 
@@ -394,7 +392,7 @@
   schema: ["compute.v1:InstanceTemplate.properties.metadata.items.value"]
   finding: A secret is stored in the metadata of an instance template
   reason: Every machine made from the template gets a copy.
-  fix: gcloud compute instance-templates delete {name} --project={project}
+  fix: gcloud compute instance-templates delete {name} --project={project} {opt_region}
   warning: Templates cannot be changed. Make a new one and move the instance groups first.
 
 - id: compute.secret_in_project_metadata
@@ -578,10 +576,7 @@
   severity: high
   cis: "1.4"
   type: iam.googleapis.com/ServiceAccountKey
-  field: keyOrigin
-  op: equals
-  value: USER_PROVIDED
-  missing: unknown
+  function: iam.uploaded_key
   schema: ["iam.v1:ServiceAccountKey.keyOrigin"]
   finding: Someone uploaded their own key for a service account
   reason: Uploaded keys are a quiet way to keep access, and they never expire.
@@ -653,7 +648,7 @@
   schema: ["logging.v2:LogSink.exclusions.filter", "logging.v2:LogSink.exclusions.disabled"]
   finding: A sink throws audit logs away
   reason: What an attacker does would leave no trace there.
-  fix: gcloud logging sinks update {name} --project={project} --remove-exclusions={your_exclusion}
+  fix: gcloud logging sinks update {name} {owner} --remove-exclusions={your_exclusion}
   warning: More logs are stored, which costs money.
 
 - id: logging.sink_disabled
@@ -666,7 +661,7 @@
   schema: ["logging.v2:LogSink.disabled"]
   finding: A log sink is switched off
   reason: Somebody wanted these logs, and they are not collected.
-  fix: gcloud logging sinks update {name} --project={project} --no-disabled
+  fix: gcloud logging sinks update {name} {owner} --no-disabled
   warning: Delete the sink instead when nobody needs it.
 
 - id: logging.sink_outside
@@ -678,7 +673,7 @@
   schema: ["logging.v2:LogSink.destination"]
   finding: A sink sends logs out of the organization
   reason: Logs contain names, addresses and actions, and may be leaving on purpose.
-  fix: gcloud logging sinks describe {name} --project={project}
+  fix: gcloud logging sinks describe {name} {owner}
   warning: Ask the owner first. It may be a security service that you pay for.
 
 # --- VPC Service Controls
@@ -868,7 +863,7 @@
   type: orgpolicy.googleapis.com/Policy
   whole_scope: true
   function: orgpolicy.enforced
-  args: { constraints: [run.allowedIngress] }
+  args: { constraints: [run.allowedIngress], bad: [all] }
   schema: *orgpolicy
   finding: Cloud Run services may be opened to the internet
   reason: Any developer can publish a service without a load balancer.
@@ -935,12 +930,7 @@
   tier: 2
   severity: medium
   type: container.googleapis.com/Cluster
-  field: binaryAuthorization.evaluationMode
-  op: in
-  value:
-  - DISABLED
-  - EVALUATION_MODE_UNSPECIFIED
-  missing: fail
+  function: gke.no_binary_authorization
   schema:
   - container.v1:Cluster.binaryAuthorization.evaluationMode
   finding: The cluster runs images from anywhere
@@ -1032,8 +1022,8 @@
   - cloudfunctions.v2:Function.buildConfig.runtime
   finding: The function uses a runtime without support
   reason: Flaws in the language are no longer fixed.
-  fix: gcloud functions deploy {name} --region={location} --project={project} --runtime={your_runtime}
-  warning: Test the code with the new version first.
+  fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project} --runtime={your_runtime}
+  warning: This deploys the code from the folder that you name as source. Use the right version. Test the code with the new version first.
 
 - id: network.firewall_logs_off
   tier: 2
@@ -1116,7 +1106,7 @@
   - compute.v1:SslPolicy.minTlsVersion
   finding: A load balancer accepts old encryption
   reason: TLS 1.0 and 1.1 can be broken on the way.
-  fix: gcloud compute target-https-proxies update {name} --project={project} --ssl-policy={your_ssl_policy}
+  fix: gcloud compute target-https-proxies update {name} {place} --project={project} --ssl-policy={your_ssl_policy}
   warning: Very old browsers and devices can no longer connect.
 
 - id: balancing.no_redirect
@@ -1146,7 +1136,7 @@
   - compute.v1:BackendService.protocol
   finding: No Cloud Armor policy protects a public backend
   reason: Attacks on the application reach it unfiltered.
-  fix: gcloud compute backend-services update {name} --global --project={project} --security-policy={your_policy}
+  fix: gcloud compute backend-services update {name} {place} --project={project} --security-policy={your_policy}
   warning: Start the policy in preview, or real visitors may be blocked.
 
 - id: balancing.certificate_ends
@@ -1540,7 +1530,7 @@
   - logging.v2:LogBucket.retentionDays
   finding: Logs are deleted before a year has passed
   reason: Many attacks are found only after months.
-  fix: gcloud logging buckets update {name} --location={location} --project={project} --retention-days=365
+  fix: gcloud logging buckets update {name} --location={location} {owner} --retention-days=365
   warning: Keeping logs longer costs money.
 
 - id: dns.dangling
@@ -1666,9 +1656,7 @@
   tier: 2
   severity: medium
   type: dataproc.googleapis.com/Cluster
-  field: config.gceClusterConfig.internalIpOnly
-  op: is_false
-  missing: fail
+  function: dataproc.public_ip
   schema:
   - dataproc.v1:Cluster.config.gceClusterConfig.internalIpOnly
   finding: Dataproc machines have public addresses
@@ -1727,6 +1715,7 @@
   function: vertex.notebook_account
   schema:
   - notebooks.v2:Instance.gceSetup.serviceAccounts.email
+  - notebooks.v1:Instance.serviceAccount
   finding: A notebook runs as the default account
   reason: Everyone who opens the notebook gets the rights of this shared account.
   fix: gcloud workbench instances create {your_new_instance} --location={location} --project={project}
@@ -1938,6 +1927,9 @@
   args:
     constraints:
     - gcp.restrictTLSVersion
+    must_deny:
+    - TLS_VERSION_1
+    - TLS_VERSION_1_1
   schema:
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues

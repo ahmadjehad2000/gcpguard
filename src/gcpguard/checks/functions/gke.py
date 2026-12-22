@@ -35,7 +35,7 @@ def _public_endpoint(cluster: dict[str, Any]) -> bool:
 @check_function("gke.control_plane_open")
 def control_plane_open(asset: Asset, context: Context) -> Seen:
     if not _public_endpoint(asset.data):
-        return Seen(False, "the control plane has no public address")
+        return Seen(False, "the control plane has no public address", fact=True)
     limited = _networks(asset.data).get("enabled") is True
     return Seen(not limited, "" if limited else "public address without authorized networks")
 
@@ -79,6 +79,11 @@ def default_account(asset: Asset, context: Context) -> Iterator[Seen]:
         )
 
 
+def _binding(asset: Asset) -> tuple[tuple[str, str], ...]:
+    kind = "rolebinding" if "/rolebindings/" in asset.name.lower() else "clusterrolebinding"
+    return (("binding", kind),)
+
+
 # Kubernetes creates these itself. They only show version numbers and the caller's own rights.
 _BUILT_IN = frozenset({"system:public-info-viewer", "system:basic-user", "system:discovery"})
 _ANYONE = frozenset({"system:anonymous", "system:unauthenticated", "system:authenticated"})
@@ -90,7 +95,9 @@ def anonymous_roles(asset: Asset, context: Context) -> Seen:
     who = {s.get("name") for s in asset.data.get("subjects") or ()} & _ANYONE
     if not who or role in _BUILT_IN:
         return Seen(False)
-    return Seen(True, f"{', '.join(sorted(map(str, who)))} has the role {role}")
+    return Seen(
+        True, f"{', '.join(sorted(map(str, who)))} has the role {role}", values=_binding(asset)
+    )
 
 
 @check_function("gke.cluster_admin")
@@ -102,4 +109,6 @@ def cluster_admin(asset: Asset, context: Context) -> Seen:
         for s in asset.data.get("subjects") or ()
         if s.get("name") != "system:masters"
     ]
-    return Seen(bool(who), f"cluster-admin for {', '.join(who)}" if who else "")
+    return Seen(
+        bool(who), f"cluster-admin for {', '.join(who)}" if who else "", values=_binding(asset)
+    )

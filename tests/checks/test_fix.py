@@ -51,7 +51,11 @@ def test_powershell_quoting_in_a_real_powershell() -> None:
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],  # noqa: S607
         capture_output=True, encoding="utf-8",
     )  # fmt: skip
-    assert done.stdout.split("\0")[:-1] == [clean(name) for name in HOSTILE], done.stderr
+    assert done.stdout.split("\0")[:-1] == [
+        # The old PowerShell splits arguments at a double quote, so another sign stands for it.
+        clean(name).replace('"', "\u201d")
+        for name in HOSTILE
+    ], done.stderr
 
 
 def test_names_come_from_the_resource_name() -> None:

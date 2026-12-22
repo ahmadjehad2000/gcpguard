@@ -10,10 +10,15 @@ def clean(text: str) -> str:
     """Make control, invisible and direction-changing characters visible."""
     if text.isascii() and text.isprintable():
         return text
-    return "".join(
-        _escape(char) if unicodedata.category(char) in _HIDDEN and char not in _JOINERS else char
-        for char in text
-    )
+    return "".join(_escape(char) if _is_hidden(char) else char for char in text)
+
+
+def _is_hidden(char: str) -> bool:
+    code = ord(char)
+    # Codes that will never be characters. XML and some fonts cannot carry them.
+    if code & 0xFFFE == 0xFFFE or 0xFDD0 <= code <= 0xFDEF:
+        return True
+    return unicodedata.category(char) in _HIDDEN and char not in _JOINERS
 
 
 def _escape(char: str) -> str:

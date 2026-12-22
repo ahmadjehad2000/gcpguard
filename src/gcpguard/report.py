@@ -12,7 +12,16 @@ from gcpguard.checks.engine import Context, load_checks, run_checks
 from gcpguard.identity.findings import Admin, IdentityFindings, find_identity_risks
 from gcpguard.identity.paths import Path as Takeover
 from gcpguard.identity.policy import Identity
-from gcpguard.model import Evidence, Result, Score, Severity, Status, exit_code, score
+from gcpguard.model import (
+    Evidence,
+    Result,
+    Score,
+    Severity,
+    Source,
+    Status,
+    exit_code,
+    score,
+)
 from gcpguard.prowler.importer import import_findings
 from gcpguard.prowler.runner import CONTENT as PROWLER_CONTENT
 from gcpguard.review.diff import Changes, compare
@@ -93,11 +102,24 @@ class Report:
             return f"Parts of this scope can be taken over in {_ways(len(sure))}."
         if worst := self.by_severity[Severity.CRITICAL]:
             return f"{_count(worst, 'critical problem')} should be fixed today."
+        if self.paths:
+            return f"There may be {_ways(len(self.paths))} to take over parts of this scope."
         if fails:
             return f"No takeover path was found, but {_count(fails, 'check')} failed."
         if unknown or not self.complete:
             return f"No failures were found, but {_count(unknown, 'answer')} could not be given."
+        if accepted := self.score.counts[Status.EXCEPTED]:
+            return f"Nothing else failed. Accepted for now: {_count(accepted, 'risk')}."
         return "Every check passed, and all the data it needed was read."
+
+    @property
+    def rule_warnings(self) -> tuple[str, ...]:
+        """Own rules that match nothing, which is nearly always a spelling mistake."""
+        return tuple(
+            r.detail
+            for r in self.results
+            if r.source is Source.RULE and r.status is Status.NOT_APPLICABLE
+        )
 
     @property
     def proven(self) -> str:

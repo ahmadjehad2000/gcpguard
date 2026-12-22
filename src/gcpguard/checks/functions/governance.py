@@ -8,7 +8,7 @@ from typing import Any
 from gcpguard.checks.engine import Context, Seen, check_function, scope_resource
 from gcpguard.checks.functions.gke import everywhere
 from gcpguard.model import Completeness, Evidence, Resource
-from gcpguard.scan.hierarchy import NODE
+from gcpguard.scan.hierarchy import ANCESTRY, NODE
 from gcpguard.scan.routes import ORGANIZATION
 from gcpguard.store import Asset
 
@@ -56,58 +56,102 @@ def _policies(context: Context) -> dict[tuple[str, str], dict[str, Any]]:
     return policies
 
 
-def _strict(spec: dict[str, Any]) -> bool | None:
-    """Does this policy restrict anything? None when only part of the resources is covered."""
-    plain = [r for r in spec.get("rules", ()) if not r.get("condition")]
-    conditional = [r for r in spec.get("rules", ()) if r.get("condition")]
+def _strict(
+    spec: dict[str, Any], bad: Sequence[str] = (), must_deny: Sequence[str] = ()
+) -> bool | None:
+    """Does this policy restrict what it should? None when only a person can tell."""
 
-    def restricts(rule: dict[str, Any]) -> bool:
+    def restricts(rule: dict[str, Any]) -> bool | None:
         values = rule.get("values", {})
-        return bool(
-            rule.get("enforce") is True
-            or rule.get("denyAll")
-            or values.get("allowedValues")
-            or values.get("deniedValues")
-        )
+        if rule.get("enforce") is True or rule.get("denyAll"):
+            return True
+        if allowed := values.get("allowedValues"):
+            return not any(str(v).removeprefix("is:") in bad for v in allowed)
+        if denied := values.get("deniedValues"):
+            if must_deny:
+                return set(must_deny) <= {str(v).removeprefix("is:") for v in denied}
+            return None  # forbidding some values says little about the others
+        return False
 
-    strict = any(restricts(r) for r in plain) and not any(r.get("allowAll") for r in plain)
-    if strict:
-        return None if any(not restricts(r) for r in conditional) else True
-    return None if any(restricts(r) for r in conditional) else False
+    rules = spec.get("rules", ())
+    plain = [restricts(r) for r in rules if not r.get("condition")]
+    conditional = [restricts(r) for r in rules if r.get("condition")]
+    if any(r.get("allowAll") for r in rules if not r.get("condition")):
+        plain = [False]
+    if True in plain:
+        return True if all(conditional) else None
+    if None in plain:
+        return None
+    return None if any(answer is not False for answer in conditional) else False
 
 
-def policy_state(context: Context, node: str, constraints: Sequence[str]) -> PolicyState:
+def _read_at(context: Context, place: str) -> tuple[Evidence, ...]:
+    """Proof that the policies on this very node were read."""
+    above = context.tree.ancestors(place)
+    seen = []
+    for unit in context.snapshot.units():
+        if (unit.data_type, unit.content) != (POLICY, "RESOURCE"):
+            continue
+        if unit.scope in above or unit.scope == f"{place}#self":
+            seen.append(context.snapshot.unit_evidence(unit))
+    if any(e.complete for e in seen):
+        return (Evidence(place, Completeness.COMPLETE),)
+    if seen:
+        return tuple(e for e in seen if not e.complete)
+    return (
+        Evidence(place, Completeness.MISSING, f"organization policies on {place}",
+                 "scan from the organization, or let the scanner read it"),
+    )  # fmt: skip
+
+
+def policy_state(
+    context: Context,
+    node: str,
+    constraints: Sequence[str],
+    bad: Sequence[str] = (),
+    must_deny: Sequence[str] = (),
+) -> PolicyState:
     """Is one of these constraints in force on this node? Any version of it counts."""
     policies = _policies(context)
     chain = context.tree.ancestors(node)
     best: bool | None = False
     for constraint in constraints:
+        proof: list[Evidence] = []
         for place in chain:
+            proof += _read_at(context, place)
             spec = (policies.get((place, constraint)) or {}).get("spec")
             if spec is None:
                 continue
             if spec.get("reset"):
                 break
-            strict = _strict(spec)
+            strict = _strict(spec, bad, must_deny)
             if strict:
-                return PolicyState(True, (Evidence(place, Completeness.COMPLETE),), place)
+                # Every node on the way up could have switched it off again.
+                return PolicyState(True, tuple(proof), place)
             if strict is None:
                 best = None
             if not spec.get("inheritFromParent"):
                 break
-    evidence = context.assets(POLICY)[1]
-    # A policy read on the node itself settles the matter. Otherwise all must have been read.
-    return PolicyState(best, evidence)
+    # "Not in force" is proven only when the whole way up to the top was seen.
+    above = tuple(e for e in context.snapshot.evidence_of(ANCESTRY) if not e.complete)
+    return PolicyState(best, (*(e for place in chain for e in _read_at(context, place)), *above))
 
 
 @check_function("orgpolicy.enforced")
-def orgpolicy_enforced(context: Context, constraints: list[str]) -> Iterator[Seen]:
+def orgpolicy_enforced(
+    context: Context,
+    constraints: list[str],
+    bad: Sequence[str] = (),
+    must_deny: Sequence[str] = (),
+) -> Iterator[Seen]:
     names = " or ".join(constraints)
-    state = policy_state(context, context.scope, constraints)
+    state = policy_state(context, context.scope, constraints, bad, must_deny)
     if state.enforced is None:
-        yield Seen(None, f"{names} applies only to some resources", evidence=state.evidence)
+        yield Seen(
+            None, f"how far {names} reaches must be read by a person", evidence=state.evidence
+        )
     elif state.enforced:
-        yield Seen(False, f"enforced on {state.where}", evidence=state.evidence)
+        yield Seen(False, f"enforced on {state.where}", fact=True, evidence=state.evidence)
     else:
         # A missing policy can only be called missing when every policy was read.
         proven = all(e.complete for e in state.evidence)
@@ -119,15 +163,23 @@ def orgpolicy_enforced(context: Context, constraints: list[str]) -> Iterator[See
         if context.scope not in context.tree.ancestors(node):
             continue
         spec = data.get("spec") or {}
-        off = spec.get("reset") or (_strict(spec) is False and not spec.get("inheritFromParent"))
-        if off and policy_state(context, node, constraints).enforced is not True:
-            yield Seen(
-                True,
-                f"{constraint} is switched off on {node}",
-                part=node,
-                resource=scope_resource(node),
-                evidence=(Evidence(node, Completeness.COMPLETE),),
-            )
+        strict = _strict(spec, bad, must_deny)
+        if strict or (strict is False and spec.get("inheritFromParent") and not spec.get("reset")):
+            continue
+        if policy_state(context, node, constraints, bad, must_deny).enforced is True:
+            continue
+        off = strict is False or bool(spec.get("reset"))
+        words = "is switched off" if off else "applies only in part"
+        yield Seen(
+            True if off else None,
+            f"{constraint} {words} on {node}",
+            part=node,
+            resource=scope_resource(node),
+            evidence=(Evidence(node, Completeness.COMPLETE),),
+        )
+    if gaps := tuple(e for e in context.assets(POLICY)[1] if not e.complete):
+        text = "a project that could not be read may switch it off"
+        yield Seen(None, text, part="rest", evidence=gaps)
 
 
 # --- audit logs
@@ -138,16 +190,34 @@ def _organization(context: Context) -> str:
     return top if top.startswith("organizations/") else ""
 
 
+_AUDIT = r"cloudaudit\.googleapis\.com"
+_ALL_AUDIT = re.compile(rf'^\(?\s*logname\s*[:=]~?\s*"?{_AUDIT}/?"?\s*\)?$', re.I)
+_ONE_LOG = re.compile(r'^\(?\s*(?:logname\s*=\s*"[^"]+"|log_id\(\s*"[^"]+"\s*\))\s*\)?$', re.I)
+
+
 def _keeps_audit_logs(text: str) -> bool | None:
-    """A filter can be any expression. Judge only the clear cases."""
-    if not text.strip():
+    """Does a filter match all audit logs? A filter can be anything, so judge only clear cases."""
+    plain = " ".join(text.split())
+    if not plain or _ALL_AUDIT.match(plain):
         return True
-    lowered = text.lower()
-    audit = "cloudaudit.googleapis.com" in lowered or "protopayload" in lowered
-    negative = re.search(r"\bnot\b|!=|!:|(?:^|\s)-\w", lowered)
-    if audit and not negative:
+    lowered = plain.lower()
+    if (
+        "audit" in lowered
+        or "protopayload" in lowered
+        or re.search(r"\bnot\b|!=|!:|(?:^|\s)-\w", lowered)
+    ):
+        return None
+    return False
+
+
+def _drops_audit_logs(text: str) -> bool | None:
+    """Does an exclusion remove audit logs? Only one named other log is clearly harmless."""
+    plain = " ".join(text.split())
+    if not plain or _ALL_AUDIT.match(plain):
         return True
-    return None if audit or negative else False
+    if _ONE_LOG.match(plain) and not re.search(_AUDIT, plain, re.I):
+        return False
+    return None
 
 
 def _sinks(context: Context, organization: str) -> list[Asset]:
@@ -171,10 +241,18 @@ def no_org_sink(context: Context) -> Seen:
         if sink.data.get("disabled") or not sink.data.get("includeChildren"):
             continue
         keeps = _keeps_audit_logs(str(sink.data.get("filter", "")))
+        dropped = [
+            _drops_audit_logs(str(e.get("filter", "")))
+            for e in sink.data.get("exclusions", ())
+            if not e.get("disabled")
+        ]
+        if keeps and any(answer is not False for answer in dropped):
+            keeps = None
         if keeps:
             return Seen(
                 False,
                 f"{sink.data.get('name')} collects them",
+                fact=True,
                 evidence=(Evidence(sink.name, Completeness.COMPLETE),),
             )
         if keeps is None:
@@ -193,11 +271,12 @@ def audit_excluded(asset: Asset, context: Context) -> Iterator[Seen]:
     for exclusion in asset.data.get("exclusions", ()):
         if exclusion.get("disabled"):
             continue
-        drops = _keeps_audit_logs(str(exclusion.get("filter", "")))
+        drops = _drops_audit_logs(str(exclusion.get("filter", "")))
         if drops is not False:
             bad = True
             name = str(exclusion.get("name", "?"))
-            yield Seen(drops, f"the exclusion {name} drops audit logs", part=name)
+            words = "drops" if drops else "may drop"
+            yield Seen(drops, f"the exclusion {name} {words} audit logs", part=name)
     if not bad:
         yield Seen(False)
 
@@ -217,6 +296,13 @@ def sink_outside(asset: Asset, context: Context) -> Seen:
         if whole and not gaps:
             return Seen(True, f"logs leave the organization: {destination}")
         return Seen(None, f"{destination} is outside of this scan", evidence=gaps)
+    if other := re.search(r"/((?:organizations|folders)/[^/]+)/", destination):
+        chain = context.tree.ancestors(context.scope)
+        if other[1] in (*chain, *context.tree.folders()):
+            return Seen(False)
+        whole = context.scope.startswith("organizations/") and not _hierarchy_gaps(context)
+        text = f"logs leave the organization: {destination}"
+        return Seen(True if whole else None, text, evidence=_hierarchy_gaps(context))
     bucket = destination.removeprefix("storage.googleapis.com/")
     buckets, evidence = context.assets("storage.googleapis.com/Bucket")
     if any(a.name.endswith(f"/{bucket}") for a in buckets):
@@ -251,19 +337,26 @@ def access_level_open(asset: Asset, context: Context) -> Seen:
         if text == "true":
             return Seen(True, "its expression is always true")
         return Seen(None, "a custom expression must be read by a person")
-    conditions = basic.get("conditions", ())
-    loose = [_matches_everyone(c) for c in conditions]
-    together = basic.get("combiningFunction", "AND")
-    is_open = any(loose) if together == "OR" else bool(loose) and all(loose)
-    return Seen(is_open, "it accepts every address and every identity" if is_open else "")
+    loose = [_matches_everyone(c) for c in basic.get("conditions", ())]
+    if basic.get("combiningFunction", "AND") == "OR":
+        is_open = True if True in loose else None if None in loose else False
+    else:
+        is_open = False if not loose or False in loose else None if None in loose else True
+    if is_open is None:
+        return Seen(None, "a condition with an exception must be read by a person")
+    return Seen(is_open, "it accepts nearly every address and every identity" if is_open else "")
 
 
-def _matches_everyone(condition: dict[str, Any]) -> bool:
+def _matches_everyone(condition: dict[str, Any]) -> bool | None:
     limits = {k: v for k, v in condition.items() if v and k != "negate"}
-    if condition.get("negate"):
-        return False
     ranges = limits.pop("ipSubnetworks", None)
-    return not limits and (ranges is None or any(everywhere(r) for r in ranges))
+    whole = ranges is not None and any(everywhere(r) for r in ranges)
+    if condition.get("negate"):
+        # "Everyone except these". Without a range that is all, that is nearly everyone.
+        if limits:
+            return None
+        return ranges is not None and not whole
+    return not limits and (ranges is None or whole)
 
 
 @check_function("vpcsc.any_identity")

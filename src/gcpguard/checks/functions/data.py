@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
 from gcpguard.checks.engine import Context, Seen, check_function
@@ -19,7 +20,7 @@ def public_prevention_off(asset: Asset, context: Context) -> Seen:
         context, asset.project or context.scope, ("storage.publicAccessPrevention",)
     )
     if state.enforced:
-        return Seen(False, "enforced by an organization policy", evidence=state.evidence)
+        return Seen(False, "enforced by an organization policy", fact=True, evidence=state.evidence)
     # Without the policies above it, "inherited" cannot be judged.
     gaps = tuple(e for e in state.evidence if not e.complete)
     if gaps or state.enforced is None:
@@ -32,30 +33,34 @@ def outside_sharing(asset: Asset, context: Context) -> Iterator[Seen]:
     own, evidence = own_domains(context)
     bad = False
     for entry in asset.data.get("access", ()):
+        role = entry.get("role", "access")
         who, outside = _reader(entry, own)
         if outside is None:
             bad = True
-            yield Seen(None, f"shared with {who}", part=who, evidence=evidence)
+            yield Seen(None, f"shared with {who}", part=f"{who}|{role}", evidence=evidence)
         elif outside:
             bad = True
-            role = entry.get("role", "access")
             yield Seen(True, f"shared with {who} ({role})", part=f"{who}|{role}")
     if not bad:
         yield Seen(False)
 
 
 def _reader(entry: dict[str, Any], own: frozenset[str]) -> tuple[str, bool | None]:
+    """Who gets access, and whether they are outside. None means that a person must look."""
     if entry.get("specialGroup") == "allAuthenticatedUsers":
         return "every Google account", True
     member = str(entry.get("iamMember", ""))
     if member in ("allUsers", "allAuthenticatedUsers"):
         return member, True
-    email = str(entry.get("userByEmail") or entry.get("groupByEmail") or "")
+    kind, _, rest = member.partition(":")
+    if member and kind not in ("user", "group", "serviceAccount", "domain"):
+        return member, None  # for example a workload of another cloud
+    email = str(entry.get("userByEmail") or entry.get("groupByEmail") or rest)
     if email.endswith(".gserviceaccount.com"):
         return email, False  # accounts of other projects are found by the identity checks
-    name = str(entry.get("domain") or email.rpartition("@")[2]).lower()
+    name = str(entry.get("domain") or email.rpartition("@")[2] or "").lower()
     if not name:
-        return member, False
+        return "a role inside the project", False
     return email or f"the domain {name}", (name not in own) if own else None
 
 
@@ -74,8 +79,27 @@ def root_from_anywhere(asset: Asset, context: Context) -> Seen:
     )
 
 
+_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'")
 _COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
-_ALLOW = re.compile(r"allow\s+([\w\s,]+?)\s*(?::\s*if\s+(.*?))?;", re.S)
+_ALLOW = re.compile(r"allow\s+([\w\s,]+?)\s*(?::\s*if\b\s*(.*?))?;", re.S)
+_FUNCTION = re.compile(r"function\s+(\w+)\s*\([^)]*\)\s*\{(.*?)\}", re.S)
+_ALWAYS = re.compile(r"(?:^|\|\|)[\s(]*true[\s)]*(?:$|\|\|)")
+_UNTIL = re.compile(r"request\.time\s*<=?\s*timestamp\.date\((\d+),\s*(\d+),\s*(\d+)\)")
+
+
+def _rule_is_open(condition: str, safe: set[str], today: date) -> bool | None:
+    """None when only a person can say what the condition lets through."""
+    text = condition.strip()
+    if not text or _ALWAYS.search(text):
+        return True
+    if text.strip("() ") == "false":
+        return False
+    if "request.auth" in text or any(re.search(rf"\b{name}\s*\(", text) for name in safe):
+        return False
+    if (match := _UNTIL.search(text)) and "&&" not in text and "||" not in text:
+        year, month, day = map(int, match.groups())
+        return date(year, month, day) > today  # Firebase's test mode: open until a day
+    return None
 
 
 @check_function("firebase.open_rules")
@@ -90,11 +114,20 @@ def open_rules(asset: Asset, context: Context) -> Seen:
     files = asset.data.get("source", {}).get("files", ())
     if not files:
         return Seen(None, "the text of the rules was not delivered")
+    unclear = ""
     for file in files:
-        for what, condition in _ALLOW.findall(_COMMENT.sub("", str(file.get("content", "")))):
-            if condition.strip().strip("()").strip() in ("", "true"):
-                return Seen(True, f"anyone may {' '.join(what.split())}")
-    return Seen(False)
+        # Texts first: an address in a text contains two slashes, but is no comment.
+        text = _COMMENT.sub("", _STRING.sub('""', str(file.get("content", ""))))
+        safe = {name for name, body in _FUNCTION.findall(text) if "request.auth" in body}
+        for what, condition in _ALLOW.findall(text):
+            answer = _rule_is_open(condition, safe, context.now.date())
+            words = " ".join(what.split())
+            if answer:
+                until = " until a date" if "request.time" in condition else ""
+                return Seen(True, f"anyone may {words}{until}")
+            if answer is None:
+                unclear = unclear or f"who may {words}, if {' '.join(condition.split())[:120]}"
+    return Seen(None, unclear) if unclear else Seen(False)
 
 
 @check_function("filestore.root_access")

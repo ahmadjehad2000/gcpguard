@@ -10,7 +10,7 @@ A security posture scanner for Google Cloud that runs on your computer. It reads
 
 1. **It never says PASS about data it could not read.** Missing data is UNKNOWN, with the reason and how to clear it. The score is a range: “94% proven safe, up to 97% if the unknowns clear”.
 2. **It follows access to the end.** Inherited roles, nested groups, custom roles, conditions, deny policies and impersonation chains of up to 4 steps. Each takeover path shows the best place to cut it.
-3. **It says what it does not cover.** Every service that was found is listed. One without checks is “not covered”, never clean.
+3. **It says what it does not cover.** Every service that was found is listed. One without checks is “not covered”, and one that could not be read says so. Neither is ever clean.
 
 ![A takeover path in two steps, with the grant to remove marked](docs/images/takeover-path.svg)
 
@@ -39,7 +39,7 @@ For a whole organization use `--scope organizations/123456789`. Without `--no-pr
 | `gcpguard ui` | Opens the terminal interface. `--ascii` for simple terminals |
 | `gcpguard eval` | Judges a stored scan again, without any network |
 | `gcpguard diff` | New, fixed, lost from view, back in view |
-| `gcpguard since 30d` | Who gained or lost access, for up to 35 days |
+| `gcpguard since 30d` | Who gained or lost access to the organization, folders, projects and service accounts, for up to 35 days |
 | `gcpguard export` | Writes the report files again |
 | `gcpguard purge` | Deletes stored scans from this computer |
 

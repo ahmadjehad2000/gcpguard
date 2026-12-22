@@ -282,7 +282,7 @@
   </testsuite>
   <testsuite name="gke.no_binary_authorization" tests="1" failures="1" errors="0" skipped="0">
     <testcase classname="gke.no_binary_authorization" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
-      <failure type="medium" message="The cluster runs images from anywhere. binaryAuthorization.evaluationMode is not set" />
+      <failure type="medium" message="The cluster runs images from anywhere. nothing checks its images" />
     </testcase>
   </testsuite>
   <testsuite name="gke.no_network_policy" tests="1" failures="1" errors="0" skipped="0">

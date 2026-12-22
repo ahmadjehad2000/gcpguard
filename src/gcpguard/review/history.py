@@ -69,12 +69,17 @@ def iam_changes(
             continue
         for item in answer.get("assets", ()):
             versions[str(item.get("asset", {}).get("name", ""))].append(item)
+    for name, found in versions.items():
+        found.sort(key=lambda v: str(v.get("window", {}).get("startTime", "")))
+        if found[0].get("priorAssetState") not in ("PRESENT", "DOES_NOT_EXIST"):
+            gaps.append(
+                f"what {name} looked like before {found[0].get('window', {}).get('startTime')}"
+            )
     changes = [change for name in versions for change in _compare(name, versions[name])]
     return History(tuple(sorted(changes, reverse=True)), tuple(gaps))
 
 
 def _compare(name: str, versions: list[dict[str, Any]]) -> list[IamChange]:
-    versions.sort(key=lambda v: str(v.get("window", {}).get("startTime", "")))
     out = []
     before: set[tuple[str, str, str]] | None = None
     first = versions[0]

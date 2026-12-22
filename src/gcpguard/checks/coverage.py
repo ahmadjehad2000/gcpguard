@@ -5,7 +5,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from gcpguard.checks.engine import Check
-from gcpguard.model import Evidence, Result, Source
+from gcpguard.model import Evidence, Result, Source, Status
 from gcpguard.scan.routes import NAMES
 from gcpguard.store import Snapshot
 
@@ -27,11 +27,12 @@ class Row:
     resources: int
     checks: int  # different checks that gave at least one answer
     uncovered: tuple[str, ...]  # kinds of resource that nothing looked at
+    tried: int = 0  # checks that exist, whether or not they could answer
 
     @property
     def state(self) -> str:
         if not self.checks:
-            return "not covered"
+            return "could not be read" if self.tried else "not covered"
         return "partly covered" if self.uncovered else "covered"
 
 
@@ -55,17 +56,21 @@ def coverage(snapshot: Snapshot, checks: Iterable[Check], results: Sequence[Resu
     answered: dict[str, set[str]] = defaultdict(set)
     kinds: dict[str, set[str]] = defaultdict(set)
     by_id = {check.id: check for check in checks}
+    tried: dict[str, set[str]] = defaultdict(set)
     for result in results:
+        # An answer that is unknown covers nothing.
+        known = result.status is not Status.UNKNOWN
+        target = answered if known else tried
         if result.source is Source.NATIVE and result.check_id in by_id:
             for kind in by_id[result.check_id].types:
-                answered[service_of(kind)].add(result.check_id)
+                target[service_of(kind)].add(result.check_id)
         elif result.source is Source.IDENTITY:
             for service in ("iam", "cloudresourcemanager"):
-                answered[service].add(result.check_id)
+                target[service].add(result.check_id)
         elif result.source is Source.PROWLER:
             prefix = result.check_id.removeprefix("prowler.").split("_", 1)[0]
             if prefix in _PROWLER:
-                answered[_PROWLER[prefix]].add(result.check_id)
+                target[_PROWLER[prefix]].add(result.check_id)
     for kind in amounts:
         kinds[service_of(kind)].add(kind)
     rows = [
@@ -74,9 +79,10 @@ def coverage(snapshot: Snapshot, checks: Iterable[Check], results: Sequence[Resu
             sum(amounts[k] for k in found if not k.endswith(ENABLED)),
             len(answered.get(service, ())),
             tuple(sorted(k for k in found if k not in looked_at and not k.endswith(ENABLED))),
+            len(tried.get(service, ())),
         )
         for service, found in kinds.items()
     ]
-    order = {"not covered": 0, "partly covered": 1, "covered": 2}
+    order = {"not covered": 0, "could not be read": 1, "partly covered": 2, "covered": 3}
     rows.sort(key=lambda row: (order[row.state], row.service))
     return Coverage(tuple(rows), tuple(e for e in evidence if not e.complete))

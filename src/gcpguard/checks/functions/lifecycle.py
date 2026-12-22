@@ -23,7 +23,7 @@ def _ended(name: str, end: date | None, context: Context) -> Seen:
         return Seen(None, f"{name} is not in the list of support dates")
     if end <= context.now.date():
         return Seen(True, f"support for {name} ended on {end.isoformat()}")
-    return Seen(False, f"{name} is supported until {end.isoformat()}")
+    return Seen(False, f"{name} is supported until {end.isoformat()}", fact=True)
 
 
 @check_function("lifecycle.runtime")
@@ -51,18 +51,22 @@ def sql_version(asset: Asset, context: Context) -> Seen:
 @check_function("lifecycle.certificate")
 def certificate(asset: Asset, context: Context, days: int) -> Seen:
     data = asset.data
-    if (data.get("managed") or {}).get("status") == "RENEWAL_FAILED":
-        return Seen(True, "Google could not renew it")
-    if data.get("managed") or data.get("type") == "MANAGED":
-        return Seen(False, "Google renews it")
+    managed = data.get("managed") or {}
     end = data.get("expireTime")
-    if not end:
+    left = when(str(end)) - context.now if end else None
+    if left is not None and left.total_seconds() < 0:
+        return Seen(True, f"it ended on {str(end)[:10]}")
+    if managed or data.get("type") == "MANAGED":
+        # Compute Engine calls it status, Certificate Manager calls it state.
+        state = str(managed.get("state") or managed.get("status") or "")
+        if "FAILED" in state:
+            return Seen(True, f"Google could not issue or renew it ({state})")
+        if state in ("ACTIVE", "PROVISIONING"):
+            return Seen(False, "Google renews it", fact=True)
+        return Seen(None, "the certificate does not report its state")
+    if left is None:
         return Seen(None, "the certificate does not report when it ends")
-    left = when(str(end)) - context.now
-    if left > timedelta(days=days):
-        return Seen(False)
-    words = "ended" if left.total_seconds() < 0 else "ends"
-    return Seen(True, f"it {words} on {str(end)[:10]}")
+    return Seen(left <= timedelta(days=days), f"it ends on {str(end)[:10]}", fact=True)
 
 
 @check_function("storage.old_hmac_key")
@@ -73,4 +77,4 @@ def old_hmac_key(asset: Asset, context: Context, days: int) -> Seen:
     if not created:
         return Seen(None, "the key does not report its age")
     age = (context.now - when(str(created))).days
-    return Seen(age > days, f"the key is {age} days old")
+    return Seen(age > days, f"the key is {age} days old", fact=True)

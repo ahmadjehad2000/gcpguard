@@ -103,7 +103,7 @@ class ExceptionFile:
             raise FileMistake("an exception needs a reason and an owner")
         if not today < expires <= today + timedelta(days=LONGEST):
             raise FileMistake(f"the end must be between tomorrow and {LONGEST} days from now")
-        self.read(today)  # never add to a file that is already broken
+        known = self.read(today)  # never add to a file that is already broken
         entry: dict[str, object] = {
             "check": result.check_id,
             "resource": _literal(result.resource.name),
@@ -111,18 +111,37 @@ class ExceptionFile:
         if result.part:
             entry["part"] = result.part
         entry |= {"reason": reason.strip(), "owner": owner.strip(), "expires": expires}
-        text = yaml.safe_dump([entry], allow_unicode=True, sort_keys=False, width=1000)
+        added = yaml.safe_dump([entry], allow_unicode=True, sort_keys=False, width=1000)
         old = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
         if not old.strip():
             old = f"{_HEADER}exceptions:\n"
-        text = old.rstrip("\n") + "\n" + "".join(f"  {line}\n" for line in text.splitlines())
+        # Keep the file as its author wrote it, and only add to its end.
+        text = old.rstrip("\n") + "\n" + "".join(f"  {line}\n" for line in added.splitlines())
+        if not self._replace(text, len(known) + 1, today):
+            # The list is written in another style. Then write all of it in ours.
+            every = [dict(e) for e in read_entries(self.path, "exceptions")]
+            text = yaml.safe_dump(
+                {"exceptions": [*every, entry]}, allow_unicode=True, sort_keys=False, width=1000
+            )
+            if not self._replace(_HEADER + text, len(known) + 1, today):
+                raise FileMistake(f"{self.path} could not be changed. Add the exception by hand")
+
+    def _replace(self, text: str, entries: int, today: date) -> bool:
+        """Put new text in place of the file, but only if it reads back correctly."""
         if not self.path.parent.exists():
             make_private_dir(self.path.parent)
         draft = self.path.with_name(self.path.name + ".new")
         make_private_file(draft)
         draft.write_text(text, encoding="utf-8", newline="\n")
-        ExceptionFile(draft).read(today)  # what we wrote must be readable again
-        Path(draft).replace(self.path)
+        try:
+            good = len(ExceptionFile(draft).read(today)) == entries
+        except FileMistake:
+            good = False
+        if good:
+            Path(draft).replace(self.path)
+        else:
+            draft.unlink()
+        return good
 
 
 def apply_exceptions(

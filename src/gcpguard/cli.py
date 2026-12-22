@@ -1,6 +1,7 @@
 """Command line entry point."""
 
 import asyncio
+import os
 import signal
 import sys
 from collections.abc import Callable
@@ -26,6 +27,9 @@ app = typer.Typer(
 )
 if TYPE_CHECKING:
     from gcpguard.app import Options
+
+# Exit code 2 means "incomplete" here, so wrong options must not use it.
+typer.BadParameter.__mro__[1].exit_code = 3  # type: ignore[attr-defined]
 
 ScopeOption = Annotated[
     str, typer.Option(help="organizations/123, folders/123 or projects/my-project.")
@@ -87,7 +91,10 @@ def _guarded[T](work: Callable[[], T]) -> T:
     except Exception as error:
         failure = classify(error)
         if failure.kind is ErrorKind.OTHER and not failure.reason.startswith("HTTP"):
-            raise
+            if os.environ.get("GCPGUARD_DEBUG"):
+                raise
+            text = f"{type(error).__name__}: {clean(str(error))}"
+            _stop(f"this is a mistake in gcpguard, please report it. {text}")
         _stop(f"Google refused: {failure}. Run gcpguard doctor to see why")
 
 
@@ -137,6 +144,8 @@ def _summary(finished: object) -> None:
         typer.echo(f"  {number}. {shorten(clean(action.summary), 150)}")
     if counts[Status.UNKNOWN] and report.gaps:
         typer.echo(f"Could not see, for example: {shorten(clean(report.gaps[0].missing), 150)}")
+    for warning in report.rule_warnings:
+        typer.echo(f"Your rules: {clean(warning)}")
     if finished.saved:
         typer.echo(f"Report saved: {finished.saved.folder}")
         for problem in finished.saved.problems:
@@ -324,9 +333,12 @@ def export(
 def diff(
     before: Annotated[str, typer.Argument(help="The older scan. Default: the one before.")] = "",
     after: Annotated[str, typer.Argument(help="The newer scan. Default: the latest.")] = "",
+    own_domain: Domains = None,
+    rules: Rules = None,
+    exceptions: Exceptions = None,
 ) -> None:
     """Show what is new, fixed, lost from view and back in view."""
-    from gcpguard.app import clock
+    from gcpguard.app import clock, read_settings
     from gcpguard.export.data import title
     from gcpguard.library import Library
     from gcpguard.report import evaluate
@@ -334,6 +346,7 @@ def diff(
 
     def work():  # type: ignore[no-untyped-def]
         library = Library()
+        settings = read_settings(_options(own_domain, rules, exceptions))
         new = _named(after)
         with Snapshot.open(library.path(new), read_only=True) as snapshot:
             old = before
@@ -345,7 +358,7 @@ def diff(
             with Snapshot.open(library.path(old), read_only=True) as previous:
                 if previous.get_meta("scope") != snapshot.get_meta("scope"):
                     raise ValueError("these scans have different scopes")
-                return evaluate(snapshot, now=clock(), previous=previous).changes
+                return evaluate(snapshot, settings, now=clock(), previous=previous).changes
 
     changes = _guarded(work)
     for words, rows in (
@@ -481,6 +494,8 @@ def purge(
     age = timedelta(days=older_than) if older_than else None
     gone = _guarded(lambda: library.purge(older_than=age, now=clock()))
     typer.echo(f"Deleted {len(gone)} scans. Saved reports were not touched.")
+    if broken := library.damaged():
+        typer.echo(f"Not readable, and still there: {', '.join(broken)}")
 
 
 def main() -> None:

@@ -45,7 +45,9 @@ def _write(path: Path, data: bytes) -> None:
 
 
 def write_bundle(report: Report, root: Path, *, now: datetime, pdf: bool = True) -> Saved:
-    make_private_dir(root)
+    if not root.exists():
+        # A folder that is already there belongs to somebody else. Its rights stay as they are.
+        make_private_dir(root)
     draft = root / f".unfinished-{secrets.token_hex(4)}"
     make_private_dir(draft)
     # The data comes first: it matters most, and the PDF is the most likely to fail.

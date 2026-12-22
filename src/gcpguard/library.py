@@ -4,13 +4,14 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import platformdirs
 
-from gcpguard.private import make_private_dir
+from gcpguard.private import FileLock, make_private_dir
 from gcpguard.store import Snapshot, SnapshotTooNew
 
 _ID = re.compile(r"^\d{8}-\d{6}(?:-\d+)?$")
@@ -64,25 +65,32 @@ class Library:
             raise FileNotFoundError(f"there is no scan called {name}")
         return path
 
+    def _folders(self) -> list[Path]:
+        if not self.folder.exists():
+            return []
+        found = (f for f in self.folder.glob("*") if _ID.match(f.name))
+        return sorted((f for f in found if (f / "scan.sqlite").exists()), reverse=True)
+
+    @staticmethod
+    def _read(folder: Path) -> Scan | None:
+        path = folder / "scan.sqlite"
+        try:
+            with Snapshot.open(path, read_only=True) as snapshot:
+                data = json.loads(snapshot.get_meta("score") or "{}")
+                return Scan(
+                    folder.name, path, snapshot.get_meta("scope"), snapshot.get_meta("created"),
+                    data.get("low", -1), data.get("high", -1),
+                )  # fmt: skip
+        except (SnapshotTooNew, sqlite3.Error, ValueError, OSError):
+            return None
+
     def scans(self) -> list[Scan]:
         """All readable scans, newest first."""
-        found = []
-        for folder in sorted(self.folder.glob("*"), reverse=True) if self.folder.exists() else ():
-            path = folder / "scan.sqlite"
-            if not _ID.match(folder.name) or not path.exists():
-                continue
-            try:
-                with Snapshot.open(path, read_only=True) as snapshot:
-                    data = json.loads(snapshot.get_meta("score") or "{}")
-                    found.append(
-                        Scan(
-                            folder.name, path, snapshot.get_meta("scope"),
-                            snapshot.get_meta("created"), data.get("low", -1), data.get("high", -1),
-                        )
-                    )  # fmt: skip
-            except SnapshotTooNew:
-                continue
-        return found
+        return [scan for folder in self._folders() if (scan := self._read(folder))]
+
+    def damaged(self) -> list[str]:
+        """Scans that cannot be read, because they are broken or from a newer gcpguard."""
+        return [folder.name for folder in self._folders() if self._read(folder) is None]
 
     def latest(self, scope: str = "") -> Scan | None:
         return next((s for s in self.scans() if scope in ("", s.scope)), None)
@@ -92,11 +100,17 @@ class Library:
         return [s for s in self.scans() if s.scope == scope and s.id < name and s.judged]
 
     def purge(self, *, older_than: timedelta | None, now: datetime) -> list[str]:
-        """Delete scans, and nothing else that may lie in the folder."""
+        """Delete scans, also broken ones, and nothing else that may lie in the folder."""
         gone = []
-        for scan in self.scans():
-            if older_than is not None and now - datetime.fromisoformat(scan.created) < older_than:
+        for folder in self._folders():
+            # The name holds the time, so that a broken scan has an age too.
+            made = datetime.strptime(folder.name[:15], "%Y%m%d-%H%M%S").replace(tzinfo=UTC)
+            if older_than is not None and now - made < older_than:
                 continue
-            shutil.rmtree(scan.path.parent)
-            gone.append(scan.id)
+            lock = FileLock(folder / "scan.sqlite.lock")
+            if not lock.acquire():
+                continue  # a scan is still running
+            lock.release()
+            shutil.rmtree(folder)
+            gone.append(folder.name)
         return gone

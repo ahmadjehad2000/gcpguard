@@ -33,6 +33,8 @@ class Seen:
     evidence: tuple[Evidence, ...] = ()
     values: tuple[tuple[str, str], ...] = ()
     resource: Resource | None = None
+    fact: bool = False  # the text describes what is there, and not what is wrong
+    fix: str = ""  # another command, written by us, when the usual one does not fit
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +163,9 @@ def extract(data: Any, path: str) -> Iterator[Any]:
     key, _, rest = path.partition(".")
     each = key.endswith("[]")
     found: Any = data.get(key.removesuffix("[]"), MISSING) if isinstance(data, dict) else MISSING
-    if found is MISSING or found is None or (each and not found):
+    if each and (found is MISSING or not found):
+        return  # Google leaves out empty lists, and in an empty list nothing can be wrong
+    if found is MISSING or found is None:
         yield MISSING
     elif each:
         for item in found:
@@ -215,9 +219,13 @@ def look(check: Check, asset: Asset, now: datetime) -> Seen:
             answers.append(None)
         if answers[-1]:
             shown = f"{check.field} is {found}"
+    if not answers:
+        # An empty list is fine where a missing value is fine. Elsewhere the rule has no subject.
+        fine = check.missing == "pass"
+        return Seen(False, "" if fine else "there is nothing to check in it", applicable=fine)
     if any(answers):
         return Seen(True, shown)
-    return Seen(None if None in answers else False, shown)
+    return Seen(None if None in answers else False, shown, fact=True)
 
 
 # --- running
@@ -251,13 +259,25 @@ _PLACES = ("locations", "zones", "regions")
 
 def names_in(resource: str) -> dict[str, str]:
     """The parts of a full resource name, for use in a command."""
-    parts = resource.removeprefix("//").split("/")[1:]
+    # Kubernetes objects carry extra words that are not pairs of a kind and a name.
+    plain = re.sub(r"(/clusters/[^/]+)/k8s/", r"\1/", resource)
+    plain = re.sub(r"/[a-z.]+\.k8s\.io/", "/", plain)
+    parts = plain.removeprefix("//").split("/")[1:]
     pairs = dict(zip(parts[::2], parts[1::2], strict=False))
-    values = {kind.removesuffix("s"): name for kind, name in pairs.items()}
+    values = {_singular(kind): name for kind, name in pairs.items()}
+    for kind in ("project", "folder", "organization"):
+        if kind in values:
+            values["owner"] = f"{kind}={values[kind]}"
+            break
+    values["place"] = f"region={pairs['regions']}" if "regions" in pairs else "global"
     values["location"] = next((pairs[k] for k in _PLACES if k in pairs), "global")
     values["name"] = parts[-1] if parts else resource
     values["full"] = "/".join(parts)
     return values
+
+
+def _singular(word: str) -> str:
+    return f"{word[:-3]}y" if word.endswith("ies") else word.removesuffix("s")
 
 
 def _resource(asset: Asset, kind: str) -> Resource:
@@ -280,16 +300,22 @@ def run_check(check: Check, context: Context) -> list[Result]:
     def add(seen: Seen, resource: Resource, own: tuple[Evidence, ...]) -> None:
         target = seen.resource or resource
         values = {**names_in(target.name), "project": _project(context, target)}
+        if seen.fix:
+            values["fix"] = seen.fix
+        evidence = (*own, *seen.evidence)
+        passes = seen.violated is False and seen.applicable and all(e.complete for e in evidence)
+        # "PASS, reachable from the internet" would confuse everyone.
+        detail = "" if passes and not seen.fact else seen.detail
         results.append(
             decide(
                 check.id,
                 target,
                 seen.violated,
-                (*own, *seen.evidence),
+                evidence,
                 applicable=seen.applicable,
                 severity=check.severity,
                 source=Source.NATIVE,
-                detail=seen.detail,
+                detail=detail,
                 part=seen.part,
                 values=tuple(sorted({**values, **dict(seen.values)}.items())),
             )
@@ -356,7 +382,10 @@ def quote(value: str, shell: str) -> str:
     if _SAFE.match(value) and not value.startswith(("-", "@", "~")):
         return value
     if shell == "powershell":
-        return "'" + value.replace("'", "''").replace("\u2019", "\u2019\u2019") + "'"
+        # PowerShell accepts five characters as a single quote. Doubling makes each one a letter.
+        value = re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", value)
+        # The old PowerShell splits arguments at this character, so a similar one stands for it.
+        return "'" + value.replace('"', "\u201d") + "'"
     return "'" + value.replace("'", "'\"'\"'") + "'"
 
 
@@ -368,8 +397,14 @@ def fill(template: str, values: Mapping[str, str], shell: str = "posix") -> str:
     """Put quoted values into a command. The template is ours, the values are hostile."""
 
     def one(match: re.Match[str]) -> str:
+        if match[1] in ("owner", "place"):  # a whole flag, like --organization=12 or --global
+            flag, equals, value = values.get(match[1], "project=YOUR_PROJECT").partition("=")
+            return f"--{flag}={quote(value, shell)}" if equals else f"--{flag}"
+        if match[1].startswith("opt_"):  # a flag that is left out when there is no value
+            flag = match[1].removeprefix("opt_")
+            return f"--{flag}={quote(values[flag], shell)}" if values.get(flag) else ""
         # What only a person can know is written like YOUR_ACCOUNT.
         blank = "YOUR_" + match[1].removeprefix("your_").upper()
         return quote(values.get(match[1]) or blank, shell)
 
-    return _PLACEHOLDER.sub(one, " ".join(template.split()))
+    return " ".join(_PLACEHOLDER.sub(one, " ".join(template.split())).split(" ")).strip()

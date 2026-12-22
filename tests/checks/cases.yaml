@@ -299,7 +299,7 @@ logging.no_org_sink:
     - {name: //logging.googleapis.com/organizations/1/sinks/audit, data: {name: audit, includeChildren: true, filter: 'NOT logName:"cloudaudit.googleapis.com"'}}
     - {unread: [logging.googleapis.com/LogSink]}
 logging.audit_excluded:
-  pass: {exclusions: [{name: a, filter: severity<ERROR}, {name: b, filter: "", disabled: true}]}
+  pass: {exclusions: [{name: a, filter: 'logName="projects/p/logs/requests"'}, {name: b, filter: "", disabled: true}]}
   fail: {exclusions: [{name: a, filter: 'logName:"cloudaudit.googleapis.com"'}]}
   unknown: {exclusions: [{name: a, filter: 'NOT resource.type="gce_instance"'}]}
 logging.sink_disabled:
@@ -661,7 +661,10 @@ orgpolicy.os_login: *boolean
 orgpolicy.default_network: *boolean
 orgpolicy.serial_port: *boolean
 orgpolicy.shielded_vm: *boolean
-orgpolicy.tls_versions: *list
+orgpolicy.tls_versions:
+  pass: {constraint: tls}
+  fail: {constraint: allow_all}
+  unknown: {unread: [orgpolicy.googleapis.com/Policy]}
 orgpolicy.locations: *list
 dataproc.secret_in_settings:
   pass: {config: {gceClusterConfig: {metadata: {mode: fast}}, softwareConfig: {properties: {"spark:x": "1"}}}}

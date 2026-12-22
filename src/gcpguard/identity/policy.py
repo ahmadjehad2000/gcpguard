@@ -169,6 +169,10 @@ class Identity:
                     return found
         return None
 
+    @property
+    def known_roles(self) -> set[str]:
+        return set(self._roles)
+
     def role_home(self, role: str) -> str:
         """The project or organization that defines a custom role, or nothing."""
         kind, _, rest = role.partition("/")

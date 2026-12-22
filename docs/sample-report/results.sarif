@@ -1137,7 +1137,7 @@
      "kind": "fail",
      "level": "warning",
      "message": {
-      "text": "binaryAuthorization.evaluationMode is not set"
+      "text": "nothing checks its images"
      },
      "locations": [
       {

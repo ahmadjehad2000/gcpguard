@@ -24,7 +24,11 @@
 - A listing from Asset Inventory can be some minutes old.
 - Support dates of runtimes and databases are part of gcpguard and were read on 2026-12-22. `tools/update_support.py` renews the runtimes.
 - Dangling names are found for buckets, Cloud Run and functions. The target is never contacted.
-- `since` cannot show changes on a folder itself, only below an organization or in projects.
+- `since` looks at the organization, folders, projects and service accounts. It does not show changes on buckets, secrets and other single resources, and none on a folder when only that folder was scanned.
+- Organization policies with values are judged only where the meaning is clear. The others are UNKNOWN.
+- In commands for PowerShell, a double quote inside a name is shown as ”, because the old PowerShell would split the command there. Such a command finds nothing until you correct the name.
+- The DNS name of a GKE control plane can be reached from outside when that is allowed. Google checks the identity there, so gcpguard does not call it open.
+- Filters of log sinks are judged only when they are simple. The others are UNKNOWN.
 
 **Reports**
 

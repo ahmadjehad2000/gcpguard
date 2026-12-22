@@ -6,6 +6,8 @@ from typing import Any
 
 import yaml
 
+from gcpguard.safetext import clean
+
 
 class FileMistake(ValueError):
     """Something in a rules or exceptions file that its author has to correct."""
@@ -55,7 +57,11 @@ def read_entries(path: Path, key: str) -> list[Entry]:
     except yaml.MarkedYAMLError as error:
         line = error.problem_mark.line + 1 if error.problem_mark else 1
         raise mistake(path, line, f"this is not valid YAML: {error.problem}") from None
-    if data is None:
+    except yaml.YAMLError as error:
+        raise mistake(path, 1, f"this is not valid YAML: {clean(str(error))}") from None
+    except UnicodeDecodeError:
+        raise mistake(path, 1, "the file is not UTF-8 text") from None
+    if data is None or (isinstance(data, Entry) and key in data and data[key] is None):
         return []
     found = data.get(key) if isinstance(data, Entry) else None
     if not isinstance(found, list) or not all(isinstance(item, Entry) for item in found):

@@ -10,7 +10,9 @@ def build_default_account(asset: Asset, context: Context) -> Seen:
     if asset.data.get("disabled") is True:
         return Seen(False, "the trigger is off", applicable=False)
     email = str(asset.data.get("serviceAccount", "")).rsplit("/", 1)[-1]
-    return Seen(is_default_account(email), f"builds run as {email or 'the default account'}")
+    return Seen(
+        is_default_account(email), f"builds run as {email or 'the default account'}", fact=True
+    )
 
 
 @check_function("build.outside_pull_requests")

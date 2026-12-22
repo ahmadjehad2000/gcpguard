@@ -33,6 +33,7 @@ class Failure:
     reason: str
     retry_after: float | None = None
     invalid_argument: bool = False
+    not_found: bool = False
 
     def __str__(self) -> str:
         return f"{self.kind} ({self.reason})" if self.reason else str(self.kind)
@@ -135,7 +136,9 @@ def _decide(reasons: list[str], status: int, wait: float | None) -> Failure:
     if known:
         return Failure(known[0][1], known[0][0], wait)
     kind = _BY_STATUS.get(status, ErrorKind.OTHER)
-    return Failure(kind, reasons[0] if reasons else f"HTTP {status}", wait, status == 400)
+    return Failure(
+        kind, reasons[0] if reasons else f"HTTP {status}", wait, status == 400, status == 404
+    )
 
 
 def _violations(details: Any) -> list[str]:

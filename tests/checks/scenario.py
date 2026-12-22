@@ -17,6 +17,7 @@ RULES = {
     "off": [{"enforce": False}],
     "allowed": [{"values": {"allowedValues": ["is:good"]}}],
     "allow_all": [{"allowAll": True}],
+    "tls": [{"values": {"deniedValues": ["TLS_VERSION_1", "TLS_VERSION_1_1"]}}],
 }
 
 

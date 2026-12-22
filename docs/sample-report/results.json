@@ -431,7 +431,7 @@
    "severity": "medium",
    "source": "native",
    "title": "The cluster runs images from anywhere",
-   "detail": "binaryAuthorization.evaluationMode is not set",
+   "detail": "nothing checks its images",
    "resource": {
     "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
     "type": "container.googleapis.com/Cluster",
@@ -1160,7 +1160,7 @@
    "severity": "high",
    "source": "native",
    "title": "Nodes run as the default account with full scope",
-   "detail": "node pool main runs as the default account with full scope",
+   "detail": "",
    "resource": {
     "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
     "type": "container.googleapis.com/Cluster",
@@ -1286,7 +1286,7 @@
    "severity": "medium",
    "source": "native",
    "title": "The cluster issues client certificates",
-   "detail": "masterAuth.clientCertificateConfig.issueClientCertificate is not set",
+   "detail": "",
    "resource": {
     "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
     "type": "container.googleapis.com/Cluster",
@@ -1349,7 +1349,7 @@
    "severity": "low",
    "source": "native",
    "title": "Every website may read this bucket from a browser",
-   "detail": "cors[].origin is not set",
+   "detail": "",
    "resource": {
     "name": "//storage.googleapis.com/customer-exports",
     "type": "storage.googleapis.com/Bucket",
@@ -1370,7 +1370,7 @@
    "severity": "low",
    "source": "native",
    "title": "Every website may read this bucket from a browser",
-   "detail": "cors[].origin is not set",
+   "detail": "",
    "resource": {
     "name": "//storage.googleapis.com/kept-private",
     "type": "storage.googleapis.com/Bucket",
@@ -4011,7 +4011,7 @@
    "service": "container",
    "state": "covered",
    "resources": 1,
-   "checks": 21,
+   "checks": 19,
    "not_covered": []
   },
   {
@@ -4078,43 +4078,43 @@
   "verification": "yes",
   "events": [
    {
-    "at": "2026-12-22T20:29:21+00:00",
+    "at": "2026-12-22T20:57:29+00:00",
     "unit": "sqladmin.googleapis.com/User|RESOURCE|organizations/100200300",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T20:29:21+00:00",
+    "at": "2026-12-22T20:57:29+00:00",
     "unit": "storage.googleapis.com/HmacKey|RESOURCE|organizations/100200300",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T20:29:21+00:00",
+    "at": "2026-12-22T20:57:29+00:00",
     "unit": "sqladmin.googleapis.com/User|RESOURCE|folders/11",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T20:29:21+00:00",
+    "at": "2026-12-22T20:57:29+00:00",
     "unit": "sqladmin.googleapis.com/User|RESOURCE|folders/12",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T20:29:21+00:00",
+    "at": "2026-12-22T20:57:29+00:00",
     "unit": "storage.googleapis.com/HmacKey|RESOURCE|folders/11",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T20:29:21+00:00",
+    "at": "2026-12-22T20:57:29+00:00",
     "unit": "storage.googleapis.com/HmacKey|RESOURCE|folders/12",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T20:29:21+00:00",
+    "at": "2026-12-22T20:57:29+00:00",
     "unit": "verify",
     "kind": "verified",
     "text": "6 nodes compared, 0 differ"

@@ -134,13 +134,19 @@ class Snapshot:
         if not path.exists():
             raise FileNotFoundError(path)
         lock = None if read_only or shared_lock else cls._take_lock(path)
-        connection = cls._connect(path, read_only=read_only)
-        found = connection.execute("PRAGMA user_version").fetchone()[0]
-        if found > SCHEMA_VERSION:
-            connection.close()
+        connection = None
+        try:
+            connection = cls._connect(path, read_only=read_only)
+            found = connection.execute("PRAGMA user_version").fetchone()[0]
+            if found > SCHEMA_VERSION:
+                raise SnapshotTooNew(f"{path} was written by a newer gcpguard (format {found})")
+        except BaseException:
+            # An open handle would keep Windows from deleting the damaged file.
+            if connection:
+                connection.close()
             if lock:
                 lock.release()
-            raise SnapshotTooNew(f"{path} was written by a newer gcpguard (format {found})")
+            raise
         return cls(connection, path, lock)
 
     @staticmethod
@@ -157,10 +163,14 @@ class Snapshot:
     def _connect(cls, path: Path, *, read_only: bool = False) -> sqlite3.Connection:
         # SQLite gives its side files the same permissions as the main file.
         connection = sqlite3.connect(path, isolation_level=None, timeout=10)
-        connection.execute("PRAGMA journal_mode = WAL")
-        connection.execute(f"PRAGMA synchronous = {cls.SYNCHRONOUS}")
-        if read_only:
-            connection.execute("PRAGMA query_only = ON")
+        try:
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.execute(f"PRAGMA synchronous = {cls.SYNCHRONOUS}")
+            if read_only:
+                connection.execute("PRAGMA query_only = ON")
+        except BaseException:
+            connection.close()
+            raise
         return connection
 
     def close(self) -> None:

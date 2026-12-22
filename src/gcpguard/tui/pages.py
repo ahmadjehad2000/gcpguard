@@ -253,6 +253,7 @@ class Overview(Page):
         ]
         if len(report.gaps) > 4:
             unseen += [((f"and {len(report.gaps) - 4} more, on page 5", "quiet"),)]
+        unseen += [((warning, "unknown"),) for warning in report.rule_warnings]
         if not report.gaps:
             unseen += [("Everything that the checks needed was read.",)]
         unseen += [((coverage_words(report), "quiet"),)]
@@ -698,10 +699,10 @@ class HowItRan(Page):
             return ((f"{item[0]:34}", "quiet"), item[1])
         if isinstance(item, tuple):
             return ((f"{item[0][11:19]} ", "quiet"), (f"{item[2]:9} ", "bold"), item[3])
-        role = "unknown" if item.state == "not covered" else "quiet"
+        role = "unknown" if item.state in ("not covered", "could not be read") else "quiet"
         return (
             f"{item.service:28}",
-            (f"{item.state:15}", role),
+            (f"{item.state:18}", role),
             (f"{item.checks} checks", "quiet"),
         )
 

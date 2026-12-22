@@ -73,6 +73,9 @@ def read_settings(options: Options) -> Settings:
             # Other picture formats have readers with a long history of flaws.
             if file.read(8) != b"\x89PNG\r\n\x1a\n":
                 raise ValueError(f"{options.logo} is not a PNG file")
+    for given in (options.rules, options.exceptions):
+        if given is not None and not given.exists():
+            raise FileNotFoundError(f"there is no file called {given}")
     exceptions = ExceptionFile(options.exceptions or config_file("exceptions.yaml"))
     return Settings(
         own_domains=options.own_domains,
@@ -123,6 +126,11 @@ class ScanRun:
         if options.resume:
             name = options.resume
             snapshot = Snapshot.open(self.library.path(name))
+            if options.scope:
+                wanted, found = resolve_scope(google, options.scope), snapshot.get_meta("scope")
+                if wanted != found:
+                    snapshot.close()
+                    raise ValueError(f"{name} is a scan of {found}, not of {options.scope}")
         else:
             scope = resolve_scope(google, options.scope)
             name, snapshot = self.library.create(scope, clock())

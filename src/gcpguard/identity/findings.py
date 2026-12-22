@@ -129,6 +129,7 @@ def _grant_values(grant: Grant | None) -> tuple[tuple[str, str], ...]:
     if grant is None:
         return ()
     return (
+        ("grant_condition", grant.condition),
         ("grant_member", grant.member),
         ("grant_node", grant.node),
         ("grant_role", grant.role),

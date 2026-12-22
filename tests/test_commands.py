@@ -169,3 +169,49 @@ def test_since_lists_changes_of_the_scanned_nodes(desk: Desk) -> None:
     desk.cloud = History()
     text = desk("since", "30d", code=0)
     assert "added" in text and "user:eve@x.test" in text
+
+
+# --- found by the second independent review
+
+
+def test_wrong_use_is_a_tool_problem_and_not_an_incomplete_scan(desk: Desk) -> None:
+    desk("scan", "--max-minutes", "abc", code=3)
+    desk("eval", "--logo", "missing.png", code=3)
+    desk("eval", "--no-such-option", code=3)
+    desk("no-such-command", code=3)
+
+
+def test_a_surprise_inside_the_tool_never_looks_like_findings(
+    desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: Any, **__: Any) -> None:
+        raise KeyError("x")
+
+    desk.scan(code=1)
+    monkeypatch.setattr("gcpguard.report.evaluate", broken)
+    monkeypatch.setattr("gcpguard.app.evaluate", broken, raising=False)
+    assert "report it" in desk("eval", code=3)
+
+
+def test_a_named_file_must_exist(desk: Desk, tmp_path: Path) -> None:
+    desk.scan(code=1)
+    for option in ("--rules", "--exceptions"):
+        text = desk("eval", option, str(tmp_path / "typo.yaml"), code=3)
+        assert "typo.yaml" in text
+
+
+def test_resume_refuses_the_scan_of_another_scope(desk: Desk) -> None:
+    desk.scan(code=1)
+    text = desk("scan", "--scope", "folders/77", "--no-prowler", "--resume", "latest", code=3)
+    assert ORG in text and "folders/77" in text
+
+
+def test_diff_knows_the_accepted_risks(desk: Desk, tmp_path: Path) -> None:
+    desk.scan(code=1)
+    desk.cloud = demo_cloud()
+    desk.scan(code=1)
+    plain = desk("diff", code=0)
+    assert "New: 0" in plain
+    mistake = tmp_path / "e.yaml"
+    mistake.write_text("exceptions: [{check: x}]\n", encoding="utf-8")
+    assert "line" in desk("diff", "--exceptions", str(mistake), code=3)

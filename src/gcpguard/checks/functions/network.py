@@ -1,10 +1,12 @@
 """Firewall rules and policies, with their real order of evaluation."""
 
+import ipaddress
 from collections.abc import Iterable, Iterator
+from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any
 
-from gcpguard.checks.engine import Context, Seen, check_function
+from gcpguard.checks.engine import Context, Seen, check_function, names_in
 from gcpguard.checks.functions.gke import everywhere
 from gcpguard.checks.functions.serverless import is_default_account
 from gcpguard.store import Asset
@@ -33,7 +35,7 @@ class Rule:
     name: str
     priority: int
     allow: bool | None  # None hands the decision to the next level
-    open_source: bool
+    families: frozenset[int]  # 4 and 6: an allow opens them, a deny closes them completely
     for_everything: bool  # applies to every machine in the network
     traffic: tuple[tuple[str, Ranges], ...]
 
@@ -53,20 +55,38 @@ def _hits(rule: Rule, protocol: str, port: int) -> bool:
     )
 
 
+def _families(sources: Iterable[str], *, limited: bool, deny: bool) -> frozenset[int]:
+    """The internet families a rule is about. A deny must cover all of one to count for it."""
+    sources = list(sources)
+    if not sources:
+        return frozenset() if limited else frozenset({4, 6})
+    if not deny:
+        return frozenset(6 if ":" in s else 4 for s in sources if everywhere(s))
+    found = set()
+    for version, whole in ((4, "0.0.0.0/0"), (6, "::/0")):
+        nets = []
+        for source in sources:
+            with suppress(ValueError):
+                net = ipaddress.ip_network(source.strip(), strict=False)
+                if net.version == version:
+                    nets.append(net)
+        merged = ipaddress.collapse_addresses(nets)  # type: ignore[type-var]
+        if any(str(net) == whole for net in merged):
+            found.add(version)
+    return frozenset(found)
+
+
 def reaches(rule: Rule, rules: Iterable[Rule], protocol: str, port: int) -> bool:
-    """Does this rule let the internet through, or does an earlier rule stop it?"""
-    if rule.allow is not True or not rule.open_source or not _hits(rule, protocol, port):
+    """Does this rule let the internet through, or do earlier rules stop all of it?"""
+    if rule.allow is not True or not _hits(rule, protocol, port):
         return False
+    left = set(rule.families)
     for other in rules:
         # On equal priority Google lets the deny win.
-        if other.priority > rule.priority or other is rule:
-            continue
-        if other.priority == rule.priority and other.allow is not False:
-            continue
-        stops = other.allow is False and other.open_source and other.for_everything
-        if stops and _hits(other, protocol, port):
-            return False
-    return True
+        earlier = other.allow is False and other.priority <= rule.priority
+        if earlier and other.for_everything and _hits(other, protocol, port):
+            left -= other.families
+    return bool(left)
 
 
 def open_ports(rule: Rule, rules: list[Rule], group: str) -> list[str]:
@@ -101,7 +121,7 @@ def _vpc_rule(data: dict[str, Any]) -> Rule:
         str(data.get("name", "")),
         int(data.get("priority", 1000)),
         bool(allowed),
-        any(everywhere(s) for s in sources) or (not sources and not limited),
+        _families(sources, limited=bool(limited), deny=not allowed),
         not (data.get("targetTags") or data.get("targetServiceAccounts")),
         tuple(
             (str(entry.get("IPProtocol", "all")).lower(), _ranges(entry.get("ports", ())))
@@ -142,28 +162,33 @@ def firewall_open(asset: Asset, context: Context, group: str) -> Seen:
     return Seen(bool(found), f"open to the internet: {', '.join(found)}" if found else "")
 
 
+_NARROW = (
+    "srcSecureTags",
+    "srcFqdns",
+    "srcRegionCodes",
+    "srcThreatIntelligences",
+    "srcAddressGroups",
+)
+_INSIDE = ("INTRA_VPC", "NON_INTERNET", "VPC_NETWORKS")
+
+
 def _policy_rule(raw: dict[str, Any]) -> Rule:
     match = raw.get("match", {})
-    sources = match.get("srcIpRanges") or ()
-    narrowed = any(
-        match.get(k)
-        for k in (
-            "srcSecureTags",
-            "srcFqdns",
-            "srcRegionCodes",
-            "srcThreatIntelligences",
-            "srcAddressGroups",
-        )
-    )
     action = str(raw.get("action", ""))
+    allow = None if action == "goto_next" else action == "allow" or "security_profile" in action
+    # Tags, countries and lists stand beside the ranges: matching one of them is enough.
+    limited = any(match.get(key) for key in _NARROW)
+    families = _families(match.get("srcIpRanges") or (), limited=limited, deny=allow is False)
+    if any(match.get(key) in _INSIDE for key in ("srcNetworkType", "srcNetworkContext")):
+        families = frozenset()
     targets = any(
         raw.get(k) for k in ("targetResources", "targetServiceAccounts", "targetSecureTags")
     )
     return Rule(
         str(raw.get("ruleName") or raw.get("priority", "")),
         int(raw.get("priority", 0)),
-        None if action == "goto_next" else action == "allow" or "security_profile" in action,
-        not narrowed and (any(everywhere(s) for s in sources) or not sources),
+        allow,
+        families,
         not targets,
         tuple(
             (str(entry.get("ipProtocol", "all")).lower(), _ranges(entry.get("ports", ())))
@@ -172,9 +197,22 @@ def _policy_rule(raw: dict[str, Any]) -> Rule:
     )
 
 
+_NETWORK_POLICY_FIX = (
+    "gcloud compute network-firewall-policies rules update {priority} --firewall-policy={name} "
+    "{policy_place} --project={project} --src-ip-ranges={your_cidr}"
+)
+
+
 @check_function("network.policy_open")
 def policy_open(asset: Asset, context: Context) -> Iterator[Seen]:
     data = asset.data
+    places = names_in(asset.name)
+    in_project = "project" in places
+    region = places["location"]
+    flag = (
+        "--global-firewall-policy" if region == "global" else "--firewall-policy-region={location}"
+    )
+    fix = _NETWORK_POLICY_FIX.replace("{policy_place}", flag) if in_project else ""
     if not data.get("associations"):
         yield Seen(False, "the policy is not attached to anything", applicable=False)
         return
@@ -194,6 +232,7 @@ def policy_open(asset: Asset, context: Context) -> Iterator[Seen]:
                 + (f" and {len(found) - 6} more" if len(found) > 6 else ""),
                 part=str(rule.priority),
                 values=(("priority", str(rule.priority)),),
+                fix=fix,
             )
     if not bad:
         yield Seen(False)

@@ -441,6 +441,8 @@ class ProjectIamRoute:
                     optionsRequestedPolicyVersion=3,
                 )  # fmt: skip
         except Exception as error:
+            if classify(error).not_found:
+                return Page((), following)  # it was deleted after the listing
             self._refused(error)
             return Page((), following, f"the policy of {resource} ({classify(error)})")
         if not policy.get("bindings"):

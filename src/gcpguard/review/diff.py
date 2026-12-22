@@ -44,6 +44,11 @@ def compare(before: Iterable[Result], after: Iterable[Result]) -> Changes:
         return result.check_id in ran and result.check_id not in incomplete
 
     fixed, lost = [], []
+    # A rule that was made wider fails another check now. That is no repair.
+    worse = {
+        r.resource.name for k, r in new.items()
+        if r.status is Status.FAIL and (k not in old or old[k].status not in _BAD)
+    }  # fmt: skip
     for key, result in old.items():
         if result.status not in _BAD:
             continue
@@ -51,7 +56,9 @@ def compare(before: Iterable[Result], after: Iterable[Result]) -> Changes:
         if now is not None:
             if now.status is Status.UNKNOWN:
                 lost.append(result)
-            elif now.status not in _BAD:
+            elif now.status is Status.PASS or (
+                now.status is Status.NOT_APPLICABLE and result.resource.name not in worse
+            ):
                 fixed.append(result)
         # The resource is gone. That is a fix only when the whole check could see everything.
         elif everything_was_seen(result):
@@ -61,7 +68,7 @@ def compare(before: Iterable[Result], after: Iterable[Result]) -> Changes:
     return Changes(
         new=tuple(
             r for k, r in new.items()
-            if r.status in _BAD and (k not in old or old[k].status not in _BAD)
+            if r.status is Status.FAIL and (k not in old or old[k].status is not Status.FAIL)
         ),
         fixed=tuple(fixed),
         lost=tuple(lost),

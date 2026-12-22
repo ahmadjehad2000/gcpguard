@@ -1,6 +1,7 @@
 """Rules that an organization writes for itself."""
 
 import difflib
+import hashlib
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -34,7 +35,9 @@ class Rule:
 
     @property
     def id(self) -> str:
-        return "rule." + (re.sub(r"[^a-z0-9]+", "_", self.name.lower()).strip("_") or "unnamed")
+        words = re.sub(r"[^a-z0-9]+", "_", self.name.lower()).strip("_") or "rule"
+        # The short sum keeps names apart that differ only in signs or are in another script.
+        return f"rule.{words}.{hashlib.sha256(self.name.encode('utf-8')).hexdigest()[:6]}"
 
 
 def _texts(path: Path, body: Entry, key: str, *, empty: bool = False) -> tuple[str, ...]:
@@ -50,11 +53,13 @@ def _texts(path: Path, body: Entry, key: str, *, empty: bool = False) -> tuple[s
 
 
 def read_rules(path: Path) -> list[Rule]:
-    rules = []
+    rules: list[Rule] = []
     for entry in read_entries(path, "rules"):
         only_keys(path, entry, {"name", "severity", *KINDS})
         if not entry.get("name"):
             raise mistake(path, entry.line, "a rule needs a name")
+        if any(rule.name == str(entry["name"]) for rule in rules):
+            raise mistake(path, entry.lines["name"], "another rule already has this name")
         found = [kind for kind in KINDS if kind in entry]
         if len(found) != 1 or not isinstance(entry[found[0]], Entry):
             raise mistake(path, entry.line, f"a rule needs exactly one of {', '.join(KINDS)}")
@@ -212,6 +217,13 @@ class _Checker:
         return False, ""
 
     def _only_members(self, rule: Rule, node: str) -> list[Result]:
+        for role in rule.names:
+            if self.identity.permissions(role) is None:
+                known = {g.role for grants in self.identity.on_node.values() for g in grants}
+                hint = _hint(role, known | self.identity.known_roles)
+                text = f"{rule.name}: no role is called {role}{hint}"
+                evidence = tuple(self.identity.role_evidence) or _FULL
+                return [self._result(rule, node, None, evidence, text, applicable=False)]
         allowed = [normal(member) for member in rule.who]
         bad = []
         for place in self.identity.chain(node):

@@ -7,6 +7,7 @@ what kind it was.
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any, Final
 
 REMOVED: Final = "[removed]"
@@ -32,6 +33,42 @@ _SECRET_NAME = re.compile(
     r"(?:pass(?:word|wd|phrase)?|pwd|secret|token|api_?key|private_?key|credentials?|auth_?key)$",
     re.I,
 )
+_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+_SECRET_WORDS: Final = frozenset(
+    {
+        "password",
+        "passwd",
+        "pwd",
+        "passphrase",
+        "secret",
+        "token",
+        "credential",
+        "credentials",
+        "apikey",
+    }
+)
+_KEY_WORDS: Final = frozenset(
+    {"api", "private", "access", "secret", "encryption", "auth", "signing"}
+)
+# A name that ends like this describes a secret, but does not hold one.
+_ABOUT: Final = frozenset(
+    {
+        "url", "uri", "name", "id", "file", "path", "ttl", "expiry", "expiration", "length", "ring",
+        "version", "arn", "endpoint", "enabled", "type", "count", "limit", "header", "issuer",
+        "audience", "host", "project", "region", "location", "ref",
+    }
+)  # fmt: skip
+
+
+def names_a_secret(name: str) -> bool:
+    """Does a variable with this name hold a secret? DB_PASSWORD_PROD does, TOKEN_URL does not."""
+    words = [word.lower() for word in _WORD.findall(name)]
+    if not words or words[-1] in _ABOUT:
+        return False
+    pairs = pairwise(words)
+    return bool(_SECRET_WORDS & set(words)) or any(a in _KEY_WORDS and b == "key" for a, b in pairs)
+
+
 _NAMED_VALUE = re.compile(r"^(-{0,2}[\w.-]+)[=:](.+)$", re.S)
 _URL_VALUE = re.compile(r"(?<=[?&])([^=&#\s]+)=([^&#\s]+)")
 # Command lines are free-form text too. Every value in them is removed.
@@ -158,9 +195,7 @@ def _hide(name: str, value: Any, path: str, hits: list[Hit]) -> str:
     _, kinds = redact_text(text)
     if kinds:
         hits.extend(Hit(path, kind) for kind in kinds)
-    elif (
-        text and (name in _SECRET_KEYS or _SECRET_NAME.search(name)) and not _REFERENCE.match(text)
-    ):
+    elif text and (name in _SECRET_KEYS or names_a_secret(name)) and not _REFERENCE.match(text):
         hits.append(Hit(path, "value of a variable named like a secret"))
     return REMOVED
 

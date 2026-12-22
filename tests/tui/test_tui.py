@@ -77,7 +77,8 @@ async def test_every_page_in_every_size(
                 assert word in lines[-1], (page.label, lines[-1])
             if page.number > 1:
                 rows = app.page.query_one(Rows)
-                assert rows.size.height >= 3 and rows.size.width >= 40
+                # The label is also in the menu, so the page itself may still be on its way.
+                await until(pilot, lambda r=rows: r.size.height >= 3 and r.size.width >= 40)
             if plain:
                 ours = re.sub(re.escape(ARABIC) + r"|[\u0600-\u06ff]", "", text)
                 strange = {c for c in ours if ord(c) > 126} - set("…")
