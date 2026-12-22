@@ -154,7 +154,10 @@ def test_files_are_private_on_windows(tmp_path: Path) -> None:
     make_private_dir(folder)
     (folder / "f.txt").write_text("x", encoding="utf-8")
     listing = subprocess.run(
-        [r"C:\Windows\System32\icacls.exe", str(folder / "f.txt")], capture_output=True, text=True
+        [r"C:\Windows\System32\icacls.exe", str(folder / "f.txt")],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
     ).stdout
     entries = [line for line in listing.splitlines() if ":(" in line]
     assert len(entries) == 1, listing

@@ -219,7 +219,10 @@ def test_the_folder_of_a_snapshot_is_private(tmp_path: Path) -> None:
         for file in folder.iterdir():
             if os.name == "nt":
                 listing = subprocess.run(
-                    [r"C:\Windows\System32\icacls.exe", str(file)], capture_output=True, text=True
+                    [r"C:\Windows\System32\icacls.exe", str(file)],
+                    capture_output=True,
+                    encoding="utf-8",
+                    errors="replace",
                 ).stdout
                 assert len([x for x in listing.splitlines() if ":(" in x]) == 1, listing
             else:
