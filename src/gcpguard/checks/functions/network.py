@@ -133,7 +133,10 @@ def firewall_open(asset: Asset, context: Context, group: str) -> Seen:
         context.memo[key] = by_network
     rule = _vpc_rule(data)
     rules = context.memo[key].get(_short(str(data.get("network", ""))), [])
-    found = open_ports(rule, [r for r in rules if r != rule], group)
+    others = [r for r in rules if r != rule]
+    if group != "all" and open_ports(rule, others, "all"):
+        return Seen(False, "counted once, as a rule that opens every port", applicable=False)
+    found = open_ports(rule, others, group)
     if found and group != "all" and len(found) == len(GROUPS[group]):
         found = [f"every {group} port"]
     return Seen(bool(found), f"open to the internet: {', '.join(found)}" if found else "")

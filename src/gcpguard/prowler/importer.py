@@ -13,7 +13,7 @@ from gcpguard.model import (
     Status,
     decide,
 )
-from gcpguard.prowler.runner import CONTENT, KIND
+from gcpguard.prowler.runner import CONTENT, ERROR, KIND
 from gcpguard.store import Snapshot
 
 # gcpguard answers these itself, with rule priorities taken into account.
@@ -113,11 +113,18 @@ def import_findings(snapshot: Snapshot, identity: Identity) -> list[Result]:
             continue
         evidence = snapshot.unit_evidence(unit)
         project = identity.project(unit.scope)
-        for asset in snapshot.unit_assets(unit):
+        assets = snapshot.unit_assets(unit)
+        errors = {s for a in assets if a.asset_type == ERROR for s in a.data["services"]}
+        for asset in assets:
+            if asset.asset_type == ERROR:
+                continue
             check = str(asset.data["check"])
             if check in ANSWERED_HERE:
                 continue
-            results.append(_result(asset.data, check, project, evidence, identity))
+            # An error of one service says nothing about the answers for the others.
+            trusted = bool(errors) and not errors & {"*", check.split("_", 1)[0]}
+            proof = Evidence(evidence.unit_id, Completeness.COMPLETE) if trusted else evidence
+            results.append(_result(asset.data, check, project, proof, identity))
         if not evidence.complete:
             results.append(
                 decide(

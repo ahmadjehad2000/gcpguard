@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -22,6 +23,7 @@ BATCH = 20
 TIMEOUT = 20 * 60.0
 INSTALL_TIMEOUT = 15 * 60.0
 KIND, CONTENT = "prowler", "FINDINGS"
+ERROR = "prowler error"
 
 
 def prowler_unit(project_id: str) -> Unit:
@@ -89,8 +91,7 @@ class ProwlerRunner:
 
     def _save(self, project: str, findings: list[Asset], errors: list[str]) -> None:
         # Prowler logs a refused call and goes on. Its silence must not look like a clean result.
-        named = [line for line in errors if project in line]
-        about = named or ([] if _names_a_project(errors, project) else errors)
+        about = [line for line in errors if _may_concern(line, project)]
         gap = ""
         if not findings:
             gap = f"Prowler returned nothing for {project}"
@@ -98,7 +99,7 @@ class ProwlerRunner:
             gap = f"Prowler reported {len(about)} errors for {project}, first: {about[0][:200]}"
         self._snap.save_page(
             prowler_unit(project),
-            findings,
+            [*findings, *(_error(line, i) for i, line in enumerate(about))],
             next_token="",
             gap=gap,
             how_to_clear="see which permission Prowler is missing with gcpguard doctor",
@@ -150,9 +151,39 @@ class ProwlerRunner:
         return found, [line for line in errors.splitlines() if line.strip()]
 
 
-def _names_a_project(errors: list[str], project: str) -> bool:
-    """True when every error names some other project, so that this one is not concerned."""
-    return bool(errors) and all("projects/" in line and project not in line for line in errors)
+def _may_concern(line: str, project: str) -> bool:
+    """False only when the line clearly names other projects."""
+    named = set(re.findall(r"projects?[/ =]([a-z][a-z0-9-]{4,28}[a-z0-9])", line))
+    return project in line or not named
+
+
+# Prowler's own names for the services that it reads through differently named APIs.
+_SERVICE_OF_API = {
+    "accessapproval": "iam", "essentialcontacts": "iam", "cloudasset": "iam",
+    "cloudresourcemanager": "iam", "serviceusage": "iam", "iam": "iam", "apikeys": "apikeys",
+    "appengine": "appengine", "artifactregistry": "artifacts", "bigquery": "bigquery",
+    "cloudfunctions": "cloudfunction", "cloudkms": "kms", "compute": "compute",
+    "container": "gke", "containerregistry": "gcr", "containerscanning": "gcr",
+    "dataproc": "dataproc", "dns": "dns", "generativelanguage": "gemini", "logging": "logging",
+    "monitoring": "logging", "notebooks": "vertexai", "secretmanager": "secretmanager",
+    "sqladmin": "cloudsql", "storage": "cloudstorage",
+}  # fmt: skip
+
+
+def concerned_services(line: str) -> list[str]:
+    """Which of Prowler's services an error belongs to. A star when that cannot be told."""
+    found = {
+        _SERVICE_OF_API.get(api, "*") for api in re.findall(r"([a-z0-9]+)\.googleapis\.com", line)
+    }
+    if match := re.search(r'"module": "(\w+)_service"', line):
+        found.add(match[1])
+    return sorted(found) or ["*"]
+
+
+def _error(line: str, number: int) -> Asset:
+    return Asset(
+        f"error {number}", ERROR, "", (), {"services": concerned_services(line), "text": line[:500]}
+    )
 
 
 def _asset(raw: dict[str, Any]) -> Asset:

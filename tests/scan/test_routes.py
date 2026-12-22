@@ -29,6 +29,7 @@ class FakeGoogle:
             or params.get("project")
             or params.get("name")
             or params.get("projectId")
+            or params.get("bucket")
             or ""
         )
         self.calls.append((method, main, params))

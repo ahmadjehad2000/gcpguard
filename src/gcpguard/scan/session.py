@@ -1,5 +1,6 @@
 """One scan from start to finish: what to read, in which order, and what is still missing."""
 
+import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -135,8 +136,31 @@ class Expander:
         return [Unit(GROUP, MEMBERS, group) for group in sorted(groups)]
 
 
+class Control:
+    """Lets another part of the program stop a running scan at a safe moment."""
+
+    def __init__(self) -> None:
+        self._engine: Engine | None = None
+        self.stopped = threading.Event()
+
+    def attach(self, engine: Engine) -> None:
+        self._engine = engine
+        if self.stopped.is_set():
+            engine.stop()
+
+    def stop(self) -> None:
+        self.stopped.set()
+        if self._engine is not None:
+            self._engine.stop()
+
+
 async def scan(
-    snapshot: Snapshot, google: Caller, types: Sequence[str], **engine_options: Any
+    snapshot: Snapshot,
+    google: Caller,
+    types: Sequence[str],
+    *,
+    control: Control | None = None,
+    **engine_options: Any,
 ) -> ScanEnd:
     """Start or continue the scan in this snapshot."""
     scope = snapshot.get_meta("scope")
@@ -147,6 +171,8 @@ async def scan(
     for units in (first_units(scope), main_units(scope, types)):
         snapshot.add_units(units)
         engine = Engine(snapshot, routes, split=tree.split, expand=expand, **engine_options)
+        if control is not None:
+            control.attach(engine)
         outcome = await engine.run()
         if outcome is not Outcome.FINISHED:
             return ScanEnd(outcome, complete=False)

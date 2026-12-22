@@ -6,6 +6,7 @@ from typing import Any
 from urllib.parse import quote
 
 from gcpguard.identity.permissions import RELEVANT
+from gcpguard.scan.errors import ErrorKind, classify
 from gcpguard.scan.google import Caller
 from gcpguard.scan.hierarchy import ANCESTRY, FOLDER, HIERARCHY, PROJECT
 from gcpguard.scan.units import Page, Route
@@ -17,6 +18,7 @@ MEMBERS, PREDEFINED, ORGANIZATION = "MEMBERS", "PREDEFINED", "ORGANIZATION"
 GROUP = "cloudidentity.googleapis.com/Group"
 ROLE = "iam.googleapis.com/Role"
 _CRM = "cloudresourcemanager.v3"
+_V3 = {"options": {"requestedPolicyVersion": 3}}
 
 
 class InventoryRoute:
@@ -84,7 +86,7 @@ class Direct:
     get: str = ""  # read each item again, because the listing leaves fields out
     extra: tuple[tuple[str, str], ...] = ()
     fixed: tuple[tuple[str, str], ...] = ()  # like extra, but filled in like form
-    over: str = ""  # first list these, then ask once for each: "method|parameter|items"
+    over: str = ""  # first list these, then ask for each: "method|parameter|items|name"
 
 
 def _compute(kind: str, collection: str, *, everywhere: bool) -> Direct:
@@ -103,12 +105,14 @@ def _compute(kind: str, collection: str, *, everywhere: bool) -> Direct:
 _DENY_FORM = "policies/cloudresourcemanager.googleapis.com%2F{scope}/denypolicies"
 _ANY = ("projects", "folders", "organizations")
 
+# Google leaves "projects/" out of these names, so they are put together from the region.
+_RUN_REGIONS = "run.v1:projects.locations.list|name|locations|{scope}/locations/{locationId}"
+
 DIRECT: tuple[Direct, ...] = (
     Direct(FOLDER, _CRM, "folders.list", "parent", "{scope}", "folders", HIERARCHY, "pageSize",
            primary=True, scopes=("folders", "organizations")),
     Direct(PROJECT, _CRM, "projects.list", "parent", "{scope}", "projects", HIERARCHY, "pageSize",
            primary=True, scopes=("folders", "organizations")),
-    Direct("*", _CRM, "projects.getIamPolicy", "resource", "{scope}", "", IAM_POLICY),
     Direct("*", _CRM, "folders.getIamPolicy", "resource", "{scope}", "", IAM_POLICY,
            scopes=("folders",)),
     Direct("*", _CRM, "organizations.getIamPolicy", "resource", "{scope}", "", IAM_POLICY,
@@ -144,10 +148,10 @@ DIRECT: tuple[Direct, ...] = (
     Direct("run.googleapis.com/Service", "run.v2", "projects.locations.services.list", "parent",
            "{over}", "services", page_size="pageSize", gap_fields=("unreachable",),
            name="//run.googleapis.com/{name}",
-           over="run.v1:projects.locations.list|name|locations"),
+           over=_RUN_REGIONS),
     Direct("run.googleapis.com/Job", "run.v2", "projects.locations.jobs.list", "parent",
            "{over}", "jobs", page_size="pageSize", name="//run.googleapis.com/{name}",
-           over="run.v1:projects.locations.list|name|locations"),
+ over=_RUN_REGIONS),
     Direct("sqladmin.googleapis.com/User", "sqladmin.v1", "users.list", "instance", "{over}",
            "items", name="//cloudsql.googleapis.com/projects/{project}/instances/{instance}"
            "/users/{name}@{host}", primary=True, over="instances.list|project|items",
@@ -232,7 +236,7 @@ class DirectRoute:
         if self._spec.content == NAMES:
             return "only the switched-on services are known, not the resources in them"
         if self._spec.content == IAM_POLICY:
-            return "only the project's own policy was read, not policies on single resources"
+            return "policies on single resources were not read"
         return "read from the service itself, which may leave out resources"
 
     def accepts(self, unit: Unit) -> bool:
@@ -247,7 +251,7 @@ class DirectRoute:
     def _list_parents(self, scope: str) -> tuple[list[str], str]:
         """The things to ask about one by one, for example every Cloud Run region."""
         if scope not in self._parents:
-            method, parameter, items = self._spec.over.split("|")
+            method, parameter, items, *form = self._spec.over.split("|")
             api, _, method = method.rpartition(":")
             found: list[str] = []
             gaps: list[str] = []
@@ -260,7 +264,8 @@ class DirectRoute:
                 answer = self._google.call(
                     api or self._spec.api, method, **{parameter: owner, size: 100}, **more
                 )
-                found += [str(raw["name"]) for raw in answer.get(items) or ()]
+                how = form[0] if form else "{name}"
+                found += [how.format_map({**r, "scope": scope}) for r in answer.get(items) or ()]
                 gaps += _gaps(answer, ("unreachable", "warnings"))
                 token = str(answer.get("nextPageToken", ""))
                 if not token:
@@ -306,7 +311,7 @@ class DirectRoute:
         if token:
             params["pageToken"] = token
         if spec.content == IAM_POLICY:
-            params["body"] = {"options": {"requestedPolicyVersion": 3}}
+            params["body"] = _V3
         answer = self._google.call(spec.api, spec.method, **params)
         gaps = _gaps(answer, spec.gap_fields)
         return Page(
@@ -351,6 +356,96 @@ class DirectRoute:
         if spec.content == NAMES:
             kind, data = f"{raw.get('config', {}).get('name', '')}/(enabled API)", {}
         return Asset(name, kind, project, (scope,), data)
+
+
+class ProjectIamRoute:
+    """Without Asset Inventory: the policies of a project, its service accounts and its buckets."""
+
+    name = "direct:projects.getIamPolicy"
+    api = "cloudresourcemanager"
+
+    def __init__(self, google: Caller) -> None:
+        self._google = google
+        self._lists: dict[str, tuple[list[tuple[str, str]], str]] = {}
+
+    def weakness(self, unit: Unit) -> str:
+        return "only policies of the project, its service accounts and its buckets were read"
+
+    def accepts(self, unit: Unit) -> bool:
+        return (unit.data_type, unit.content) == ("*", IAM_POLICY) and unit.scope.startswith(
+            "projects/"
+        )
+
+    def _places(self, project: str) -> tuple[list[tuple[str, str]], str]:
+        """Every account and bucket, as (sort name, resource), and what could not be listed."""
+        if project in self._lists:
+            return self._lists[project]
+        found: list[tuple[str, str]] = []
+        gaps = []
+        for words, api, method, params, items, form in (
+            ("service accounts", "iam.v1", "projects.serviceAccounts.list",
+             {"name": project, "pageSize": 100}, "accounts", "a:{name}"),
+            ("buckets", "storage.v1", "buckets.list",
+             {"project": project.split("/", 1)[1], "maxResults": 500}, "items", "b:{name}"),
+        ):  # fmt: skip
+            token = ""
+            seen = {""}
+            while True:
+                try:
+                    more = {"pageToken": token} if token else {}
+                    answer = self._google.call(api, method, **params, **more)
+                except Exception as error:
+                    self._refused(error)
+                    gaps.append(f"policies of {words} ({classify(error)})")
+                    break
+                gaps += [_say(g) for g in (_gaps(answer, ("unreachable",)),) if g]
+                found += [
+                    (form.format_map(raw), str(raw["name"])) for raw in answer.get(items) or ()
+                ]
+                token = str(answer.get("nextPageToken", ""))
+                if token in seen:
+                    break
+                seen.add(token)
+        self._lists[project] = sorted(found), "; ".join(gaps)
+        return self._lists[project]
+
+    @staticmethod
+    def _refused(error: Exception) -> None:
+        """Only a refusal of one part is a gap. Everything else is for the engine to handle."""
+        if classify(error).kind not in (ErrorKind.DENIED, ErrorKind.API_OFF):
+            raise error
+
+    def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
+        places, gap = self._places(unit.scope) if token else ([], "")
+        if not token:
+            policy = self._google.call(_CRM, "projects.getIamPolicy", resource=unit.scope, body=_V3)
+            name = f"//cloudresourcemanager.googleapis.com/{unit.scope}"
+            places, gap = self._places(unit.scope)
+            found = (Asset(name, PROJECT, unit.scope, (unit.scope,), policy),)
+            return Page(found, places[0][0] if places else "", gap)
+        left = [place for place in places if place[0] >= token]
+        if not left:
+            return Page(())
+        (key, resource), following = left[0], left[1][0] if len(left) > 1 else ""
+        try:
+            if key.startswith("a:"):
+                name, kind = f"//iam.googleapis.com/{resource}", "iam.googleapis.com/ServiceAccount"
+                policy = self._google.call(
+                    "iam.v1", "projects.serviceAccounts.getIamPolicy", resource=resource,
+                    options_requestedPolicyVersion=3,
+                )  # fmt: skip
+            else:
+                name, kind = f"//storage.googleapis.com/{resource}", "storage.googleapis.com/Bucket"
+                policy = self._google.call(
+                    "storage.v1", "buckets.getIamPolicy", bucket=resource,
+                    optionsRequestedPolicyVersion=3,
+                )  # fmt: skip
+        except Exception as error:
+            self._refused(error)
+            return Page((), following, f"the policy of {resource} ({classify(error)})")
+        if not policy.get("bindings"):
+            return Page((), following)
+        return Page((Asset(name, kind, unit.scope, (unit.scope,), policy),), following)
 
 
 class AncestryRoute:
@@ -471,6 +566,7 @@ def all_routes(google: Caller) -> Sequence[Route]:
     return [
         InventoryRoute(google),
         *(DirectRoute(google, spec) for spec in DIRECT),
+        ProjectIamRoute(google),
         AncestryRoute(google),
         OrganizationRoute(google),
         GroupRoute(google),

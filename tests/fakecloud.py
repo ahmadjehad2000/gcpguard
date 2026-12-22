@@ -10,6 +10,8 @@ BUCKET = "storage.googleapis.com/Bucket"
 TYPE_OF_METHOD = {
     "firewalls.list": FIREWALL,
     "buckets.list": BUCKET,
+    "buckets.getIamPolicy": "bucket policy",
+    "projects.serviceAccounts.getIamPolicy": "account policy",
     "policies.listPolicies": "iam.googleapis.com/PolicyV2",
     "projects.roles.list": "iam.googleapis.com/Role",
     "organizations.roles.list": "iam.googleapis.com/Role",
@@ -53,10 +55,13 @@ class FakeCloud:
         kinds = params.get("assetTypes") or ["*"]
         scope = str(
             params.get("parent") or params.get("resource") or params.get("name")
-            or params.get("projectId") or params.get("project") or params.get("groupKey_id") or ""
+            or params.get("projectId") or params.get("project") or params.get("groupKey_id")
+            or params.get("bucket") or ""
         )  # fmt: skip
         kind = kinds[0] if method == "assets.list" else TYPE_OF_METHOD.get(method, method)
-        if method.endswith("getIamPolicy") or params.get("contentType") == "IAM_POLICY":
+        if params.get("contentType") == "IAM_POLICY" or (
+            method.endswith("getIamPolicy") and method not in TYPE_OF_METHOD
+        ):
             kind = "IAM"
         if scope.isdigit():
             scope = f"projects/{scope}"

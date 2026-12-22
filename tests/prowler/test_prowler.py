@@ -9,7 +9,7 @@ from orgs import ORG, Org, sa
 from gcpguard.identity.policy import Identity
 from gcpguard.model import Status
 from gcpguard.prowler.importer import import_findings
-from gcpguard.prowler.runner import COMMAND, ProwlerRunner, prowler_unit
+from gcpguard.prowler.runner import COMMAND, ProwlerRunner, concerned_services, prowler_unit
 from gcpguard.store import Asset, Snapshot, UnitState
 
 pytestmark = pytest.mark.process
@@ -58,6 +58,37 @@ def test_cancel_leaves_the_rest_for_later(snap: Snapshot) -> None:
 def test_a_missing_prowler_is_a_gap_not_a_crash(snap: Snapshot) -> None:
     ProwlerRunner(snap, command=["no-such-program-here"]).run(["a"])
     assert snap.state(prowler_unit("a")) is UnitState.FAILED
+
+
+@pytest.mark.parametrize(
+    ("line", "services"),
+    [
+        (
+            '{"module": "service", "message": "Enable https://console/apis/api/apikeys.googleapis.com/"}',
+            ["apikeys"],
+        ),
+        (
+            '{"module": "iam_service", "message": "https://essentialcontacts.googleapis.com/v1/x"}',
+            ["iam"],
+        ),
+        ('{"module": "service", "message": "newthing.googleapis.com failed"}', ["*"]),
+        ("something broke", ["*"]),
+    ],
+)
+def test_an_error_belongs_to_a_service_when_it_says_so(line: str, services: list[str]) -> None:
+    assert concerned_services(line) == services
+
+
+def test_an_error_of_one_service_leaves_the_others_trusted(snap: Snapshot, tmp_path: Path) -> None:
+    unit = prowler_unit("id-3")
+    snap.add_units([unit])
+    error = Asset("e", "prowler error", "", (), {"services": ["apikeys"], "text": "x"})
+    rows = [finding("apikeys_key_exists", "k"), finding("dns_dnssec_disabled", "z"), error]
+    snap.save_page(unit, rows, next_token="", gap="1 error")
+    states = {r.check_id: r.status for r in import_findings(snap, identity(tmp_path))}
+    assert states["prowler.apikeys_key_exists"] is U
+    assert states["prowler.dns_dnssec_disabled"] is P
+    assert states["prowler.incomplete"] is U
 
 
 def test_the_version_is_pinned_and_isolated() -> None:
