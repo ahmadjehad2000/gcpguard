@@ -35,6 +35,8 @@ class FakeGoogle:
         )
         if method == "services.list" and (method, main) not in self.answers:
             raise http(403, "IAM_PERMISSION_DENIED")  # it is not known which services are on
+        if method == "projects.get" and (method, main) not in self.answers:
+            return {}  # then the number has to do
         self.calls.append((method, main, params))
         answer = self.answers[method, main]
         if isinstance(answer, list):

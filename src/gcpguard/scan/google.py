@@ -10,6 +10,7 @@ import google_auth_httplib2
 import httplib2
 from googleapiclient.discovery import build_from_document
 from googleapiclient.discovery_cache import DISCOVERY_DOC_DIR
+from googleapiclient.errors import HttpError
 from googleapiclient.http import HttpRequest
 
 import gcpguard
@@ -111,6 +112,13 @@ class GoogleCaller:
         request.headers["user-agent"] = f"gcpguard/{gcpguard.__version__}"
         if payer:
             request.headers["x-goog-user-project"] = payer
-        # No retries here: the engine owns waiting, and must see every error.
-        answer: dict[str, Any] = request.execute(num_retries=0)
+        try:
+            # No retries here: the engine owns waiting, and must see every error.
+            answer: dict[str, Any] = request.execute(num_retries=0)
+        except HttpError as error:
+            if payer != self._quota_project or b"USER_PROJECT_DENIED" not in error.content:
+                raise
+            # This account may not use the project's quota. Google can still answer without it.
+            self._quota_project = ""
+            return self.call(api, method, **params, **({"gcp_place": place} if place else {}))
         return answer

@@ -23,6 +23,8 @@ Nothing has been released yet. After the first release, the newest version gets 
 | Changing the cloud | One caller for all requests. It checks each method in Google's API description and refuses everything that is not a read |
 | Secrets in files | Removed in memory before saving. Values of environment variables, scripts and command lines are always removed, whether or not they look secret |
 | Hostile names | No markup is parsed in the terminal or the PDF. HTML is escaped, has no script and a strict content policy. CSV formulas are disarmed. Values in commands are quoted for bash and PowerShell |
+| Sign-ins | gcpguard sees no password. Tokens are never written, logged or put into arguments. A browser sign-in is kept in a private folder, apart from your own gcloud, and is revoked when you delete the connection |
+| Hostile sign-in files | Only the expected kind of file is accepted. Workload identity files that start a program, or that send tokens anywhere but to Google, are refused |
 | Other users of the computer | Files and folders belong to your user alone. On Windows inherited rights are removed |
 | Stolen reports | Every page says that the report is confidential. It shows how to take over the organization, so treat it like a password |
 | The supply chain | Locked dependencies, no release younger than 14 days, actions pinned by commit, an SBOM and signed builds for each release |
@@ -31,4 +33,4 @@ Prowler runs as a separate program in its own environment, with the same sign-in
 
 ## What gcpguard keeps
 
-Scans are stored without encryption in the data folder of your user. `gcpguard purge` deletes them. Use disk encryption on computers that hold them.
+Scans are stored without encryption in the data folder of your user. `gcpguard purge` deletes them. A browser sign-in is a file from Google that works until it is revoked. Deleting the connection in the interface does that. Use disk encryption on computers that hold them.

@@ -14,7 +14,9 @@ from textual.scrollbar import ScrollBar
 from textual.widgets import ContentSwitcher, Footer, Input
 from textual.worker import Worker, WorkerState
 
+from gcpguard import gcloud
 from gcpguard.app import Finished, Options, ScanRun, clock, export, judge, read_settings
+from gcpguard.connections import Connection, ConnectionFile
 from gcpguard.library import Library, config_file
 from gcpguard.mark import TEXT
 from gcpguard.model import Status
@@ -22,11 +24,23 @@ from gcpguard.report import Report
 from gcpguard.review.exceptions import ExceptionFile
 from gcpguard.review.lines import FileMistake
 from gcpguard.safetext import clean
+from gcpguard.scan.auth import Way
 from gcpguard.scan.engine import Outcome
+from gcpguard.store import Snapshot
 from gcpguard.tui.look import THEMES, PlainScrollBar, Say, Signs
 from gcpguard.tui.pages import PAGES, AllResults, Count, Page
 from gcpguard.tui.rows import Rows
-from gcpguard.tui.windows import AcceptRisk, Help, LiveScan, Menu, NewScan, ReportSaved
+from gcpguard.tui.setup import Setup, in_terminal, sign_in_again
+from gcpguard.tui.windows import (
+    AcceptRisk,
+    Connections,
+    Help,
+    LiveScan,
+    Menu,
+    ReportSaved,
+    Stopped,
+    Unfinished,
+)
 
 WIDE = 110
 
@@ -131,6 +145,8 @@ class GcpguardApp(App[int]):
         self._brand()
         if self.scan_id:
             self.load_scan()
+        elif not config_file("connections.yaml").exists():
+            self.call_after_refresh(self._set_up, None)
 
     # --- the report
 
@@ -259,7 +275,7 @@ class GcpguardApp(App[int]):
         for key, text, action in (
             ("/", "Filter the results", "filter"), ("g", "Group the results", "group"),
             ("c", "Copy the fix", "copy"), ("x", "Accept this risk", "accept"),
-            ("e", "Save a report", "export"), ("s", "Start a scan", "scan"),
+            ("e", "Save a report", "export"), ("s", "Set up or start a scan", "scan"),
             ("t", "Light or dark", "theme"), ("?", "Help", "help"), ("q", "Quit", "quit"),
         ):  # fmt: skip
             if self.check_action(action, ()):
@@ -313,18 +329,88 @@ class GcpguardApp(App[int]):
     # --- scanning
 
     def action_scan(self) -> None:
-        def start(answer: tuple[str, str, bool] | None) -> None:
-            if answer:
-                scope, account, prowler = answer
-                self.start_scan(
-                    replace(
-                        self.options, scope=scope, impersonate=account, prowler=prowler, resume=""
-                    )
-                )
+        try:
+            known = ConnectionFile().read()
+        except FileMistake as error:
+            self.say(str(error), bad=True)
+            return
+        unfinished = self._unfinished(known)
+        if not known and unfinished is None:
+            self._set_up(None)
+            return
+        self.push_screen(Connections(known, unfinished), self._from_connections)
 
-        scope = self.options.scope or (self.report.scope if self.report else "")
-        window = NewScan(scope, self.options.impersonate, prowler=self.options.prowler)
-        self.push_screen(window, start)
+    def _unfinished(self, known: list[Connection]) -> Unfinished | None:
+        """The newest scan, if it never came to its end."""
+        newest = self.library.latest()
+        if newest is None or newest.judged:
+            return None
+        with Snapshot.open(newest.path, read_only=True) as snapshot:
+            name = snapshot.get_meta("connection")
+        used = next((one for one in known if one.name == name), None)
+        return Unfinished(newest.id, newest.scope, used)
+
+    def _set_up(self, connection: Connection | None) -> None:
+        first = self.options
+        if not first.scope and self.report:
+            first = replace(first, scope=self.report.scope)
+
+        def done(answer: tuple[Connection, bool] | None) -> None:
+            if answer is None:
+                return
+            saved, start = answer
+            if start:
+                self.start_scan(saved.options())
+            else:
+                self.say(f"Saved {saved.name}. Press s to scan.")
+
+        self.push_screen(Setup(connection, first), done)
+
+    def _from_connections(self, answer: tuple[str, Any] | None) -> None:
+        if answer is None:
+            return
+        what, item = answer
+        if what == "new":
+            self._set_up(None)
+        elif isinstance(item, Unfinished):
+            base = item.connection.options() if item.connection else self.options
+            self.start_scan(replace(base, scope=item.scope, resume=item.scan_id))
+        elif what == "start":
+            self.start_scan(item.options())
+        elif what == "edit":
+            self._set_up(item)
+        elif what == "again":
+            if problem := in_terminal(self, lambda: sign_in_again(item)):
+                self.say(problem, bad=True)
+            else:
+                self.say(f"{item.name} is signed in again.")
+        elif what == "delete":
+            ConnectionFile().delete(item)
+            self.say(f"Deleted {item.name}")
+            if item.folder.exists():
+                self.run_worker(lambda: gcloud.logout(item.folder), thread=True)
+
+    def _go_on_later(self, finished: Finished) -> None:
+        """A scan stopped. Offer to continue it here."""
+        expired = finished.outcome is Outcome.SIGN_IN_EXPIRED
+        known = {one.name: one for one in ConnectionFile().read()}
+        used = known.get(self.options.connection)
+        ways = (Way.GCLOUD, Way.BROWSER, Way.OAUTH_APP)
+
+        def done(answer: str | None) -> None:
+            if answer in (None, "later"):
+                return
+            again = answer == "again" and used is not None
+            problem = in_terminal(self, lambda: sign_in_again(used)) if again else ""  # type: ignore[arg-type]
+            if problem:
+                self.say(problem, bad=True)
+                self._go_on_later(finished)
+                return
+            self.start_scan(replace(self.options, resume=finished.scan_id))
+
+        text = "Your sign-in expired." if expired else "The scan was stopped."
+        can = expired and used is not None and used.sign_in in ways
+        self.push_screen(Stopped(text, can_sign_in=can), done)
 
     def start_scan(self, options: Options) -> None:
         self.options = options
@@ -355,11 +441,8 @@ class GcpguardApp(App[int]):
     def _finished(self, finished: Finished) -> None:
         self._close_live()
         self.scan_id = finished.scan_id
-        if finished.outcome is Outcome.SIGN_IN_EXPIRED:
-            self.say("Your sign-in expired. Everything is saved. Continue with: "
-                     f"gcpguard scan --resume {finished.scan_id}", bad=True)  # fmt: skip
-        elif finished.report is None:
-            self.say(f"Stopped. Continue with: gcpguard scan --resume {finished.scan_id}")
+        if finished.report is None:
+            self._go_on_later(finished)
         if finished.report is not None:
             self.show(finished.report)
             self.action_page(1)

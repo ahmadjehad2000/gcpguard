@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from collections import Counter, deque
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
@@ -14,12 +15,14 @@ from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Button, Checkbox, Input
+from textual.widgets import Button, Input
 
+from gcpguard.connections import Connection
 from gcpguard.export.bundle import Saved
 from gcpguard.export.data import title
 from gcpguard.model import Result
 from gcpguard.review.lines import FileMistake
+from gcpguard.scan.auth import WORDS, Way
 from gcpguard.tui.look import Line, Say
 from gcpguard.tui.rows import Rows
 
@@ -54,7 +57,6 @@ class Window(ModalScreen[Any]):
     Window Input { height: 1; border: none; background: $background; margin-bottom: 1;
                    padding: 0 1; }
     Window Input:focus { background: $line; }
-    Window Checkbox { border: none; background: $surface; padding: 0; height: 1; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "close", "Close")]
 
@@ -141,43 +143,100 @@ class AcceptRisk(Window):
             self.dismiss((self._value("reason"), self._value("owner"), expires))
 
 
-class NewScan(Window):
-    def __init__(self, scope: str, account: str, *, prowler: bool) -> None:
+@dataclass(frozen=True, slots=True)
+class Unfinished:
+    """A scan that stopped before its end."""
+
+    scan_id: str
+    scope: str
+    connection: Connection | None
+
+
+class Connections(Window):
+    """Saved connections. Returns what to do, and with which one."""
+
+    DEFAULT_CSS = """
+    Connections Rows { height: auto; max-height: 14; min-height: 6; }
+    Connections #mistake { min-height: 1; }
+    """
+
+    def __init__(self, connections: list[Connection], unfinished: Unfinished | None) -> None:
         super().__init__()
-        self._scope, self._account, self._prowler = scope, account, prowler
+        self._connections, self._unfinished = connections, unfinished
+        self._sure = False
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="box"):
-            yield Say(
-                (("New scan", "bold"),), (),
-                ("Scope: organizations/123, folders/123 or projects/my-project",),
-            )  # fmt: skip
-            yield Input(self._scope, id="scope")
-            yield Say(("Read as this service account (optional)",))
-            yield Input(self._account, id="impersonate")
-            yield Checkbox("Run Prowler too (takes longer)", self._prowler, id="prowler")
+            yield Say((("Scan", "bold"),), ())
+            yield Rows(self._draw)
             yield Say(id="mistake")
             with Horizontal(classes="buttons"):
                 yield Button("Start", id="start")
-                yield Button("Cancel", id="cancel")
+                yield Button("New", id="new")
+                yield Button("Edit", id="edit")
+                yield Button("Sign in", id="again")
+                yield Button("Delete", id="delete")
 
-    @on(Input.Submitted)
-    def _next(self) -> None:
-        self.focus_next()
+    def _draw(self, item: Connection | Unfinished, width: int) -> Line:
+        if isinstance(item, Unfinished):
+            return (("continue ", "focus"), item.scan_id, (f"  {item.scope}", "quiet"))
+        return (item.name, (f"  {item.scope}, {WORDS[item.sign_in]}", "quiet"))
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        rows = self.query_one(Rows)
+        rows.show_items([*([self._unfinished] if self._unfinished else []), *self._connections])
+        rows.focus()
+
+    @on(Rows.Moved)
+    def _moved(self, event: Rows.Moved) -> None:
+        event.stop()
+        self._sure = False
+        self.query_one("#mistake", Say).say(())
+        saved = isinstance(event.item, Connection)
+        for name in ("edit", "delete"):
+            self.query_one(f"#{name}", Button).disabled = not saved
+        way = event.item.sign_in if isinstance(event.item, Connection) else None
+        self.query_one("#again", Button).disabled = way not in (
+            Way.GCLOUD, Way.BROWSER, Way.OAUTH_APP,
+        )  # fmt: skip
+
+    @on(Rows.Chosen)
+    def _chosen(self, event: Rows.Chosen) -> None:
+        event.stop()
+        self.dismiss(("start", event.item))
 
     @on(Button.Pressed)
     def _pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "cancel":
-            self.dismiss(None)
+        what, item = str(event.button.id), self.query_one(Rows).current
+        if what == "delete" and not self._sure:
+            self._sure = True
+            text = "Press Delete again. Its browser sign-in ends too. Scans and reports stay."
+            self.query_one("#mistake", Say).say(((text, "unknown"),))
             return
-        scope = self.query_one("#scope", Input).value.strip()
-        kind, _, name = scope.partition("/")
-        if kind not in ("organizations", "folders", "projects") or not name:
-            text = "A scope looks like organizations/123, folders/123 or projects/my-project."
-            self.query_one("#mistake", Say).say(((text, "fail"),))
-            return
-        account = self.query_one("#impersonate", Input).value.strip()
-        self.dismiss((scope, account, self.query_one("#prowler", Checkbox).value))
+        if what == "new" or item is not None:
+            self.dismiss((what, item))
+
+
+class Stopped(Window):
+    """A scan ended early. Everything is saved, and it can go on from here."""
+
+    def __init__(self, text: str, *, can_sign_in: bool) -> None:
+        super().__init__()
+        self._text, self._can_sign_in = text, can_sign_in
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="box"):
+            yield Say(((self._text, "bold"),), (), ("Everything that was read is saved.",))
+            with Horizontal(classes="buttons"):
+                if self._can_sign_in:
+                    yield Button("Sign in and continue", id="again")
+                yield Button("Continue", id="continue")
+                yield Button("Later", id="later")
+
+    @on(Button.Pressed)
+    def _pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id)
 
 
 class Help(Window):
@@ -190,7 +249,7 @@ class Help(Window):
             ("1-9", "go to a page"), ("Up, Down, Enter", "choose a row"),
             ("Tab", "go to the next part"),
             ("/", "filter results"), ("g", "group results"), ("c", "copy the fix, never run it"),
-            ("x", "accept a risk for some time"), ("e", "save a report"), ("s", "start a scan"),
+            ("x", "accept a risk for some time"), ("e", "save a report"), ("s", "set up a scan"),
             ("t", "light or dark"), ("m", "menu"), ("Ctrl+P", "commands"), ("q", "quit"),
         )  # fmt: skip
         with VerticalScroll(classes="box"):

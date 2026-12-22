@@ -3981,6 +3981,8 @@
    "advice": "It can be reached without a firewall rule."
   }
  ],
+ "switched_off": [],
+ "made": {},
  "coverage": [
   {
    "service": "apigee",
@@ -4072,49 +4074,50 @@
    "partial": 0,
    "failed": 0,
    "blocked": 0,
+   "off": 0,
    "split": 6
   },
   "prowler": "not used: this is an invented organization",
   "verification": "yes",
   "events": [
    {
-    "at": "2026-12-22T21:18:13+00:00",
+    "at": "2026-12-22T22:16:10+00:00",
     "unit": "sqladmin.googleapis.com/User|RESOURCE|organizations/100200300",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T21:18:13+00:00",
+    "at": "2026-12-22T22:16:10+00:00",
     "unit": "storage.googleapis.com/HmacKey|RESOURCE|organizations/100200300",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T21:18:13+00:00",
+    "at": "2026-12-22T22:16:10+00:00",
     "unit": "sqladmin.googleapis.com/User|RESOURCE|folders/11",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T21:18:13+00:00",
+    "at": "2026-12-22T22:16:10+00:00",
     "unit": "sqladmin.googleapis.com/User|RESOURCE|folders/12",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T21:18:13+00:00",
+    "at": "2026-12-22T22:16:10+00:00",
     "unit": "storage.googleapis.com/HmacKey|RESOURCE|folders/11",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T21:18:13+00:00",
+    "at": "2026-12-22T22:16:10+00:00",
     "unit": "storage.googleapis.com/HmacKey|RESOURCE|folders/12",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T21:18:13+00:00",
+    "at": "2026-12-22T22:16:10+00:00",
     "unit": "verify",
     "kind": "verified",
     "text": "6 nodes compared, 0 differ"

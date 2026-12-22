@@ -1,6 +1,6 @@
 """What can this account read, before a scan starts? Only permissions are asked, no data."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -94,8 +94,26 @@ def _needs(data_type: str, kind: str) -> tuple[Direct, tuple[str, ...]] | None:
     """The first way without Asset Inventory, and what it needs."""
     for spec in DIRECT:
         if spec.data_type == data_type and kind in spec.scopes and spec.content not in (NAMES,):
-            return spec, tuple(spec.permission.split())
+            return spec, (*spec.permission.split(), *_for_parents(spec))
     return None
+
+
+# Google names a few permissions differently from the methods. An empty one is not needed.
+_NAMED_SERVICE: Final = {"sqladmin": "cloudsql", "bigtableadmin": "bigtable"}
+_NAMED_PERMISSION: Final = {
+    "accesscontextmanager.accessPolicies.list": "accesscontextmanager.policies.list",
+    "workstations.locations.list": "",
+}
+
+
+def _for_parents(spec: Direct) -> Iterator[str]:
+    """What is needed to list the places and parents that are asked one by one."""
+    for step in spec.over:
+        service = (step.api or spec.api).split(".", 1)[0]
+        resource = step.method.split(".")[-2]
+        name = f"{_NAMED_SERVICE.get(service, service)}.{resource}.list"
+        if name := _NAMED_PERMISSION.get(name, name):
+            yield name
 
 
 def _look(google: Caller, known: Known, project: str, types: Sequence[str]) -> dict[str, Kind]:

@@ -19,14 +19,17 @@ from demo import ORG, demo_cloud
 from world import FakeClock, direct_call
 
 from gcpguard import app as controller
+from gcpguard import gcloud
 from gcpguard.app import Options
 from gcpguard.checks.engine import load_checks, types_to_read
 from gcpguard.export.bundle import write_bundle
 from gcpguard.library import Library
 from gcpguard.report import Report, Settings, save_score
+from gcpguard.scan.auth import SignIn
 from gcpguard.scan.session import scan
 from gcpguard.store import Snapshot
 from gcpguard.tui.app import GcpguardApp
+from gcpguard.tui.setup import Setup
 
 NOW = datetime(2027, 1, 10, 9, 5, tzinfo=UTC)
 SETTINGS = Settings(label="Example Company")
@@ -76,6 +79,31 @@ async def pictures(folder: Path) -> None:
             (folder / f"{name}.svg").write_text(app.export_screenshot(), encoding="utf-8")
 
 
+async def setup_picture(folder: Path) -> None:
+    """The step that shows what an account can read, with an invented account."""
+    cloud = demo_cloud()
+    cloud.refused = {
+        "cloudasset.assets.listResource", "cloudkms.cryptoKeys.list", "redis.instances.list",
+    }  # fmt: skip
+    controller.connect = lambda _: (cloud, SignIn(None, "id-501", "ann@example.test"))
+    gcloud.accounts = lambda: [gcloud.Account("ann@example.test", True)]
+    app = GcpguardApp()
+    async with app.run_test(size=(110, 22)) as pilot:
+        app.push_screen(setup := Setup())
+        while not setup.query("#ways"):
+            await pilot.pause(0.05)
+        while not any(getattr(row, "account", "") for row in setup.query_one("#ways").items):
+            await pilot.pause(0.05)
+        for step in (1, 2):
+            if step == 2:
+                setup.query_one("#scope").value = "projects/id-501"
+            await pilot.press("ctrl+n")
+            while setup._step != step or setup._busy:
+                await pilot.pause(0.05)
+        await pilot.pause(0.3)
+        (folder / "setup-access.svg").write_text(app.export_screenshot(), encoding="utf-8")
+
+
 def main() -> None:
     images, sample = Path(sys.argv[1]), Path(sys.argv[2])
     images.mkdir(parents=True, exist_ok=True)
@@ -84,6 +112,7 @@ def main() -> None:
         os.environ["GCPGUARD_HOME"] = home
         report = make_scans(Library())
         asyncio.run(pictures(images))
+        asyncio.run(setup_picture(images))
         saved = write_bundle(report, Path(home) / "out", now=NOW)
         if saved.problems:
             raise SystemExit("; ".join(saved.problems))

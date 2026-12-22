@@ -19,6 +19,9 @@ ALWAYS_THERE = frozenset(
         "orgpolicy", "serviceusage", "storage",
     }
 )  # fmt: skip
+# These name projects by number in their own answers. All others want the ID: some of them
+# answer "permission denied" to a number, although the account has the permission.
+_BY_NUMBER = frozenset({"cloudresourcemanager", "iam/v2", "iam/v3", "orgpolicy", "serviceusage"})
 _USERS = {"firebaserules": ("firebaserules", "firestore", "firebasestorage")}
 _AT_ONCE = 8  # places that are asked at the same time
 # Every way in which Google's services say "OK, but some places did not reply".
@@ -63,7 +66,12 @@ class Known:
     def project_id(self, scope: str) -> str:
         with self._lock:
             if scope not in self._ids:
-                node = self._google.call(CRM, "projects.get", name=scope)
+                try:
+                    node = self._google.call(CRM, "projects.get", name=scope)
+                except Exception as error:
+                    if classify(error).kind not in (ErrorKind.DENIED, ErrorKind.API_OFF):
+                        raise
+                    node = {}
                 self._ids[scope] = str(node.get("projectId") or scope.split("/", 1)[1])
             return self._ids[scope]
 
@@ -179,14 +187,12 @@ class DirectRoute:
             return answer
 
     def _values(self, scope: str, over: str = "") -> _Names:
-        values = _Names(
-            scope=scope, number=scope.split("/", 1)[-1], quoted=quote(scope, safe=""), over=over
+        named, version = scope, self._spec.api.replace(".", "/", 1)
+        if scope.startswith("projects/") and not {self.api, version} & _BY_NUMBER:
+            named = f"projects/{self._known.project_id(scope)}"
+        return _Names(
+            scope=named, pid=named.split("/", 1)[-1], quoted=quote(named, safe=""), over=over
         )
-        spec = self._spec
-        texts = [spec.form, *(v for _, v in spec.fixed), *(s.value for s in spec.over)]
-        if any("{pid}" in text for text in texts):
-            values["pid"] = self._known.project_id(scope)
-        return values
 
     def _list_parents(self, scope: str) -> tuple[list[str], str]:
         """The things to ask about one by one, for example every Cloud Run region."""
@@ -203,7 +209,8 @@ class DirectRoute:
 
     def _step(self, scope: str, owner: str, step: Step, gaps: list[str]) -> list[str]:
         values = self._values(scope)
-        params: dict[str, Any] = {step.parent: step.value.format_map({**values, "above": owner})}
+        above = values["scope"] if owner == scope else owner
+        params: dict[str, Any] = {step.parent: step.value.format_map({**values, "above": above})}
         if step.size:
             params[step.size] = 100
         found = [place.format_map(values) for place in step.plus]
@@ -212,7 +219,7 @@ class DirectRoute:
             more = {"pageToken": token} if token else {}
             answer = self._call(scope, step.api or self._spec.api, step.method, **params, **more)
             for raw in answer.get(step.items) or ():
-                found.append(step.form.format_map(_Names({**raw, "scope": scope})))
+                found.append(step.form.format_map(_Names({**raw, "scope": values["scope"]})))
             gaps += gaps_in(answer)
             token = str(answer.get("nextPageToken", ""))
             if not token:
@@ -286,17 +293,19 @@ class DirectRoute:
             params["gcp_place"] = over
         answer = self._call(scope, spec.api, spec.method, **params)
         gaps = gaps_in(answer)
-        found = tuple(self._asset(scope, values, raw) for raw in self._items(answer, values, gaps))
+        found = tuple(
+            self._asset(scope, values, raw) for raw in self._items(scope, answer, values, gaps)
+        )
         return Page(found, str(answer.get("nextPageToken", "")), say_gaps(gaps))
 
     # --- understanding the answer
 
     def _items(
-        self, answer: dict[str, Any], values: _Names, gaps: list[str]
+        self, scope: str, answer: dict[str, Any], values: _Names, gaps: list[str]
     ) -> Iterator[dict[str, Any]]:
-        spec, scope = self._spec, str(values["scope"])
+        spec = self._spec
         if not spec.items:
-            yield {**answer, "name": scope} if spec.content == IAM_POLICY else answer
+            yield answer
             return
         found = answer.get(spec.items) or ()
         if isinstance(found, dict):  # Compute groups results by zone or region
@@ -339,7 +348,7 @@ class DirectRoute:
             path = f"projects/{path}" if found else link.partition("/v1/")[2]
             name = f"//{service}/{path}"
         else:
-            name = spec.name.format_map(_Names({**values, **raw, "scope": scope}))
+            name = spec.name.format_map(_Names({**values, **raw, "scope": values["scope"]}))
         data = {k: v for k, v in raw.items() if k != "name"} if spec.content == IAM_POLICY else raw
         project = scope if scope.startswith("projects/") else ""
         kind = spec.data_type

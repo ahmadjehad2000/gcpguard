@@ -9,11 +9,13 @@ from test_routes import FakeGoogle
 
 from gcpguard.checks.engine import load_checks, types_to_read
 from gcpguard.scan.google import GoogleCaller
-from gcpguard.scan.readiness import INVENTORY, readiness
+from gcpguard.scan.readiness import INVENTORY, _for_parents, readiness
 from gcpguard.scan.table import DIRECT, GRANTS
 
 TYPES = types_to_read(load_checks().values())
-ALL = {p for s in DIRECT for p in s.permission.split()} | {g.listing.permission for g in GRANTS}
+ALL = {p for s in DIRECT for p in (*s.permission.split(), *_for_parents(s))} | {
+    g.listing.permission for g in GRANTS
+}
 
 
 class Rights(FakeGoogle):
@@ -78,3 +80,11 @@ def test_a_refused_question_is_a_sentence_and_not_a_crash() -> None:
 def test_asking_for_permissions_is_a_read(kind: str) -> None:
     GoogleCaller(credentials=None).check("cloudresourcemanager.v3", f"{kind}.testIamPermissions")
     assert http(403)
+
+
+def test_a_missing_right_to_list_the_places_is_a_refusal_too() -> None:
+    google = Rights(
+        {"projects/3": ALL - {"cloudkms.keyRings.list"}}, services("projects/3", "cloudkms")
+    )
+    refused = {k.data_type: k.missing for k in readiness(google, "projects/3", TYPES).refused}
+    assert refused == {"cloudkms.googleapis.com/CryptoKey": ("cloudkms.keyRings.list",)}

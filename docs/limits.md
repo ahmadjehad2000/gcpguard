@@ -16,8 +16,16 @@
 
 **Without Asset Inventory**
 
-- 23 of the 63 data types have a direct route. The others are UNKNOWN.
-- Grants on single resources are then read only for service accounts and buckets.
+- 61 of the 63 kinds of data have a direct route. Roles inside Kubernetes clusters do not. They are UNKNOWN when a project has a cluster.
+- Grants on single resources are read for service accounts, buckets, Cloud Run services, functions, secrets, topics, subscriptions, key rings, keys and repositories. Grants on other resources, such as BigQuery tables and machines, are not read.
+- Build triggers, worker pools, Dataproc, Composer, Vertex AI and secrets stay “partial”, because Google does not describe a listing that surely covers every location.
+- Only Workbench instances that the second version of the Notebooks API lists are read.
+- A switched-off service is not asked. What may be left over from an earlier use is not seen.
+- A search for projects can lag some minutes behind changes.
+
+**Signing in**
+
+- Browser sign-in with your own OAuth app, key files and workload identity files were tested with invented files only.
 
 **Settings**
 

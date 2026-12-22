@@ -14,7 +14,7 @@ from gcpguard.tui.filter import ResultIndex, parse
 from gcpguard.tui.look import Say
 from gcpguard.tui.pages import PAGES, AllResults
 from gcpguard.tui.rows import Rows
-from gcpguard.tui.windows import AcceptRisk, Help, LiveScan, Menu, NewScan, ReportSaved
+from gcpguard.tui.windows import AcceptRisk, Help, LiveScan, Menu, ReportSaved
 
 Make = Callable[..., GcpguardApp]
 SIZES = [(80, 24), (110, 32), (160, 48)]
@@ -220,40 +220,6 @@ async def test_exporting_shows_the_folder_and_three_buttons(make_app: Make, tmp_
         assert len(app.screen_stack) == 1
 
 
-async def test_a_scan_from_the_keyboard(make_app: Make) -> None:
-    app = make_app()
-    async with app.run_test(size=(120, 40)) as pilot:
-        await ready(pilot)
-        before = app.scan_id
-        await pilot.press("s")
-        await until(
-            pilot, lambda: isinstance(app.screen, NewScan) and bool(app.screen.query("#start"))
-        )
-        await pilot.pause()
-        await pilot.click("#start")
-        assert isinstance(app.screen, LiveScan) or app.scan_id != before
-        for _ in range(400):
-            await pilot.pause(0.05)
-            if isinstance(app.screen, ReportSaved):
-                break
-        assert isinstance(app.screen, ReportSaved)
-        assert app.scan_id != before
-
-
-async def test_a_wrong_scope_is_explained(make_app: Make) -> None:
-    app = make_app()
-    async with app.run_test(size=(120, 40)) as pilot:
-        await ready(pilot)
-        await pilot.press("s")
-        await until(
-            pilot, lambda: isinstance(app.screen, NewScan) and bool(app.screen.query("#start"))
-        )
-        app.screen.query_one("#scope", Input).value = "my-project"
-        await pilot.pause()
-        await pilot.click("#start")
-        assert "looks like" in app.screen.query_one("#mistake", Say).plain
-
-
 async def test_menu_help_and_quit(make_app: Make) -> None:
     app = make_app()
     async with app.run_test(size=(100, 40)) as pilot:
@@ -288,6 +254,8 @@ async def test_without_any_scan_it_says_what_to_do(make_app: Make, tmp_path: Pat
 
     app = make_app()
     shutil.rmtree(tmp_path / "home" / "scans")
+    # Somebody who has set up a connection before is not asked again.
+    (tmp_path / "home" / "connections.yaml").write_text("connections: []", encoding="utf-8")
     async with app.run_test(size=(80, 24)) as pilot:
         await pilot.pause()
         assert "press s" in screen_text(app)

@@ -309,8 +309,9 @@ class ClusterRolesRoute:
 
     def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
         self._known.must_be_on("container", unit.scope)
+        parent = f"projects/{self._known.project_id(unit.scope)}/locations/-"
         answer = self._google.call(
-            "container.v1", "projects.locations.clusters.list", parent=f"{unit.scope}/locations/-"
+            "container.v1", "projects.locations.clusters.list", parent=parent
         )
         if gap := say_gaps(gaps_in(answer)):
             return Page((), "", gap)

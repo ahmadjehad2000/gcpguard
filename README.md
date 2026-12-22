@@ -43,18 +43,24 @@ gcpguard follows inherited roles, nested groups, custom roles, conditions, deny 
 
 ## Try it on one project
 
-You need [uv](https://docs.astral.sh/uv/) and the [gcloud CLI](https://cloud.google.com/sdk/docs/install).
+You need [uv](https://docs.astral.sh/uv/) and the [gcloud CLI](https://cloud.google.com/sdk/docs/install). You do not need an administrator.
 
 ```
 uv tool install git+https://github.com/ahmadjehad2000/gcpguard
-gcloud auth application-default login
-gcpguard scan --scope projects/my-project --no-prowler
 gcpguard ui
 ```
 
-The scan ends with one sentence and a report folder in `~/gcpguard-reports`. If something could not be read, `gcpguard doctor --scope projects/my-project` names each missing permission with the command that grants it.
+The interface takes you from the sign-in to the report: choose an account, pick an organization, a folder or a project from the list, see what your account can read, and start. Your settings are saved without any secret.
 
-For everything at once, use `--scope organizations/123456789`.
+![Before a scan starts, gcpguard shows which kinds of data the account can read](docs/images/setup-access.svg)
+
+There are six ways to [sign in](docs/permissions.md), from your current gcloud login to a service account without a key. On the command line it is one line:
+
+```
+gcpguard scan --scope projects/my-project --no-prowler
+```
+
+The scan ends with one sentence and a report folder in `~/gcpguard-reports`.
 
 > **This is an alpha version.** It works against a real project, but only a small one has been tried so far. The [benchmark](BENCHMARK.md) against other tools is ready but has not been run, so you will find no claim here that gcpguard beats them. What it cannot do is written down in [known limits](docs/limits.md).
 
@@ -82,8 +88,8 @@ Yes, and you do not have to take our word for it:
 | Command | What it does |
 |---|---|
 | `gcpguard doctor` | Shows what is missing for a complete scan |
-| `gcpguard scan` | Reads, judges and saves a report. `--resume` continues, `--max-minutes` limits |
-| `gcpguard ui` | Opens the terminal interface. `--ascii` for simple terminals |
+| `gcpguard scan` | Reads, judges and saves a report. `--resume` continues, `--connection` uses a saved setup |
+| `gcpguard ui` | Sets up scans, runs them and shows the results. `--ascii` for simple terminals |
 | `gcpguard eval` | Judges a stored scan again, without any network |
 | `gcpguard diff` | New, fixed, lost from view, back in view |
 | `gcpguard since 30d` | Who gained or lost access to the organization, folders, projects and service accounts, for up to 35 days |

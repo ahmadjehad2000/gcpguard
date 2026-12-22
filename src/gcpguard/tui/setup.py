@@ -1,0 +1,577 @@
+"""Set up a scan without leaving the interface: sign in, scope, access, options."""
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any, ClassVar
+
+from textual import on, work
+from textual.app import App, ComposeResult
+from textual.binding import Binding, BindingType
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.content import Content
+from textual.screen import Screen
+from textual.widgets import Button, Checkbox, ContentSwitcher, Input
+from textual.worker import Worker, WorkerState
+
+from gcpguard import app as controller
+from gcpguard import gcloud
+from gcpguard.app import Options
+from gcpguard.checks.engine import load_checks, types_to_read
+from gcpguard.connections import Connection, ConnectionFile, new_id
+from gcpguard.doctor import grant_command
+from gcpguard.review.lines import FileMistake
+from gcpguard.safetext import clean
+from gcpguard.scan.auth import NEEDS_FILE, WORDS, Way, check_file
+from gcpguard.scan.discover import Place, Visible, whoami
+from gcpguard.scan.errors import classify
+from gcpguard.scan.readiness import INVENTORY, REVIEWER, VIEWER, Kind, Readiness, readiness
+from gcpguard.scan.session import resolve_scope
+from gcpguard.tui.look import Line, Say
+from gcpguard.tui.rows import Heading, Rows
+
+STEPS = ("Sign in", "Scope", "Access", "Options")
+KEY_WARNING = (
+    "A key file works for everybody who copies it, and it does not end. "
+    "gcpguard remembers only where the file is."
+)
+_KINDS = {"organizations": "organization", "folders": "folder", "projects": "project"}
+
+
+class Tick(Checkbox):
+    """A box that shows its state by a letter, not by color alone."""
+
+    @property
+    def _button(self) -> Content:
+        return Content("[x]" if self.value else "[ ]")
+
+
+@dataclass(frozen=True, slots=True)
+class Choice:
+    """One way to sign in, as a row."""
+
+    way: Way
+    account: str = ""
+
+
+def in_terminal(app: App[Any], task: Callable[[], None]) -> str:
+    """Give the terminal to gcloud and take it back. Returns what went wrong, if anything."""
+    problem = ""
+    with app.suspend():
+        try:
+            task()
+        except (gcloud.GcloudProblem, OSError) as error:
+            problem = str(error)  # nothing may leave this block, or the screen stays dark
+    return problem
+
+
+def sign_in_again(connection: Connection) -> None:
+    """Renew an expired sign-in the way it was made."""
+    if connection.sign_in in (Way.BROWSER, Way.OAUTH_APP):
+        client = connection.file if connection.sign_in is Way.OAUTH_APP else None
+        gcloud.login(connection.folder, client)
+    elif connection.sign_in is Way.GCLOUD:
+        gcloud.renew(connection.account)
+
+
+def a_path(text: str) -> Path | None:
+    """A path as people paste it, with quotes or with a ~ in front."""
+    plain = text.strip().strip("\"'").strip()
+    return Path(plain).expanduser() if plain else None
+
+
+def letter_to_admin(scope: str, member: str, ready: Readiness) -> str:
+    """What to send to somebody who may change access. gcpguard never runs any of it."""
+    kind = scope.split("/", 1)[0]
+    roles = [REVIEWER, VIEWER, "roles/iam.denyReviewer", "roles/firebaserules.viewer"]
+    wanted = [r for r in roles if r in ready.roles] or [REVIEWER]
+    small = [grant_command(scope, member, role) for role in wanted]
+    full = grant_command(scope, member, "roles/cloudasset.viewer")
+    return "\n".join(
+        [
+            f"I want to check the security settings of {scope} with gcpguard, a tool that "
+            "only reads.",
+            "",
+            f"This lets me read what is missing now, below this {_KINDS[kind]}:",
+            *small,
+            "",
+            "Optional. This makes the scan faster and shows every kind of resource. "
+            "The Cloud Asset API must be on in the project that pays for the requests:",
+            full,
+        ]
+    )
+
+
+class Setup(Screen[tuple[Connection, bool] | None]):
+    """Returns the saved connection, and whether to start scanning now."""
+
+    DEFAULT_CSS = """
+    Setup { layout: vertical; padding: 0 1; }
+    Setup #steps { height: 1; margin-bottom: 1; }
+    Setup ContentSwitcher { width: 1fr; height: 1fr; }
+    Setup .step { height: 1fr; }
+    Setup .step > Say { margin-bottom: 1; }
+    Setup .field { height: 1; margin-bottom: 1; }
+    Setup .field > Say { width: 27; }
+    Setup .field > Input { width: 1fr; }
+    Setup Input { height: 1; border: none; background: $surface; padding: 0 1; }
+    Setup Input:focus { background: $line; border: none; }
+    Setup Checkbox { border: none; background: $background; padding: 0; height: 1; }
+    Setup Checkbox:focus { background: $line; }
+    Setup Rows { height: 1fr; min-height: 4; margin-bottom: 1; }
+    Setup .hidden { display: none; }
+    Setup #mistake { height: auto; min-height: 1; max-height: 3; }
+    Setup .buttons { height: 1; }
+    Setup Button { height: 1; min-width: 8; margin-right: 2; border: none; padding: 0 1;
+                   background: $line; color: $foreground; }
+    Setup Button:focus { background: $primary; color: $background; text-style: bold; }
+    Setup Button:disabled { color: $quiet; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "back", "Back"),
+        Binding("ctrl+n", "next", "Next"),
+    ]
+
+    def __init__(
+        self, connection: Connection | None = None, options: Options | None = None
+    ) -> None:
+        super().__init__()
+        given = options or Options()
+        self.draft = connection or Connection(
+            "", given.scope, impersonate=given.impersonate, prowler=given.prowler,
+            own_domains=given.own_domains, label=given.label, logo=given.logo, out=given.out,
+            rules=given.rules, exceptions=given.exceptions, max_minutes=given.max_minutes,
+        )  # fmt: skip
+        self._is_new = connection is None
+        if not self.draft.id:
+            self.draft = replace(self.draft, id=new_id())
+        self._step = 0
+        self._who = ""
+        self._places: list[Place] = []
+        self._ready: Readiness | None = None
+        self._scope_title = ""
+        self._busy = False
+        self._refused = False  # the last sign-in did not work, so the next one starts afresh
+
+    # --- the screen
+
+    def compose(self) -> ComposeResult:
+        draft = self.draft
+        yield Say(id="steps")
+        with ContentSwitcher(initial="step0"):
+            with Vertical(id="step0", classes="step"):
+                yield Say(
+                    (("How do you want to sign in?", "bold"),),
+                    (("gcpguard only reads, and it never sees a password.", "quiet"),),
+                )
+                yield Rows(self._draw_choice, id="ways")
+                with Horizontal(classes="field hidden", id="file-field"):
+                    yield Say(("File",))
+                    yield Input(str(draft.file or ""), id="file", placeholder="path to the file")
+                yield Tick(
+                    "I know that a key file can leak",
+                    draft.key_accepted,
+                    id="key",
+                    classes="hidden",
+                )
+                with Horizontal(classes="field"):
+                    yield Say(("Act as (optional)",))
+                    yield Input(
+                        draft.impersonate,
+                        id="impersonate",
+                        placeholder="scanner@my-project.iam.gserviceaccount.com",
+                    )
+            with Vertical(id="step1", classes="step"):
+                yield Say(
+                    (("What do you want to scan?", "bold"),),
+                    (
+                        (
+                            "This is what your account can see. Type to search, or type a scope "
+                            "like projects/my-project.",
+                            "quiet",
+                        ),
+                    ),
+                )
+                yield Input(draft.scope, id="scope", placeholder="search or type a scope")
+                yield Rows(self._draw_place, id="places", empty="Looking for your projects ...")
+            with Vertical(id="step2", classes="step"):
+                yield Say(id="answer")
+                yield Rows(self._draw_kind, id="kinds", empty="Nothing is missing.")
+                yield Say(id="access-note")
+            with VerticalScroll(id="step3", classes="step"):
+                yield from self._fields()
+        yield Say(id="mistake")
+        with Horizontal(classes="buttons"):
+            yield Button("Next", compact=True, id="next")
+            yield Button("Back", compact=True, id="back")
+            yield Button("Copy text for an admin", compact=True, id="letter", classes="hidden")
+            yield Button("Save only", compact=True, id="save", classes="hidden")
+            yield Button("Cancel", compact=True, id="cancel")
+
+    def _fields(self) -> ComposeResult:
+        draft = self.draft
+        limit = f"{draft.max_minutes:g}" if draft.max_minutes else ""
+        for name, words, value, hint in (
+            ("name", "Name of this connection", draft.name, ""),
+            ("label", "Client name in the report", draft.label, "optional"),
+            ("domains", "Your own domains", ", ".join(draft.own_domains),
+             "optional, example.com, example.org"),
+            ("minutes", "Stop after, in minutes", limit, "optional"),
+            ("pays", "Project whose quota is used", draft.pays, "optional"),
+            ("out", "Folder for reports", str(draft.out or ""), "~/gcpguard-reports"),
+            ("logo", "Logo, a PNG file", str(draft.logo or ""), "optional"),
+            ("rules", "Your rules file", str(draft.rules or ""), "optional"),
+            ("exceptions", "Your accepted risks", str(draft.exceptions or ""), "optional"),
+        ):  # fmt: skip
+            with Horizontal(classes="field"):
+                yield Say((words,))
+                yield Input(value, id=name, placeholder=hint)
+        yield Tick("Run Prowler too (takes longer)", draft.prowler, id="prowler")
+
+    def on_mount(self) -> None:
+        self.set_class(self.app.signs.plain, "ascii")  # type: ignore[attr-defined]
+        self._show_ways([])
+        self._show_step()
+        self._find_accounts()
+
+    def _show_step(self) -> None:
+        self.query_one(ContentSwitcher).current = f"step{self._step}"
+        parts: list[tuple[str, str] | str] = [("gcpguard  ", "bold")]
+        for number, words in enumerate(STEPS):
+            sign = "+" if self.app.signs.plain else "✓"  # type: ignore[attr-defined]
+            done = f"{sign} " if number < self._step else ""
+            role = "focus" if number == self._step else "quiet"
+            parts.append((f"{done}{number + 1} {words}   ", role))
+        self.query_one("#steps", Say).say(tuple(parts))
+        last = self._step == len(STEPS) - 1
+        self.query_one("#next", Button).label = "Save and scan" if last else "Next"
+        self.query_one("#save").set_class(not last, "hidden")
+        self.query_one("#back").set_class(self._step == 0, "hidden")
+        self.query_one("#letter").set_class(self._step != 2, "hidden")
+        first = ("#ways", "#scope", "#next", "#name")[self._step]
+        self.query_one(first).focus()
+
+    def _say(self, text: str, role: str = "fail") -> None:
+        self.query_one("#mistake", Say).say(((text, role),) if text else ())
+
+    def _wait(self, text: str) -> None:
+        self._busy = True
+        self.query_one("#next", Button).disabled = True
+        self._say(text, "quiet")
+
+    def _go_on(self) -> None:
+        self._busy = False
+        self.query_one("#next", Button).disabled = False
+
+    # --- keys and buttons
+
+    @on(Button.Pressed)
+    def _pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        match event.button.id:
+            case "next":
+                self.action_next()
+            case "back":
+                self.action_back()
+            case "letter":
+                self._copy_letter()
+            case "save":
+                self._finish(start=False)
+            case _:
+                self._give_up()
+
+    def _give_up(self) -> None:
+        if self._is_new and self.draft.folder.exists():
+            # Nobody will use this sign-in again, so it must not stay behind.
+            self.app.run_worker(lambda: gcloud.logout(self.draft.folder), thread=True)
+        self.dismiss(None)
+
+    @on(Input.Submitted)
+    def _entered(self, event: Input.Submitted) -> None:
+        event.stop()
+        if event.input.id == "scope":
+            self.action_next()
+        else:
+            self.focus_next()
+
+    def action_back(self) -> None:
+        if self._busy:
+            return
+        self._say("")
+        if self._step == 0:
+            self._give_up()
+            return
+        self._step -= 1
+        self._show_step()
+
+    def action_next(self) -> None:
+        if self._busy:
+            return
+        self._say("")
+        (self._sign_in, self._choose_scope, self._to_options, self._start)[self._step]()
+
+    def _value(self, name: str) -> str:
+        return self.query_one(f"#{name}", Input).value.strip()
+
+    # --- 1: sign in
+
+    @work(thread=True, exclusive=True, group="accounts", exit_on_error=False)
+    def _find_accounts(self) -> list[gcloud.Account]:
+        return gcloud.accounts()
+
+    def _show_ways(self, accounts: list[gcloud.Account]) -> None:
+        rows: list[Any] = []
+        if accounts:
+            rows += [Heading("Signed in to gcloud on this computer")]
+            rows += [Choice(Way.GCLOUD, a.email) for a in accounts]
+        rows += [Heading("Other ways")]
+        rows += [Choice(w) for w in Way if w is not Way.GCLOUD]
+        ways = self.query_one("#ways", Rows)
+        ways.show_items(rows)
+        wanted = Choice(self.draft.sign_in, self.draft.account)
+        if self._is_new and accounts:
+            wanted = Choice(Way.GCLOUD, accounts[0].email)
+        for number, row in enumerate(rows):
+            same = isinstance(row, Choice) and row.way is wanted.way
+            if same and (row.account == wanted.account or row.way is not Way.GCLOUD):
+                ways.cursor = number
+
+    def _draw_choice(self, item: Choice, width: int) -> Line:
+        if item.way is Way.GCLOUD:
+            return (item.account, (f"  {WORDS[Way.GCLOUD]}", "quiet"))
+        return ({
+            Way.DEFAULT: "The default sign-in of this computer",
+            Way.BROWSER: "Your Google account, in the browser",
+            Way.OAUTH_APP: "The browser, with an OAuth app of your own",
+            Way.KEY_FILE: "A service account key file",
+            Way.WORKLOAD: "A workload identity file",
+        }[item.way],)  # fmt: skip
+
+    @on(Rows.Moved, "#ways")
+    def _way_moved(self, event: Rows.Moved) -> None:
+        event.stop()
+        way = event.item.way if event.item else None
+        self.query_one("#file-field").set_class(way not in NEEDS_FILE, "hidden")
+        self.query_one("#key").set_class(way is not Way.KEY_FILE, "hidden")
+        self._say(KEY_WARNING if way is Way.KEY_FILE else "", "unknown")
+
+    @on(Rows.Chosen)
+    def _row_chosen(self, event: Rows.Chosen) -> None:
+        event.stop()
+        if event.rows.id in ("ways", "places"):
+            self.action_next()
+
+    def _sign_in(self) -> None:
+        choice = self.query_one("#ways", Rows).current
+        if choice is None:
+            return
+        way: Way = choice.way
+        file = a_path(self._value("file")) if way in NEEDS_FILE else None
+        accepted = way is Way.KEY_FILE and self.query_one("#key", Tick).value
+        try:
+            if way in NEEDS_FILE:
+                if file is None:
+                    raise ValueError("This way to sign in needs a file.")
+                check_file(way, file)
+            if way is Way.KEY_FILE and not accepted:
+                raise ValueError(f"{KEY_WARNING} Tick the box if you want to use it.")
+        except ValueError as error:
+            self._say(str(error))
+            return
+        before = self.draft
+        self.draft = replace(
+            before, sign_in=way, account=choice.account, file=file, key_accepted=accepted,
+            impersonate=self._value("impersonate"),
+        )  # fmt: skip
+        if way in (Way.BROWSER, Way.OAUTH_APP):
+            same = (before.sign_in, before.file) == (way, file) and not self._refused
+            there = same and (self.draft.folder / gcloud.ADC_FILE).exists()
+            self._refused = False
+            problem = "" if there else in_terminal(self.app, lambda: sign_in_again(self.draft))
+            if problem:
+                self._say(problem)
+                return
+        self._wait("Signing in ...")
+        self._connect()
+
+    @work(thread=True, exclusive=True, group="connect", exit_on_error=False)
+    def _connect(self) -> tuple[str, list[Place]]:
+        google, signed = controller.connect(self.draft.options())
+        who = signed.identity if "@" in signed.identity else whoami(google) or signed.identity
+        return who, Visible(google).places()
+
+    # --- 2: scope
+
+    def _show_places(self) -> None:
+        text = self._value("scope").lower()
+        if "/" in text and text == self.draft.scope.lower():
+            text = ""  # the saved scope is a choice and not a search
+        found: list[Any] = []
+        for kind, words in (("organizations", "Organizations"), ("folders", "Folders"),
+                            ("projects", "Projects")):  # fmt: skip
+            some = [
+                p for p in self._places
+                if p.name.startswith(kind) and (text in p.title.lower() or text in p.name)
+            ]  # fmt: skip
+            if some:
+                found += [Heading(f"{words} ({len(some)})"), *some]
+        rows = self.query_one("#places", Rows)
+        empty = "Nothing matches. A full scope like projects/my-project works too."
+        rows.show_items(found, empty=empty)
+        for number, row in enumerate(found):
+            if isinstance(row, Place) and self.draft.scope in (row.name, f"projects/{row.title}"):
+                rows.cursor = number
+
+    def _draw_place(self, item: Place, width: int) -> Line:
+        return (item.title, (f"  {item.name}", "quiet"))
+
+    @on(Input.Changed, "#scope")
+    def _searching(self) -> None:
+        self._show_places()
+
+    def _choose_scope(self) -> None:
+        typed, place = self._value("scope"), self.query_one("#places", Rows).current
+        kind, _, rest = typed.partition("/")
+        in_list = place is not None and self.query_one("#places", Rows).has_focus
+        if kind in _KINDS and rest and not in_list:
+            scope, title = typed, rest
+        elif place is not None:
+            scope = f"projects/{place.title}" if place.name.startswith("proj") else place.name
+            title = place.title
+        else:
+            self._say("Choose one, or type a scope like projects/my-project.")
+            return
+        self.draft = replace(self.draft, scope=scope)
+        self._scope_title = title
+        self._wait("Asking which data your account may read ...")
+        self._check_access()
+
+    @work(thread=True, exclusive=True, group="access", exit_on_error=False)
+    def _check_access(self) -> tuple[Readiness, str]:
+        draft = self.draft
+        google, signed = controller.connect(draft.options())
+        below = [p for p in self._places if p.name.startswith("projects/")]
+        if not signed.quota_project and below:
+            # An organization has no quota of its own. One of its projects has to be named.
+            draft = replace(draft, pays=below[0].title)
+            google, _ = controller.connect(draft.options())
+        types = types_to_read(load_checks().values())
+        return readiness(google, resolve_scope(google, draft.scope), types), draft.pays
+
+    # --- 3: access
+
+    def _show_access(self, ready: Readiness) -> None:
+        self._ready = ready
+        self.query_one("#answer", Say).say(
+            (("What your account can read", "bold"),),
+            (ready.sentence,),
+            ((f"Looked at {len(ready.looked_at)} of the projects.", "quiet"),)
+            if len(ready.looked_at) > 1 else (),
+        )  # fmt: skip
+        self.query_one("#kinds", Rows).show_items(ready.refused)
+        note = (
+            "You can start now. What is refused will be unknown, never passed."
+            if ready.refused or ready.problem
+            else "You can start now."
+        )
+        inside = " Roles inside Kubernetes clusters need Asset Inventory."
+        self.query_one("#access-note", Say).say(
+            ((note + ("" if ready.inventory else inside), "quiet"),)
+        )
+
+    def _draw_kind(self, item: Kind, width: int) -> Line:
+        return (("refused  ", "unknown"), f"{item.data_type}  ", (", ".join(item.missing), "quiet"))
+
+    def _copy_letter(self) -> None:
+        if self._ready is None:
+            return
+        robot = ".gserviceaccount.com" in self._who
+        member = f"{'serviceAccount' if robot else 'user'}:{self._who}"
+        if "@" not in self._who:
+            member = "user:YOUR_ACCOUNT"
+        text = letter_to_admin(self._ready.scope, member, self._ready)
+        self.app.copy_to_clipboard(clean_lines(text))
+        self._say("The text was sent to the clipboard. gcpguard changes nothing itself.", "quiet")
+
+    def _to_options(self) -> None:
+        self._step = 3
+        if not self._value("name"):
+            self.query_one("#name", Input).value = self._scope_title
+        if self.draft.pays and not self._value("pays"):
+            self.query_one("#pays", Input).value = self.draft.pays
+        self._show_step()
+
+    # --- 4: options
+
+    def _start(self) -> None:
+        self._finish(start=True)
+
+    def _finish(self, *, start: bool) -> None:
+        self._say("")
+        try:
+            minutes = float(text) if (text := self._value("minutes")) else None
+        except ValueError:
+            self._say("The time limit is a number of minutes, for example 30.")
+            return
+        domains = tuple(d.strip().lower() for d in self._value("domains").split(",") if d.strip())
+        draft = replace(
+            self.draft, name=clean(self._value("name")), label=self._value("label"),
+            own_domains=domains, max_minutes=minutes, pays=self._value("pays"),
+            out=a_path(self._value("out")), logo=a_path(self._value("logo")),
+            rules=a_path(self._value("rules")), exceptions=a_path(self._value("exceptions")),
+            prowler=self.query_one("#prowler", Tick).value,
+        )  # fmt: skip
+        try:
+            # The same reading as before a scan, so that a wrong file is found here.
+            controller.read_settings(draft.options())
+            saved = ConnectionFile().save(draft)
+        except (FileMistake, ValueError, OSError) as error:
+            self._say(str(error))
+            return
+        self.dismiss((saved, start))
+
+    # --- answers from the background
+
+    @on(Worker.StateChanged)
+    def _worker(self, event: Worker.StateChanged) -> None:
+        event.stop()
+        group, state = event.worker.group, event.state
+        if state is WorkerState.ERROR:
+            self._go_on()
+            self._refused = group == "connect"
+            if group != "accounts":  # without gcloud the other ways still work
+                self._say(self._words(event.worker.error))
+        elif state is WorkerState.SUCCESS:
+            self._go_on()
+            result: Any = event.worker.result
+            if group == "accounts":
+                self._show_ways(result)
+            elif group == "connect":
+                self._who, self._places = result
+                if not self.draft.account and "@" in self._who and not self.draft.impersonate:
+                    self.draft = replace(self.draft, account=self._who)
+                self._step = 1
+                self._show_places()
+                self._show_step()
+                self._say(f"Signed in as {self._who}", "quiet")
+            elif group == "access":
+                self._step = 2
+                ready, pays = result
+                self.draft = replace(self.draft, pays=pays)
+                self._show_access(ready)
+                self._show_step()
+                self._say("")
+
+    @staticmethod
+    def _words(error: BaseException | None) -> str:
+        if isinstance(error, ValueError | gcloud.GcloudProblem | RuntimeError | OSError):
+            return str(error)
+        assert isinstance(error, Exception)  # noqa: S101 - for the type checker
+        return f"Google refused: {classify(error)}"
+
+
+def clean_lines(text: str) -> str:
+    return "\n".join(clean(line) for line in text.split("\n"))
+
+
+__all__ = ["INVENTORY", "Setup", "in_terminal", "sign_in_again"]

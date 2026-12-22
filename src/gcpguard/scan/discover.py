@@ -39,6 +39,14 @@ def _search(google: Caller, kind: str) -> Iterator[dict[str, Any]]:
         seen.add(token)
 
 
+def whoami(google: Caller) -> str:
+    """The address of the person who is signed in, if Google tells it."""
+    try:
+        return str(google.call("oauth2.v2", "userinfo.get").get("email", ""))
+    except Exception:
+        return ""  # only for display, so it must never stop anybody
+
+
 class Visible:
     """The part of the tree that this account can see, with the gaps between the visible nodes."""
 

@@ -42,7 +42,7 @@ class Rows(ScrollView, can_focus=True):
     ]
     cursor: reactive[int] = reactive(0)
 
-    class Moved(Message):
+    class _About(Message):
         def __init__(self, rows: "Rows", item: Any) -> None:
             super().__init__()
             self.rows, self.item = rows, item
@@ -51,7 +51,11 @@ class Rows(ScrollView, can_focus=True):
         def control(self) -> "Rows":
             return self.rows
 
-    class Chosen(Moved):
+    # Neither may inherit from the other: a handler for one would also hear the other.
+    class Moved(_About):
+        pass
+
+    class Chosen(_About):
         pass
 
     def __init__(

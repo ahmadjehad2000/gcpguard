@@ -25,7 +25,7 @@ class Step:
     items: str
     form: str = "{name}"  # how one item is named in the next question
     api: str = ""  # when the list comes from another service
-    value: str = "{above}"  # {number} and {pid} name the project
+    value: str = "{above}"  # {pid} is the project ID
     size: str = "pageSize"
     plus: tuple[str, ...] = ()  # places that the list leaves out
     never: str = ""  # a place in the list that this resource cannot be in
@@ -47,7 +47,7 @@ class Direct:
     api: str
     method: str
     parent: str  # the parameter that names the scope
-    form: str  # how the scope is written; {number} is the bare number, {pid} the project ID
+    form: str  # how the scope is written; {pid} is the bare project ID
     items: str  # empty when the answer is the one item itself
     content: str = RESOURCE
     page_size: str = ""
@@ -91,7 +91,7 @@ _POOL_LOCATIONS = Step(
 
 def _regions(form: str) -> Step:
     return Step(
-        "regions.list", "project", "items", form, api="compute.v1", value="{number}",
+        "regions.list", "project", "items", form, api="compute.v1", value="{pid}",
         size="maxResults",
     )  # fmt: skip
 
@@ -102,7 +102,7 @@ def _compute(kind: str, collection: str, *, everywhere: bool = True) -> Direct:
         "compute.v1",
         f"{collection}.{'aggregatedList' if everywhere else 'list'}",
         "project",
-        "{number}",
+        "{pid}",
         "items",
         page_size="maxResults",
         gap_fields=("unreachables",) if everywhere and collection != "instanceTemplates" else (),
@@ -221,22 +221,22 @@ DIRECT: tuple[Direct, ...] = (
            complete=_PARENTS, permission="appengine.versions.list"),
     _located("cloudscheduler.googleapis.com/Job", "cloudscheduler.v1", "jobs", reports=False),
     # --- data
-    Direct("storage.googleapis.com/Bucket", "storage.v1", "buckets.list", "project", "{number}",
+    Direct("storage.googleapis.com/Bucket", "storage.v1", "buckets.list", "project", "{pid}",
            "items", page_size="maxResults", gap_fields=("unreachable",),
            name="//storage.googleapis.com/{name}", complete=_GLOBAL,
            permission="storage.buckets.list"),
     Direct("storage.googleapis.com/HmacKey", "storage.v1", "projects.hmacKeys.list", "projectId",
-           "{number}", "items", page_size="maxResults", primary=True,
+           "{pid}", "items", page_size="maxResults", primary=True,
            name="//storage.googleapis.com/projects/{projectId}/hmacKeys/{accessId}",
            permission="storage.hmacKeys.list"),
     Direct("sqladmin.googleapis.com/Instance", "sqladmin.v1", "instances.list", "project",
-           "{number}", "items", page_size="maxResults", gap_fields=("warnings",),
+           "{pid}", "items", page_size="maxResults", gap_fields=("warnings",),
            name="//cloudsql.googleapis.com/projects/{project}/instances/{name}",
            complete=_GLOBAL, permission="cloudsql.instances.list"),
     Direct("sqladmin.googleapis.com/User", "sqladmin.v1", "users.list", "instance", "{over}",
            "items", name="//cloudsql.googleapis.com/projects/{project}/instances/{instance}"
-           "/users/{name}@{host}", primary=True, fixed=(("project", "{number}"),),
-           over=(Step("instances.list", "project", "items", value="{number}",
+           "/users/{name}@{host}", primary=True, fixed=(("project", "{pid}"),),
+           over=(Step("instances.list", "project", "items", value="{pid}",
                       size="maxResults"),), permission="cloudsql.users.list"),
     Direct("bigquery.googleapis.com/Dataset", "bigquery.v2", "datasets.list", "projectId",
            "{pid}", "datasets", page_size="maxResults", gap_fields=("unreachable",),
@@ -318,15 +318,15 @@ DIRECT: tuple[Direct, ...] = (
     Direct("pubsub.googleapis.com/Subscription", "pubsub.v1", "projects.subscriptions.list",
            "project", "{scope}", "subscriptions", page_size="pageSize", complete=_GLOBAL,
            name="//pubsub.googleapis.com/{name}", permission="pubsub.subscriptions.list"),
-    Direct("dns.googleapis.com/ManagedZone", "dns.v1", "managedZones.list", "project", "{number}",
+    Direct("dns.googleapis.com/ManagedZone", "dns.v1", "managedZones.list", "project", "{pid}",
            "managedZones", page_size="maxResults", complete=_GLOBAL,
            name="//dns.googleapis.com/{scope}/managedZones/{id}",
            permission="dns.managedZones.list"),
     Direct("dns.googleapis.com/ResourceRecordSet", "dns.v1", "resourceRecordSets.list",
            "managedZone", "{over}", "rrsets", page_size="maxResults",
            name="//dns.googleapis.com/{scope}/managedZones/{over}/rrsets/{name}/{type}",
-           fixed=(("project", "{number}"),), complete=_PARENTS,
-           over=(Step("managedZones.list", "project", "managedZones", value="{number}",
+           fixed=(("project", "{pid}"),), complete=_PARENTS,
+           over=(Step("managedZones.list", "project", "managedZones", value="{pid}",
                       size="maxResults"),), permission="dns.resourceRecordSets.list"),
     Direct("logging.googleapis.com/LogSink", "logging.v2", "sinks.list", "parent", "{scope}",
            "sinks", page_size="pageSize", scopes=_ANY, complete=_NODE,
@@ -350,7 +350,7 @@ DIRECT: tuple[Direct, ...] = (
       for kind, items in (("CustomJob", "customJobs"),
                           ("NotebookRuntimeTemplate", "notebookRuntimeTemplates"))),
     # --- Compute Engine
-    Direct("compute.googleapis.com/Project", "compute.v1", "projects.get", "project", "{number}",
+    Direct("compute.googleapis.com/Project", "compute.v1", "projects.get", "project", "{pid}",
            "", complete=_SINGLE, permission="compute.projects.get"),
     _compute("Firewall", "firewalls", everywhere=False),
     _compute("Network", "networks", everywhere=False),
@@ -367,12 +367,12 @@ DIRECT: tuple[Direct, ...] = (
     _compute("VpnTunnel", "vpnTunnels"),
     _compute("PacketMirroring", "packetMirrorings"),
     Direct("compute.googleapis.com/FirewallPolicy", "compute.v1",
-           "networkFirewallPolicies.aggregatedList", "project", "{number}", "items",
+           "networkFirewallPolicies.aggregatedList", "project", "{pid}", "items",
            page_size="maxResults", gap_fields=("unreachables",),
            get=Detail("networkFirewallPolicies.get", (
-               ("project", "{number}"), ("firewallPolicy", "{name}"))),
+               ("project", "{pid}"), ("firewallPolicy", "{name}"))),
            get_regional=Detail("regionNetworkFirewallPolicies.get", (
-               ("project", "{number}"), ("region", "{region_name}"),
+               ("project", "{pid}"), ("region", "{region_name}"),
                ("firewallPolicy", "{name}"))),
            complete=_AGGREGATED,
            permission="compute.firewallPolicies.list compute.firewallPolicies.get"),

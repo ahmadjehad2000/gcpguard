@@ -11,6 +11,8 @@ First version, not released.
 - 136 checks of settings and 7 of access, Prowler 5.55.0 as a separate program
 - Action plan, own rules, accepted risks, comparison of scans, access history
 - Reports as PDF, HTML, JSON, CSV, SARIF and JUnit
-- Terminal interface
+- Terminal interface, with a setup for signing in, choosing a scope and checking access
+- Six ways to sign in, and saved connections that hold no secret
+- 61 of 63 kinds of data without Asset Inventory, and organization scans without rights on the organization
 - Logo: a goose in the shape of a G
 - Benchmark, ready but not run

@@ -30,6 +30,7 @@ class FakeCloud:
     before: Callable[[str, str, str, str], None] = lambda *_: None
     after: Callable[[dict[str, Any]], dict[str, Any]] = lambda answer: answer
     calls: list[tuple[str, str, str]] = field(default_factory=list)
+    refused: set[str] = field(default_factory=set)  # permissions that the account does not have
 
     def chain(self, node: str) -> list[str]:
         out = [node]
@@ -105,7 +106,20 @@ class FakeCloud:
                 if p == scope and n.startswith(want)
             ]
             return self._pages(want, children, params)
+        if method.endswith(".testIamPermissions"):
+            asked = params["body"]["permissions"]
+            return {"permissions": [p for p in asked if p not in self.refused]}
+        if method.endswith(".search"):
+            want = method.split(".")[0]
+            found = [
+                {"name": n, "parent": p, "displayName": f"name {n}"}
+                | ({"projectId": f"id-{n.split('/')[1]}"} if want == "projects" else {})
+                for n, p in sorted(self.parents.items())
+                if n.startswith(want)
+            ]
+            return self._pages(want, found, params)
         if method in ("projects.get", "folders.get"):
+            scope = scope.replace("projects/id-", "projects/")  # people use the ID
             return {"name": scope, "parent": self.parents[scope]} | (
                 {"projectId": f"id-{scope.split('/')[1]}"} if scope.startswith("projects") else {}
             )

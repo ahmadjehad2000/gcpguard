@@ -125,6 +125,15 @@ def login(folder: Path, client_file: Path | None = None) -> None:
         raise GcloudProblem("the sign-in was not finished")
 
 
+def renew(account: str) -> None:
+    """Sign in to gcloud again. The person's active account stays the one it was."""
+    if account and not _ACCOUNT.match(account):
+        raise GcloudProblem(f"{account!r} is not an account name")
+    more = [account, "--no-activate"] if account else []
+    if _in_this_terminal([_program(), "auth", "login", *more], dict(os.environ)) != 0:
+        raise GcloudProblem("the sign-in was not finished")
+
+
 def logout(folder: Path) -> bool:
     """Make the sign-in worthless at Google and delete it here. False when Google was not told."""
     told = False

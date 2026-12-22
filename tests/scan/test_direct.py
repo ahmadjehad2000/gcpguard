@@ -250,7 +250,10 @@ def test_the_scanned_project_pays_when_the_other_one_has_the_api_off() -> None:
         on("redis")
         | {
             ("projects.get", P): {"projectId": "shop"},
-            REDIS_LIST: [http(403, "SERVICE_DISABLED"), {"instances": [{"name": "a"}]}],
+            (REDIS_LIST[0], "projects/shop/locations/-"): [
+                http(403, "SERVICE_DISABLED"),
+                {"instances": [{"name": "a"}]},
+            ],
         }
     )
     found, _ = read(google, REDIS)
@@ -378,3 +381,36 @@ def test_firebase_rules_matter_while_something_uses_them(services: Any, off: boo
             read(google, "firebaserules.googleapis.com/Release")
     else:
         assert read(google, "firebaserules.googleapis.com/Release") == ([], [])
+
+
+def test_services_are_asked_with_the_project_id() -> None:
+    """Some services answer "permission denied" to a project number, whatever the rights are."""
+    ring = "projects/shop/locations/eu/keyRings/r"
+    google = FakeGoogle(
+        on("cloudkms")
+        | {
+            ("projects.get", P): {"projectId": "shop"},
+            ("projects.locations.list", "projects/shop"): {"locations": [{"locationId": "eu"}]},
+            ("projects.locations.keyRings.list", "projects/shop/locations/eu"): {
+                "keyRings": [{"name": ring}]
+            },
+            ("projects.locations.keyRings.cryptoKeys.list", ring): {
+                "cryptoKeys": [{"name": f"{ring}/cryptoKeys/k"}]
+            },
+        }
+    )
+    found, gaps = read(google, "cloudkms.googleapis.com/CryptoKey")
+    assert [a.name for a in found] == [f"//cloudkms.googleapis.com/{ring}/cryptoKeys/k"]
+    assert found[0].project == P, "the tree of the scan names projects by number"
+    assert not gaps
+
+
+def test_policies_keep_the_number_that_google_uses_in_their_names() -> None:
+    google = FakeGoogle(
+        {
+            ("projects.get", P): {"projectId": "shop"},
+            ("projects.policies.list", P): {"policies": [{"name": f"{P}/policies/iam.x"}]},
+        }
+    )
+    found, _ = read(google, "orgpolicy.googleapis.com/Policy")
+    assert found[0].name == f"//orgpolicy.googleapis.com/{P}/policies/iam.x"

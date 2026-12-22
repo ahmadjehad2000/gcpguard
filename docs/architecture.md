@@ -30,12 +30,16 @@ Each resource that was read is judged on its own data. If the listing had a gap,
 | Rate limit | Wait as long as Google asks, halve the rate, continue with the same page |
 | Permission denied, API off | No retry. Another route |
 | Security policy, such as VPC Service Controls | Stop this unit on every route |
-| Sign-in expired | Save, stop, print the command that continues |
+| Sign-in expired | Save, stop, offer to sign in again and continue |
 | Anything else | Fail this unit only |
 
-The routes are always tried in this order: Asset Inventory for the whole scope, Asset Inventory for each folder and project, then the service's own API. A direct route sees less, so its answer is at best “partial”.
+The routes are always tried in this order: Asset Inventory for the whole scope, Asset Inventory for each folder and project, then the service's own API. `scan/table.py` lists all direct routes. A direct listing is “complete” only when Google's description says that it covers every location and names the places that did not answer. All others are at best “partial”.
 
-At most half of Google's published quota is used, with 4 units at a time.
+A service that is switched off in a project gets a state of its own, `off`. Its checks are NOT_APPLICABLE with a note. Any other check that needs its data stays UNKNOWN, because leftovers were not seen.
+
+When the folders of an organization may not be listed, `scan/discover.py` searches for visible projects and asks for their ancestry. Folders that nobody may open are part of the tree, so that their unread settings count as gaps.
+
+At most half of the published quota of Asset Inventory is used, with 4 units at a time. Services that must be asked location by location are asked for 8 locations at once.
 
 ## Access
 
