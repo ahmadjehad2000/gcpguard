@@ -1,0 +1,364 @@
+"""One scan, one SQLite file. A page and its next position are saved together or not at all."""
+
+import json
+import sqlite3
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from types import TracebackType
+from typing import Any, Self
+
+from gcpguard.model import Completeness, Evidence
+from gcpguard.private import FileLock, make_private_file
+from gcpguard.redact import Hit, redact
+
+SCHEMA_VERSION = 1
+
+_SCHEMA = """
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE units (
+  id TEXT PRIMARY KEY, data_type TEXT NOT NULL, content TEXT NOT NULL, scope TEXT NOT NULL,
+  state TEXT NOT NULL, read_time TEXT NOT NULL DEFAULT '', next_token TEXT NOT NULL DEFAULT '',
+  pages INTEGER NOT NULL DEFAULT 0, route TEXT NOT NULL DEFAULT '',
+  missing TEXT NOT NULL DEFAULT '', how_to_clear TEXT NOT NULL DEFAULT ''
+) WITHOUT ROWID;
+CREATE INDEX units_type ON units (data_type, content);
+CREATE TABLE tokens (
+  unit_id TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY (unit_id, token)
+) WITHOUT ROWID;
+CREATE TABLE assets (
+  unit_id TEXT NOT NULL, name TEXT NOT NULL, asset_type TEXT NOT NULL, project TEXT NOT NULL,
+  ancestors TEXT NOT NULL, data TEXT NOT NULL, secrets TEXT NOT NULL,
+  PRIMARY KEY (unit_id, name)
+) WITHOUT ROWID;
+CREATE TABLE events (
+  seq INTEGER PRIMARY KEY, at TEXT NOT NULL, unit_id TEXT NOT NULL, kind TEXT NOT NULL,
+  text TEXT NOT NULL
+);
+"""
+
+
+class SnapshotBusy(RuntimeError):
+    pass
+
+
+class SnapshotTooNew(RuntimeError):
+    pass
+
+
+class TokenRepeated(RuntimeError):
+    """The server sent a page position we already used: following it would never end."""
+
+
+class UnitState(StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETE = "complete"
+    PARTIAL = "partial"
+    FAILED = "failed"
+    BLOCKED = "blocked"
+
+
+FINAL = frozenset({UnitState.COMPLETE, UnitState.PARTIAL, UnitState.FAILED, UnitState.BLOCKED})
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class Unit:
+    """The smallest piece of work that can succeed, fail and resume alone."""
+
+    data_type: str
+    content: str
+    scope: str
+
+    @property
+    def id(self) -> str:
+        return f"{self.data_type}|{self.content}|{self.scope}"
+
+
+@dataclass(frozen=True, slots=True)
+class Asset:
+    name: str
+    asset_type: str
+    project: str
+    ancestors: tuple[str, ...]
+    data: dict[str, Any]
+    secrets: tuple[Hit, ...] = field(default=())
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+class Snapshot:
+    def __init__(self, connection: sqlite3.Connection, path: Path, lock: FileLock | None) -> None:
+        self.connection = connection
+        self.path = path
+        self._lock = lock
+
+    @classmethod
+    def create(cls, path: Path, *, scope: str) -> Self:
+        if path.exists():
+            raise FileExistsError(path)
+        lock = cls._take_lock(path)
+        make_private_file(path)
+        snapshot = cls(cls._connect(path), path, lock)
+        with snapshot._write():
+            for statement in _SCHEMA.split(";"):
+                if statement.strip():
+                    snapshot.connection.execute(statement)
+            snapshot.connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            snapshot.connection.executemany(
+                "INSERT INTO meta VALUES (?, ?)", [("scope", scope), ("created", now())]
+            )
+        return snapshot
+
+    @classmethod
+    def open(cls, path: Path, *, read_only: bool = False) -> Self:
+        if not path.exists():
+            raise FileNotFoundError(path)
+        lock = None if read_only else cls._take_lock(path)
+        connection = cls._connect(path, read_only=read_only)
+        found = connection.execute("PRAGMA user_version").fetchone()[0]
+        if found > SCHEMA_VERSION:
+            connection.close()
+            if lock:
+                lock.release()
+            raise SnapshotTooNew(f"{path} was written by a newer gcpguard (format {found})")
+        return cls(connection, path, lock)
+
+    @staticmethod
+    def _take_lock(path: Path) -> FileLock:
+        lock_path = path.with_name(path.name + ".lock")
+        if not lock_path.exists():
+            make_private_file(lock_path)
+        lock = FileLock(lock_path)
+        if not lock.acquire():
+            raise SnapshotBusy(f"another gcpguard is already writing to {path}")
+        return lock
+
+    @staticmethod
+    def _connect(path: Path, *, read_only: bool = False) -> sqlite3.Connection:
+        # SQLite gives its side files the same permissions as the main file.
+        connection = sqlite3.connect(path, isolation_level=None, timeout=10)
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA synchronous = FULL")
+        if read_only:
+            connection.execute("PRAGMA query_only = ON")
+        return connection
+
+    def close(self) -> None:
+        self.connection.close()
+        if self._lock:
+            self._lock.release()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    @contextmanager
+    def _write(self) -> Iterator[None]:
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+        except BaseException:
+            self.connection.execute("ROLLBACK")
+            raise
+        self.connection.execute("COMMIT")
+
+    # --- facts about the scan
+
+    def get_meta(self, key: str, default: str = "") -> str:
+        row = self.connection.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return str(row[0]) if row else default
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._write():
+            self.connection.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (key, value))
+
+    def log(self, unit_id: str, kind: str, text: str) -> None:
+        with self._write():
+            self._log(unit_id, kind, text)
+
+    def _log(self, unit_id: str, kind: str, text: str) -> None:
+        self.connection.execute(
+            "INSERT INTO events (at, unit_id, kind, text) VALUES (?, ?, ?, ?)",
+            (now(), unit_id, kind, text),
+        )
+
+    def events(self) -> list[tuple[str, str, str, str]]:
+        return self.connection.execute(
+            "SELECT at, unit_id, kind, text FROM events ORDER BY seq"
+        ).fetchall()
+
+    # --- units
+
+    def add_units(self, units: Iterable[Unit]) -> None:
+        """Known units keep their progress, so this is safe to repeat on resume."""
+        with self._write():
+            self.connection.executemany(
+                "INSERT OR IGNORE INTO units (id, data_type, content, scope, state) "
+                "VALUES (?, ?, ?, ?, ?)",
+                [(u.id, u.data_type, u.content, u.scope, UnitState.PENDING) for u in units],
+            )
+
+    def units(self, *states: UnitState) -> list[Unit]:
+        rows = self.connection.execute(
+            "SELECT data_type, content, scope, state FROM units ORDER BY id"
+        )
+        return [Unit(t, c, s) for t, c, s, state in rows if not states or state in states]
+
+    def _unit(self, unit: Unit, column: str) -> str:
+        row = self.connection.execute(
+            f"SELECT {column} FROM units WHERE id = ?",  # noqa: S608 - fixed column names
+            (unit.id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(unit.id)
+        return str(row[0])
+
+    def state(self, unit: Unit) -> UnitState:
+        return UnitState(self._unit(unit, "state"))
+
+    def position(self, unit: Unit) -> str:
+        return self._unit(unit, "next_token")
+
+    def read_time(self, unit: Unit) -> str:
+        return self._unit(unit, "read_time")
+
+    def route(self, unit: Unit) -> str:
+        return self._unit(unit, "route")
+
+    def begin(self, unit: Unit, *, route: str, read_time: str = "") -> None:
+        """Start a unit on a route. Pages from another route are discarded, never mixed."""
+        with self._write():
+            if self.route(unit) not in ("", route):
+                self._clear(unit)
+            self.connection.execute(
+                "UPDATE units SET state = ?, route = ?, "
+                "read_time = CASE read_time WHEN '' THEN ? ELSE read_time END WHERE id = ?",
+                (UnitState.RUNNING, route, read_time, unit.id),
+            )
+
+    def save_page(self, unit: Unit, assets: Sequence[Asset], *, next_token: str) -> None:
+        rows = []
+        for asset in assets:
+            safe = redact(asset.data)
+            rows.append(
+                (
+                    unit.id,
+                    asset.name,
+                    asset.asset_type,
+                    asset.project,
+                    json.dumps(asset.ancestors),
+                    json.dumps(safe.data, ensure_ascii=False, separators=(",", ":")),
+                    json.dumps([[hit.path, hit.kind] for hit in (*asset.secrets, *safe.hits)]),
+                )
+            )
+        with self._write():
+            if next_token:
+                try:
+                    self.connection.execute(
+                        "INSERT INTO tokens VALUES (?, ?)", (unit.id, next_token)
+                    )
+                except sqlite3.IntegrityError:
+                    raise TokenRepeated(unit.id) from None
+            self.connection.executemany(
+                "INSERT OR REPLACE INTO assets VALUES (?,?,?,?,?,?,?)", rows
+            )
+            self.connection.execute(
+                "UPDATE units SET next_token = ?, pages = pages + 1, state = ? WHERE id = ?",
+                (next_token, UnitState.RUNNING if next_token else UnitState.COMPLETE, unit.id),
+            )
+
+    def restart(self, unit: Unit) -> None:
+        with self._write():
+            self._clear(unit)
+
+    def _clear(self, unit: Unit) -> None:
+        self.connection.execute("DELETE FROM assets WHERE unit_id = ?", (unit.id,))
+        self.connection.execute("DELETE FROM tokens WHERE unit_id = ?", (unit.id,))
+        self.connection.execute(
+            "UPDATE units SET next_token = '', pages = 0, read_time = '', state = ?, "
+            "missing = '', how_to_clear = '' WHERE id = ?",
+            (UnitState.PENDING, unit.id),
+        )
+
+    def finish(
+        self, unit: Unit, state: UnitState, *, missing: str = "", how_to_clear: str = ""
+    ) -> None:
+        if state is not UnitState.COMPLETE and not (missing and how_to_clear):
+            raise ValueError("an unfinished unit must say what is missing and how to clear it")
+        with self._write():
+            self.connection.execute(
+                "UPDATE units SET state = ?, missing = ?, how_to_clear = ? WHERE id = ?",
+                (state, missing, how_to_clear, unit.id),
+            )
+
+    # --- reading back
+
+    def evidence(self, data_type: str, content: str = "RESOURCE") -> tuple[Evidence, ...]:
+        rows = self.connection.execute(
+            "SELECT id, scope, state, missing, how_to_clear FROM units "
+            "WHERE data_type = ? AND content = ? ORDER BY id",
+            (data_type, content),
+        ).fetchall()
+        if not rows:
+            return (
+                Evidence(
+                    f"{data_type}|{content}",
+                    Completeness.MISSING,
+                    f"{data_type} was not read in this scan",
+                    "start a new scan with this version of gcpguard",
+                ),
+            )
+        return tuple(self._evidence(*row) for row in rows)
+
+    @staticmethod
+    def _evidence(unit_id: str, scope: str, state: str, missing: str, how: str) -> Evidence:
+        if state == UnitState.COMPLETE:
+            return Evidence(unit_id, Completeness.COMPLETE)
+        level = (
+            Completeness.PARTIAL
+            if state in (UnitState.PARTIAL, UnitState.RUNNING)
+            else Completeness.MISSING
+        )
+        data_type = unit_id.split("|", 1)[0]
+        return Evidence(
+            unit_id,
+            level,
+            missing or f"{data_type} in {scope} was not fully read",
+            how or "run gcpguard scan --resume",
+        )
+
+    def assets(
+        self, data_type: str, content: str = "RESOURCE"
+    ) -> tuple[list[Asset], tuple[Evidence, ...]]:
+        """Assets, always together with proof of how completely they were read."""
+        rows = self.connection.execute(
+            "SELECT a.name, a.asset_type, a.project, a.ancestors, a.data, a.secrets "
+            "FROM assets a JOIN units u ON u.id = a.unit_id "
+            "WHERE u.data_type = ? AND u.content = ? ORDER BY a.name",
+            (data_type, content),
+        )
+        found = [
+            Asset(
+                name,
+                asset_type,
+                project,
+                tuple(json.loads(ancestors)),
+                json.loads(data),
+                tuple(Hit(path, kind) for path, kind in json.loads(secrets)),
+            )
+            for name, asset_type, project, ancestors, data, secrets in rows
+        ]
+        return found, self.evidence(data_type, content)
