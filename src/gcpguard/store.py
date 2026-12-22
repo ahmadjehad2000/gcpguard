@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -100,6 +100,7 @@ class Snapshot:
         self.connection = connection
         self.path = path
         self._lock = lock
+        self.listeners: list[Callable[[str, str, str], None]] = []
 
     @classmethod
     def create(cls, path: Path, *, scope: str) -> Self:
@@ -128,10 +129,11 @@ class Snapshot:
         return cls(cls._connect(path), path, lock)
 
     @classmethod
-    def open(cls, path: Path, *, read_only: bool = False) -> Self:
+    def open(cls, path: Path, *, read_only: bool = False, shared_lock: bool = False) -> Self:
+        """Open a scan. With shared_lock the caller already holds the lock in this process."""
         if not path.exists():
             raise FileNotFoundError(path)
-        lock = None if read_only else cls._take_lock(path)
+        lock = None if read_only or shared_lock else cls._take_lock(path)
         connection = cls._connect(path, read_only=read_only)
         found = connection.execute("PRAGMA user_version").fetchone()[0]
         if found > SCHEMA_VERSION:
@@ -200,6 +202,12 @@ class Snapshot:
     def log(self, unit_id: str, kind: str, text: str) -> None:
         with self._write():
             self._log(unit_id, kind, text)
+        self._tell(unit_id, kind, text)
+
+    def _tell(self, unit_id: str, kind: str, text: str) -> None:
+        """Let a progress display know. It must not be able to disturb the scan."""
+        for listener in self.listeners:
+            listener(unit_id, kind, text)
 
     def _log(self, unit_id: str, kind: str, text: str) -> None:
         self.connection.execute(
@@ -324,6 +332,7 @@ class Snapshot:
                         unit.id,
                     ),
                 )
+        self._tell(unit.id, "page" if next_token else "done", str(len(rows)))
 
     def restart(self, unit: Unit) -> None:
         with self._write():

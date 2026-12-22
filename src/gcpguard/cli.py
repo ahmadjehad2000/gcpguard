@@ -1,21 +1,47 @@
 """Command line entry point."""
 
+import asyncio
+import signal
 import sys
+from collections.abc import Callable
+from contextlib import suppress
+from datetime import timedelta
 from io import TextIOWrapper
-from typing import Annotated
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, NoReturn
 
 import typer
 
 import gcpguard
+from gcpguard.model import Status
+from gcpguard.safetext import clean, shorten
 
 app = typer.Typer(
     name="gcpguard",
-    help="Security posture scanner for Google Cloud. Read-only.",
+    help="Security posture scanner for Google Cloud. It only reads.",
     add_completion=False,
     no_args_is_help=True,
     rich_markup_mode=None,
     pretty_exceptions_enable=False,
 )
+if TYPE_CHECKING:
+    from gcpguard.app import Options
+
+ScopeOption = Annotated[
+    str, typer.Option(help="organizations/123, folders/123 or projects/my-project.")
+]
+Impersonate = Annotated[str, typer.Option(help="Read as this service account.")]
+KeyFile = Annotated[Path | None, typer.Option(help="A key file. Also needs --allow-key-file.")]
+AllowKey = Annotated[bool, typer.Option("--allow-key-file", help="Accept a service account key.")]
+Domains = Annotated[
+    list[str] | None, typer.Option("--own-domain", help="A domain of your own. Can be repeated.")
+]
+Rules = Annotated[Path | None, typer.Option(help="Your rules file.")]
+Exceptions = Annotated[Path | None, typer.Option(help="Your accepted risks.")]
+Label = Annotated[str, typer.Option(help="A client name for the report.")]
+Logo = Annotated[Path | None, typer.Option(help="A PNG logo for the report.", exists=True)]
+Out = Annotated[Path | None, typer.Option(help="Folder for reports. Default: ~/gcpguard-reports")]
+ScanName = Annotated[str, typer.Option("--scan", help="The name of a scan. Default: the latest.")]
 
 
 def _show_version(wanted: bool) -> None:
@@ -31,7 +57,402 @@ def _root(
         typer.Option("--version", callback=_show_version, is_eager=True, help="Show the version."),
     ] = False,
 ) -> None:
-    """Security posture scanner for Google Cloud. Read-only."""
+    """Security posture scanner for Google Cloud. It only reads."""
+
+
+def _stop(text: str) -> NoReturn:
+    typer.echo(f"gcpguard: {text}", err=True)
+    raise typer.Exit(3)
+
+
+def _guarded[T](work: Callable[[], T]) -> T:
+    """Expected problems become one sentence. Exit code 3 always means a tool problem."""
+    from google.auth.exceptions import GoogleAuthError
+
+    from gcpguard.review.lines import FileMistake
+    from gcpguard.scan.auth import KeyFileRefused
+    from gcpguard.scan.errors import ErrorKind, classify
+    from gcpguard.store import SnapshotBusy, SnapshotTooNew
+
+    try:
+        return work()
+    except (FileMistake, KeyFileRefused, SnapshotBusy, SnapshotTooNew, FileNotFoundError) as error:
+        _stop(clean(str(error)))
+    except ValueError as error:
+        _stop(clean(str(error)))
+    except GoogleAuthError:
+        _stop("sign in first: gcloud auth application-default login")
+    except OSError as error:
+        _stop(clean(str(error)))
+    except Exception as error:
+        failure = classify(error)
+        if failure.kind is ErrorKind.OTHER and not failure.reason.startswith("HTTP"):
+            raise
+        _stop(f"Google refused: {failure}. Run gcpguard doctor to see why")
+
+
+class _Progress:
+    """A few plain lines. Good for a terminal, and good for the log of a build system."""
+
+    def __init__(self, quiet: bool) -> None:
+        self._quiet = quiet
+        self._done = 0
+        self._told: set[tuple[str, str]] = set()
+
+    def __call__(self, unit: str, kind: str, text: str) -> None:
+        if self._quiet:
+            return
+        what = clean(unit.replace("|", " ")) if unit else ""
+        if kind == "done":
+            self._done += 1
+            if self._done % 25 == 0:
+                typer.echo(f"  {self._done} data sets read", err=True)
+        elif kind == "scan":
+            typer.echo(f"Scan {text}. Stop with Ctrl+C at any time, nothing is lost.", err=True)
+        elif kind == "prowler":
+            typer.echo(f"  Prowler checks {text}. This can take a while.", err=True)
+        elif kind == "judge":
+            typer.echo("  Judging what was read", err=True)
+        elif kind in ("wait", "reroute", "failed", "blocked", "split"):
+            key = kind, text
+            if key not in self._told:
+                self._told.add(key)
+                typer.echo(f"  {kind}: {shorten(f'{what}: {clean(text)}', 160)}", err=True)
+
+
+def _summary(finished: object) -> None:
+    from gcpguard.app import Finished
+    from gcpguard.palette import WORD
+
+    assert isinstance(finished, Finished)  # noqa: S101 - for the type checker
+    report = finished.report
+    if report is None:
+        return
+    typer.echo("")
+    typer.echo(report.verdict)
+    typer.echo(report.proven)
+    counts = report.score.counts
+    typer.echo(", ".join(f"{counts[s]} {WORD[s]}" for s in WORD))
+    for number, action in enumerate(report.plan[:3], 1):
+        typer.echo(f"  {number}. {shorten(clean(action.summary), 150)}")
+    if counts[Status.UNKNOWN] and report.gaps:
+        typer.echo(f"Could not see, for example: {shorten(clean(report.gaps[0].missing), 150)}")
+    if finished.saved:
+        typer.echo(f"Report saved: {finished.saved.folder}")
+        for problem in finished.saved.problems:
+            typer.echo(f"  Problem: {clean(problem)}", err=True)
+
+
+@app.command()
+def scan(
+    scope: ScopeOption = "",
+    resume: Annotated[str, typer.Option(help="Continue a scan: its name, or 'latest'.")] = "",
+    max_minutes: Annotated[
+        float | None, typer.Option(min=0.1, help="Stop after this time.")
+    ] = None,
+    no_prowler: Annotated[
+        bool, typer.Option("--no-prowler", help="Only gcpguard's checks.")
+    ] = False,
+    impersonate: Impersonate = "",
+    key_file: KeyFile = None,
+    allow_key_file: AllowKey = False,
+    own_domain: Domains = None,
+    rules: Rules = None,
+    exceptions: Exceptions = None,
+    label: Label = "",
+    logo: Logo = None,
+    out: Out = None,
+    no_export: Annotated[bool, typer.Option("--no-export", help="Write no report files.")] = False,
+    quiet: Annotated[bool, typer.Option("--quiet", help="Only show the result.")] = False,
+) -> None:
+    """Read a scope, judge it and save a report."""
+    from gcpguard.app import Options, ScanRun
+    from gcpguard.library import Library
+    from gcpguard.scan.engine import Outcome
+
+    library = Library()
+
+    def work() -> object:
+        name = resume
+        if name == "latest":
+            newest = library.latest()
+            if newest is None:
+                raise FileNotFoundError("there is no scan to resume")
+            name = newest.id
+        if not name and not scope:
+            raise ValueError("give a --scope, for example --scope organizations/123456789")
+        options = Options(
+            scope=scope, resume=name, impersonate=impersonate, allow_key_file=allow_key_file,
+            key_file=key_file, max_minutes=max_minutes, prowler=not no_prowler,
+            own_domains=tuple(own_domain or ()), rules=rules, exceptions=exceptions, label=label,
+            logo=logo, out=out, export=not no_export,
+        )  # fmt: skip
+        run = ScanRun(options, library, tell=_Progress(quiet))
+        previous = signal.getsignal(signal.SIGINT)
+
+        def interrupted(*_: object) -> None:
+            typer.echo(
+                "Stopping after the current page. Press Ctrl+C again to stop hard.", err=True
+            )
+            run.control.stop()
+            signal.signal(signal.SIGINT, previous)
+
+        with suppress(ValueError):  # only possible in the main thread
+            signal.signal(signal.SIGINT, interrupted)
+        try:
+            return asyncio.run(run.run())
+        finally:
+            with suppress(ValueError):
+                signal.signal(signal.SIGINT, previous)
+
+    finished = _guarded(work)
+    _summary(finished)
+    outcome, name = finished.outcome, finished.scan_id  # type: ignore[attr-defined]
+    if outcome is Outcome.SIGN_IN_EXPIRED:
+        typer.echo("Your sign-in expired. Everything read so far is saved.", err=True)
+        typer.echo("Sign in again, then continue: gcloud auth application-default login", err=True)
+    if outcome is not Outcome.FINISHED:
+        typer.echo(f"Continue with: gcpguard scan --resume {name}")
+    raise typer.Exit(finished.exit_code)  # type: ignore[attr-defined]
+
+
+def _options(
+    own_domain: list[str] | None,
+    rules: Path | None,
+    exceptions: Path | None,
+    label: str = "",
+    logo: Path | None = None,
+    out: Path | None = None,
+) -> "Options":
+    from gcpguard.app import Options
+
+    return Options(
+        own_domains=tuple(own_domain or ()), rules=rules, exceptions=exceptions, label=label,
+        logo=logo, out=out,
+    )  # fmt: skip
+
+
+def _named(name: str) -> str:
+    from gcpguard.library import Library
+
+    if name and name != "latest":
+        return name
+    newest = Library().latest()
+    if newest is None:
+        raise FileNotFoundError("there is no scan yet. Start with gcpguard scan")
+    return newest.id
+
+
+@app.command("eval")
+def evaluate_again(
+    scan_name: ScanName = "",
+    own_domain: Domains = None,
+    rules: Rules = None,
+    exceptions: Exceptions = None,
+) -> None:
+    """Judge a stored scan again with today's checks, rules and exceptions. No network."""
+    from gcpguard.app import Finished, judge, read_settings
+    from gcpguard.library import Library
+    from gcpguard.scan.engine import Outcome
+
+    def work() -> Finished:
+        name = _named(scan_name)
+        settings = read_settings(_options(own_domain, rules, exceptions))
+        return Finished(name, Outcome.FINISHED, judge(Library(), name, settings))
+
+    finished = _guarded(work)
+    _summary(finished)
+    raise typer.Exit(finished.exit_code)
+
+
+@app.command()
+def export(
+    scan_name: ScanName = "",
+    out: Out = None,
+    label: Label = "",
+    logo: Logo = None,
+    own_domain: Domains = None,
+    rules: Rules = None,
+    exceptions: Exceptions = None,
+) -> None:
+    """Write the report files of a stored scan again."""
+    from gcpguard.app import export as save
+    from gcpguard.app import judge, read_settings
+    from gcpguard.library import Library
+
+    def work():  # type: ignore[no-untyped-def]
+        options = _options(own_domain, rules, exceptions, label, logo, out)
+        return save(judge(Library(), _named(scan_name), read_settings(options)), options)
+
+    saved = _guarded(work)
+    typer.echo(f"Report saved: {saved.folder}")
+    for problem in saved.problems:
+        typer.echo(f"  Problem: {clean(problem)}", err=True)
+    if saved.problems:
+        raise typer.Exit(3)
+
+
+@app.command()
+def diff(
+    before: Annotated[str, typer.Argument(help="The older scan. Default: the one before.")] = "",
+    after: Annotated[str, typer.Argument(help="The newer scan. Default: the latest.")] = "",
+) -> None:
+    """Show what is new, fixed, lost from view and back in view."""
+    from gcpguard.app import clock
+    from gcpguard.export.data import title
+    from gcpguard.library import Library
+    from gcpguard.report import evaluate
+    from gcpguard.store import Snapshot
+
+    def work():  # type: ignore[no-untyped-def]
+        library = Library()
+        new = _named(after)
+        with Snapshot.open(library.path(new), read_only=True) as snapshot:
+            old = before
+            if not old:
+                earlier = library.before(new, snapshot.get_meta("scope"))
+                if not earlier:
+                    raise FileNotFoundError("there is no earlier finished scan of this scope")
+                old = earlier[0].id
+            with Snapshot.open(library.path(old), read_only=True) as previous:
+                if previous.get_meta("scope") != snapshot.get_meta("scope"):
+                    raise ValueError("these scans have different scopes")
+                return evaluate(snapshot, now=clock(), previous=previous).changes
+
+    changes = _guarded(work)
+    for words, rows in (
+        ("New", changes.new), ("Fixed", changes.fixed),
+        ("Lost from view, not fixed", changes.lost), ("Back in view", changes.back),
+    ):  # fmt: skip
+        typer.echo(f"{words}: {len(rows)}")
+        for row in rows:
+            typer.echo(f"  {clean(title(row))}: {shorten(clean(row.resource.name), 120)}")
+    raise typer.Exit(1 if changes.new else 0)
+
+
+@app.command()
+def since(
+    age: Annotated[str, typer.Argument(help="For example 7d, 2w or 35d.")],
+    scope: ScopeOption = "",
+    impersonate: Impersonate = "",
+    key_file: KeyFile = None,
+    allow_key_file: AllowKey = False,
+) -> None:
+    """Show who gained or lost access lately, for up to 35 days."""
+    from gcpguard.app import Options, clock, connect
+    from gcpguard.library import Library
+    from gcpguard.review.history import History, iam_changes, parse_age
+    from gcpguard.scan.hierarchy import Hierarchy
+    from gcpguard.scan.session import resolve_scope
+    from gcpguard.store import Snapshot
+
+    def work() -> History:
+        days = parse_age(age)
+        options = Options(impersonate=impersonate, key_file=key_file, allow_key_file=allow_key_file)
+        google, _ = connect(options)
+        library = Library()
+        wanted = resolve_scope(google, scope) if scope else ""
+        newest = library.latest(wanted)
+        if newest is None:
+            raise FileNotFoundError("scan this scope first. The scan tells which resources exist")
+        prefix = "//cloudresourcemanager.googleapis.com/"
+        with Snapshot.open(newest.path, read_only=True) as snapshot:
+            tree = Hierarchy(snapshot)
+            projects, folders, top = list(tree.projects()), tree.folders(), newest.scope
+            names = [
+                a.name
+                for a in snapshot.assets("*", "IAM_POLICY")[0]
+                if a.name.startswith("//iam.googleapis.com/")
+            ]
+        if top.startswith("folders/"):
+            # Google answers for organizations and projects, but not for a folder.
+            parts = [iam_changes(google, p, [prefix + p], days, clock()) for p in projects]
+            gaps = [f"changes on {f}: scan the organization to see them" for f in (top, *folders)]
+            every = sorted((c for part in parts for c in part.changes), reverse=True)
+            return History(tuple(every), (*gaps, *(g for part in parts for g in part.gaps)))
+        every_name = [prefix + n for n in dict.fromkeys((top, *folders, *projects))] + names
+        return iam_changes(google, top, every_name, days, clock())
+
+    history = _guarded(work)
+    for change in history.changes:
+        where = shorten(clean(change.resource.removeprefix("//")), 90)
+        typer.echo(
+            f"{change.at}  {change.action:7}  {clean(change.member)}  {change.role}  {where}"
+        )
+    if not history.changes:
+        typer.echo("No change was found.")
+    for gap in history.gaps:
+        typer.echo(f"Could not see: {clean(gap)}", err=True)
+    raise typer.Exit(2 if history.gaps else 0)
+
+
+@app.command()
+def doctor(
+    scope: ScopeOption = "",
+    impersonate: Impersonate = "",
+    key_file: KeyFile = None,
+    allow_key_file: AllowKey = False,
+) -> None:
+    """Say what is missing for a complete scan, and the exact command that grants it."""
+    import shutil
+
+    from gcpguard.app import Options, connect
+    from gcpguard.doctor import Diagnosis, diagnose
+    from gcpguard.scan.session import resolve_scope
+
+    def work() -> tuple[Diagnosis, str]:
+        if not scope:
+            raise ValueError("give a --scope, for example --scope organizations/123456789")
+        options = Options(impersonate=impersonate, key_file=key_file, allow_key_file=allow_key_file)
+        google, signed = connect(options)
+        member = "user:YOUR_ACCOUNT"
+        if "@" in signed.identity:
+            member = f"serviceAccount:{signed.identity}"
+        return diagnose(google, resolve_scope(google, scope), member), signed.identity
+
+    found, identity = _guarded(work)
+    typer.echo(f"Signed in as: {identity}")
+    typer.echo(f"Scope: {found.scope}")
+    if found.problem:
+        typer.echo(f"Problem: {clean(found.problem)}")
+    for permission in found.granted:
+        typer.echo(f"  ok       {permission}")
+    for item in found.missing:
+        typer.echo(f"  missing  {item.permission}  ({item.purpose})")
+    if found.missing:
+        typer.echo("\nAn administrator can grant what is missing. gcpguard never does this itself:")
+        for command in dict.fromkeys(item.command for item in found.missing):
+            typer.echo(f"  {command}")
+    if found.can_change_iam:
+        typer.echo("\nWarning: this identity may change who has access:")
+        typer.echo(f"  {', '.join(found.can_change_iam)}")
+        typer.echo("  gcpguard only reads. Use an identity that can do no more than that.")
+    typer.echo(
+        "\nReading group members also needs a Groups Reader role in the Google Admin console."
+    )
+    if shutil.which("uv") is None:
+        typer.echo("Prowler needs uv, which was not found. Without it, use --no-prowler.")
+    raise typer.Exit(0 if found.healthy else 2)
+
+
+@app.command()
+def purge(
+    older_than: Annotated[
+        int | None, typer.Option(min=1, help="Only scans older than N days.")
+    ] = None,
+    yes: Annotated[bool, typer.Option("--yes", help="Do not ask.")] = False,
+) -> None:
+    """Delete stored scans from this computer. Reports that were saved stay."""
+    from gcpguard.app import clock
+    from gcpguard.library import Library
+
+    library = Library()
+    which = f"older than {older_than} days" if older_than else "all"
+    if not yes and not typer.confirm(f"Delete stored scans ({which}) from {library.folder}?"):
+        raise typer.Exit(0)
+    age = timedelta(days=older_than) if older_than else None
+    gone = _guarded(lambda: library.purge(older_than=age, now=clock()))
+    typer.echo(f"Deleted {len(gone)} scans. Saved reports were not touched.")
 
 
 def main() -> None:

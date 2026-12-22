@@ -166,7 +166,7 @@ class Org:
                 continue
             kinds = {"user": "USER", "group": "GROUP", "serviceAccount": "SERVICE_ACCOUNT"}
             save(unit, [
-                Asset(f"m{i}", GROUP, "", (), {"type": kinds[m.split(":")[0]], "preferredMemberKey": {"id": m.partition(":")[2]}})  # noqa: E501
+                Asset(f"m{i}", GROUP, "", (), {"type": kinds[m.split(":")[0]], "preferredMemberKey": {"id": m.partition(":")[2]}})
                 for i, m in enumerate(members)
             ])  # fmt: skip
         for data_type, content, scope in self.broken:
