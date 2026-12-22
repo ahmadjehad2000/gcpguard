@@ -16,7 +16,7 @@ from textual.widgets import Input
 
 from gcpguard.checks.engine import load_checks
 from gcpguard.export.data import title
-from gcpguard.export.words import SCALE, coverage_words, how_it_ran
+from gcpguard.export.words import SCALE, SWITCHED_OFF, coverage_words, how_it_ran
 from gcpguard.identity.paths import Path as Takeover
 from gcpguard.model import Result, Severity, Source, Status, worst
 from gcpguard.palette import SIGN, WORD
@@ -527,12 +527,17 @@ class Unseen(Page):
         bare = [row for row in report.coverage.rows if row.state == "not covered"]
         if bare:
             rows += [Heading(f"Services without any check ({len(bare)})"), *bare]
+        if report.switched_off:
+            words = f"Switched off, leftovers not seen ({len(report.switched_off)})"
+            rows += [Heading(words), *report.switched_off]
         return rows
 
     def draw(self, item: Any, width: int) -> Line:
         if isinstance(item, Gap):
             sign = (f"{self.signs.of(Status.UNKNOWN)} ", "unknown")
             return (sign, (f"{item.checks:>4} answers ", "bold"), item.missing)
+        if isinstance(item, str):
+            return (("switched off ", "quiet"), item)
         return (
             ("not covered ", "unknown"),
             item.service,
@@ -550,6 +555,8 @@ class Unseen(Page):
                                  (("To clear it", "bold"),), (item.how_to_clear,), (),
                                  (("Answers that wait for it", "bold"),)]  # fmt: skip
             return [*lines, *((f"{number:>4}  {name}",) for name, number in checks.most_common(60))]
+        if isinstance(item, str):
+            return ((item,), (), (SWITCHED_OFF,))
         return (((item.service, "bold"),), ("Found, but gcpguard has no check for this service.",),
                 *(((kind, "quiet"),) for kind in item.uncovered))  # fmt: skip
 

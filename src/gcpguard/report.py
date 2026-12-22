@@ -76,6 +76,9 @@ class Report:
     trend: tuple[tuple[str, int, int], ...] = ()
     history: History | None = None
     settings: Settings = field(default_factory=Settings)
+    made: tuple[tuple[str, str], ...] = ()  # how the person signed in and what they chose
+    switched_off: tuple[str, ...] = ()  # services whose leftovers nobody could see
+    routes: tuple[tuple[str, int], ...] = ()  # which way delivered how many data sets
 
     @property
     def exit_code(self) -> int:
@@ -214,7 +217,38 @@ def evaluate(
         trend=tuple(trend)[-12:],
         history=history,
         settings=settings,
+        made=tuple((words, value) for key, words in _MADE if (value := snapshot.get_meta(key))),
+        switched_off=_switched_off(snapshot),
+        routes=_routes(snapshot),
     )
+
+
+_MADE = (
+    ("connection", "Connection"), ("signed_in", "Signed in as"),
+    ("pays", "Project whose quota was used"), ("options", "Options"),
+)  # fmt: skip
+
+
+def _switched_off(snapshot: Snapshot) -> tuple[str, ...]:
+    """One line per service, with the projects where it is off."""
+    where: dict[str, set[str]] = {}
+    for unit in snapshot.units(UnitState.OFF):
+        service, found, _ = snapshot.unit_evidence(unit).missing.partition(" is switched off in ")
+        if found:
+            where.setdefault(service, set()).add(unit.scope)
+    return tuple(
+        f"{service}: off in {next(iter(places)) if len(places) == 1 else f'{len(places)} projects'}"
+        for service, places in sorted(where.items())
+    )
+
+
+def _routes(snapshot: Snapshot) -> tuple[tuple[str, int], ...]:
+    words = Counter(
+        "Asset Inventory" if route == "inventory" else "the services themselves"
+        for unit in snapshot.units(UnitState.COMPLETE, UnitState.PARTIAL)
+        if (route := snapshot.route(unit)) and unit.content != PROWLER_CONTENT
+    )
+    return tuple(sorted(words.items()))
 
 
 def _answers(

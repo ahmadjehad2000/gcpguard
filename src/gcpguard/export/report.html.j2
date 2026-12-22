@@ -29,7 +29,8 @@
 {% if first %}<ol>{% for text in first %}<li dir="auto">{{ text|clean }}</li>{% endfor %}</ol>{% else %}<p>There is no failure to fix.</p>{% endif %}</section>
 
 <section id="unseen"><h2>What we could not see</h2>
-{% if r.gaps %}<p>These answers are unknown. They are not counted as safe.</p><table><thead><tr><th>Missing</th><th>How to clear it</th><th class="num">Answers</th></tr></thead><tbody>{% for gap in r.gaps %}<tr><td dir="auto">{{ gap.missing|clean }}</td><td>{{ gap.how_to_clear|clean }}</td><td class="num">{{ gap.checks }}</td></tr>{% endfor %}</tbody></table>{% else %}<p>Everything that the checks needed was read.</p>{% endif %}</section>
+{% if r.gaps %}<p>These answers are unknown. They are not counted as safe.</p><table><thead><tr><th>Missing</th><th>How to clear it</th><th class="num">Answers</th></tr></thead><tbody>{% for gap in r.gaps %}<tr><td dir="auto">{{ gap.missing|clean }}</td><td>{{ gap.how_to_clear|clean }}</td><td class="num">{{ gap.checks }}</td></tr>{% endfor %}</tbody></table>{% else %}<p>Everything that the checks needed was read.</p>{% endif %}
+{% if r.switched_off %}<p>{{ switched_off }}</p><ul>{% for text in r.switched_off %}<li>{{ text|clean }}</li>{% endfor %}</ul>{% endif %}</section>
 
 <section id="paths"><h2>Takeover paths</h2>
 {% for path in r.paths %}<article class="path"><h3>{{ name(path.origin) }} → {{ name(path.what) }}{% if not path.sure %} <span class="tag">{{ sign(unknown) }} uncertain</span>{% endif %}</h3>

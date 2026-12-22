@@ -117,6 +117,18 @@ class Visible:
                 )
         return found
 
+    def projects_below(self, scope: str) -> list[str]:
+        """Every visible project in an organization or folder, however deep."""
+        found = []
+        for name in sorted(self._load()):
+            above, seen = name, {""}
+            while above not in seen and above != scope:
+                seen.add(above)
+                above = self._parents.get(above, "")
+            if above == scope:
+                found.append(name)
+        return found
+
 
 class SearchRoute:
     """When the tree may not be listed: everything that this account can find in it."""

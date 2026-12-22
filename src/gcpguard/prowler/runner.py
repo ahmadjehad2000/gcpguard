@@ -6,9 +6,11 @@ import re
 import shutil
 import tempfile
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
+
+from google.auth.exceptions import GoogleAuthError
 
 from gcpguard.private import make_private_dir
 from gcpguard.procs import run
@@ -40,15 +42,13 @@ class ProwlerRunner:
         snapshot: Snapshot,
         *,
         command: Sequence[str] | None = None,
-        impersonate: str = "",
-        key_file: Path | None = None,
+        sign_in: Callable[[], tuple[dict[str, str], str]] = lambda: ({}, ""),
         timeout: float = TIMEOUT,
         cancel: threading.Event | None = None,
     ) -> None:
         self._snap = snapshot
         self._command = list(command or COMMAND)
-        self._impersonate = impersonate
-        self._key_file = key_file
+        self._sign_in = sign_in  # asked before every batch, because tokens end
         self._timeout = timeout
         self._cancel = cancel or threading.Event()
         self.starts = 0
@@ -57,7 +57,7 @@ class ProwlerRunner:
         """Install Prowler outside the time limit of the first batch."""
         try:
             done = run([*self._command, "gcp", "--list-services"], timeout=INSTALL_TIMEOUT,
-                       cancel=self._cancel, env=self._env())  # fmt: skip
+                       cancel=self._cancel, env=self._env({}))  # fmt: skip
         except OSError:
             return False
         return done.returncode == 0
@@ -105,14 +105,19 @@ class ProwlerRunner:
             how_to_clear="see which permission Prowler is missing with gcpguard doctor",
         )
 
-    def _env(self) -> dict[str, str]:
-        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "NO_COLOR": "1"}
-        if self._key_file:
-            env["GOOGLE_APPLICATION_CREDENTIALS"] = str(self._key_file)
-        return env
+    @staticmethod
+    def _env(sign_in: dict[str, str]) -> dict[str, str]:
+        # A token from outside would win over the sign-in that the person chose.
+        rest = {k: v for k, v in os.environ.items() if k != "CLOUDSDK_AUTH_ACCESS_TOKEN"}
+        fixed = {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "NO_COLOR": "1"}
+        return {**rest, **fixed, **sign_in}
 
     def _batch(self, projects: list[str]) -> tuple[dict[str, list[Asset]], list[str]]:
         self.starts += 1
+        try:
+            environment, impersonate = self._sign_in()
+        except GoogleAuthError as error:
+            raise _Failed(f"the sign-in did not work ({type(error).__name__})") from None
         with tempfile.TemporaryDirectory(prefix="gcpguard-", ignore_cleanup_errors=True) as name:
             # The raw output has not been filtered yet, so nobody else may see it.
             folder = Path(name, "out")
@@ -123,11 +128,11 @@ class ProwlerRunner:
                 "-M", "json-ocsf", "-o", str(folder), "-F", "findings", "-z", "-b", "--no-color",
                 "--log-level", "ERROR", "--log-file", str(log),
             ]  # fmt: skip
-            if self._impersonate:
-                args += ["--impersonate-service-account", self._impersonate]
+            if impersonate:
+                args += ["--impersonate-service-account", impersonate]
             try:
-                done = run(args, timeout=self._timeout, cancel=self._cancel, env=self._env(),
-                           cwd=folder)  # fmt: skip
+                done = run(args, timeout=self._timeout, cancel=self._cancel, cwd=folder,
+                           env=self._env(environment))  # fmt: skip
             except OSError as error:
                 raise _Failed(f"Prowler could not be started ({type(error).__name__})") from None
             if done.cancelled:

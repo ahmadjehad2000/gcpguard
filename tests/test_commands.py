@@ -215,3 +215,13 @@ def test_diff_knows_the_accepted_risks(desk: Desk, tmp_path: Path) -> None:
     mistake = tmp_path / "e.yaml"
     mistake.write_text("exceptions: [{check: x}]\n", encoding="utf-8")
     assert "line" in desk("diff", "--exceptions", str(mistake), code=3)
+
+
+def test_a_saved_connection_brings_everything(desk: Desk) -> None:
+    from gcpguard.connections import Connection, ConnectionFile
+
+    ConnectionFile().save(Connection("Shop", ORG, prowler=False, label="Example", out=desk.out))
+    text = desk("scan", "--connection", "Shop", code=1)
+    assert str(desk.out) in text
+    assert "already says" in desk("scan", "--connection", "Shop", "--scope", ORG, code=3)
+    assert "Known: Shop" in desk("scan", "--connection", "Shpo", code=3)

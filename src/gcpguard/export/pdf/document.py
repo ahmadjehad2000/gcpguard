@@ -47,6 +47,7 @@ from gcpguard.export.pdf.text import (
 from gcpguard.export.words import (
     CONFIDENTIAL,
     SCALE,
+    SWITCHED_OFF,
     coverage_words,
     first_steps,
     groups,
@@ -195,14 +196,19 @@ def _first(report: Report) -> Iterator[Flowable]:
 
 def _unseen(report: Report) -> Iterator[Flowable]:
     yield from _section("What we could not see")
-    if not report.gaps:
+    if report.gaps:
+        yield Text("These answers are unknown, and they are not counted as safe.", BODY, after=8)
+        rows = [(g.missing, g.how_to_clear, f"{g.checks:,}") for g in report.gaps]
+        yield from _table(
+            [("Missing", "How to clear it", "Answers"), *rows], (0.5, 0.38, 0.12), head=True
+        )
+    else:
         yield Text("Everything that the checks needed was read.")
-        return
-    yield Text("These answers are unknown, and they are not counted as safe.", BODY, after=8)
-    rows = [(g.missing, g.how_to_clear, f"{g.checks:,}") for g in report.gaps]
-    yield from _table(
-        [("Missing", "How to clear it", "Answers"), *rows], (0.5, 0.38, 0.12), head=True
-    )
+    if report.switched_off:
+        yield Spacer(0, 12)
+        yield Text(SWITCHED_OFF, BODY, after=6)
+        for text in report.switched_off:
+            yield Text(f"– {text}", QUIET, after=3)
 
 
 def _paths(report: Report) -> Iterator[Flowable]:

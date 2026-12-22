@@ -1,3 +1,4 @@
+import json
 import random
 from pathlib import Path
 from typing import Any
@@ -123,8 +124,13 @@ def test_key_files_are_refused_unless_allowed(
     with pytest.raises(auth.KeyFileRefused):
         auth.sign_in()
     assert auth.sign_in(allow_key_file=True).identity.startswith("s@p")
-    with pytest.raises(auth.KeyFileRefused):
-        auth.sign_in(key_file=tmp_path / "k.json")
+    key = tmp_path / "k.json"
+    key.write_text(json.dumps({"type": "service_account"}), encoding="utf-8")
+    monkeypatch.setattr(
+        auth.service_account.Credentials, "from_service_account_info", lambda *_, **__: creds
+    )
+    with pytest.raises(auth.KeyFileRefused, match="--allow-key-file"):
+        auth.sign_in(key_file=key)
 
 
 def test_impersonation_uses_the_target_identity(monkeypatch: pytest.MonkeyPatch) -> None:

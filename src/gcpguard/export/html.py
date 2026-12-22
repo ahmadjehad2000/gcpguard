@@ -13,6 +13,7 @@ from gcpguard import mark
 from gcpguard.export.words import (
     CONFIDENTIAL,
     SCALE,
+    SWITCHED_OFF,
     coverage_words,
     first_steps,
     groups,
@@ -94,4 +95,5 @@ def to_html(report: Report) -> str:
         coverage_words=coverage_words(report),
         no_paths=NO_PATHS[paths_were_proven(report)],
         confidential=CONFIDENTIAL,
+        switched_off=SWITCHED_OFF,
     )

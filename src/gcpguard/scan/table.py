@@ -62,7 +62,7 @@ class Direct:
     over: tuple[Step, ...] = ()
     complete: str = ""  # why nothing can be missing
     regional: bool = False  # ask the service's own address in every region
-    permission: str = ""  # what the scanner needs for it
+    permission: str = ""  # what the scanner needs for it, separated by blanks
 
 
 # Reasons for `complete`, in the words of Google's descriptions.
@@ -169,7 +169,7 @@ DIRECT: tuple[Direct, ...] = (
     # --- access
     Direct("iam.googleapis.com/PolicyV2", "iam.v2", "policies.listPolicies", "parent", _DENY_FORM,
            "policies", page_size="pageSize", scopes=_ANY, get=Detail("policies.get"),
-           name=_IAM_NAME, complete=_NODE, permission="iam.denypolicies.list"),
+           name=_IAM_NAME, complete=_NODE, permission="iam.denypolicies.list iam.denypolicies.get"),
     *(_bindings(kind) for kind in _ANY),
     *(Direct("iam.googleapis.com/Role", "iam.v1", f"{kind}.roles.list", "parent", "{scope}",
              "roles", page_size="pageSize", name=_IAM_NAME, scopes=(kind,),
@@ -252,7 +252,7 @@ DIRECT: tuple[Direct, ...] = (
            over=(Step("projects.instances.list", "parent", "instances", size="",
                       value="projects/{pid}"),),
            get=Detail("projects.instances.tables.get", (("name", "{name}"), ("view", "=FULL"))),
-           permission="bigtable.tables.list"),
+           permission="bigtable.tables.list bigtable.tables.get"),
     Direct("spanner.googleapis.com/Instance", "spanner.v1", "projects.instances.list", "parent",
            "{scope}", "instances", page_size="pageSize", gap_fields=("unreachable",),
            name="//spanner.googleapis.com/{name}", complete=_GLOBAL,
@@ -297,7 +297,7 @@ DIRECT: tuple[Direct, ...] = (
            get=Detail("projects.locations.jobs.get", (
                ("projectId", "{projectId}"), ("location", "{location}"), ("jobId", "{id}"),
                ("view", "=JOB_VIEW_ALL"))),
-           complete=_AGGREGATED, permission="dataflow.jobs.list"),
+           complete=_AGGREGATED, permission="dataflow.jobs.list dataflow.jobs.get"),
     Direct("composer.googleapis.com/Environment", "composer.v1",
            "projects.locations.environments.list", "parent", "{over}", "environments",
            page_size="pageSize", name="//composer.googleapis.com/{name}",
@@ -374,12 +374,13 @@ DIRECT: tuple[Direct, ...] = (
            get_regional=Detail("regionNetworkFirewallPolicies.get", (
                ("project", "{number}"), ("region", "{region_name}"),
                ("firewallPolicy", "{name}"))),
-           complete=_AGGREGATED, permission="compute.firewallPolicies.list"),
+           complete=_AGGREGATED,
+           permission="compute.firewallPolicies.list compute.firewallPolicies.get"),
     Direct("compute.googleapis.com/FirewallPolicy", "compute.v1", "firewallPolicies.list",
            "parentId", "{scope}", "items", page_size="maxResults",
            scopes=("folders", "organizations"),
            get=Detail("firewallPolicies.get", (("firewallPolicy", "{name}"),)),
-           complete=_NODE, permission="compute.firewallPolicies.list"),
+           complete=_NODE, permission="compute.firewallPolicies.list compute.firewallPolicies.get"),
 )  # fmt: skip
 
 NOT_IN_INVENTORY = frozenset(spec.data_type for spec in DIRECT if spec.primary) - {FOLDER, PROJECT}

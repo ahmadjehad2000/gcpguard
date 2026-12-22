@@ -37,6 +37,9 @@ ScopeOption = Annotated[
 Impersonate = Annotated[str, typer.Option(help="Read as this service account.")]
 KeyFile = Annotated[Path | None, typer.Option(help="A key file. Also needs --allow-key-file.")]
 AllowKey = Annotated[bool, typer.Option("--allow-key-file", help="Accept a service account key.")]
+ConnectionName = Annotated[
+    str, typer.Option("--connection", help="A connection that was saved in the interface.")
+]
 Domains = Annotated[
     list[str] | None, typer.Option("--own-domain", help="A domain of your own. Can be repeated.")
 ]
@@ -155,6 +158,7 @@ def _summary(finished: object) -> None:
 @app.command()
 def scan(
     scope: ScopeOption = "",
+    connection: ConnectionName = "",
     resume: Annotated[str, typer.Option(help="Continue a scan: its name, or 'latest'.")] = "",
     max_minutes: Annotated[
         float | None, typer.Option(min=0.1, help="Stop after this time.")
@@ -188,6 +192,15 @@ def scan(
             if newest is None:
                 raise FileNotFoundError("there is no scan to resume")
             name = newest.id
+        if connection:
+            from dataclasses import replace
+
+            from gcpguard.connections import ConnectionFile
+
+            if scope or impersonate or key_file:
+                raise ValueError("--connection already says what to scan and how to sign in")
+            saved = ConnectionFile().find(connection).options()
+            return _run(replace(saved, resume=name, export=not no_export))
         if not name and not scope:
             raise ValueError("give a --scope, for example --scope organizations/123456789")
         options = Options(
@@ -196,6 +209,9 @@ def scan(
             own_domains=tuple(own_domain or ()), rules=rules, exceptions=exceptions, label=label,
             logo=logo, out=out, export=not no_export,
         )  # fmt: skip
+        return _run(options)
+
+    def _run(options: "Options") -> object:
         run = ScanRun(options, library, tell=_Progress(quiet))
         previous = signal.getsignal(signal.SIGINT)
 
@@ -438,10 +454,12 @@ def doctor(
     import shutil
 
     from gcpguard.app import Options, connect
+    from gcpguard.checks.engine import load_checks, types_to_read
     from gcpguard.doctor import Diagnosis, diagnose
+    from gcpguard.scan.readiness import Readiness, readiness
     from gcpguard.scan.session import resolve_scope
 
-    def work() -> tuple[Diagnosis, str]:
+    def work() -> tuple[Diagnosis, Readiness, str]:
         if not scope:
             raise ValueError("give a --scope, for example --scope organizations/123456789")
         options = Options(impersonate=impersonate, key_file=key_file, allow_key_file=allow_key_file)
@@ -449,13 +467,19 @@ def doctor(
         member = "user:YOUR_ACCOUNT"
         if "@" in signed.identity:
             member = f"serviceAccount:{signed.identity}"
-        return diagnose(google, resolve_scope(google, scope), member), signed.identity
+        node = resolve_scope(google, scope)
+        types = types_to_read(load_checks().values())
+        return diagnose(google, node, member), readiness(google, node, types), signed.identity
 
-    found, identity = _guarded(work)
+    found, ready, identity = _guarded(work)
     typer.echo(f"Signed in as: {identity}")
     typer.echo(f"Scope: {found.scope}")
     if found.problem:
         typer.echo(f"Problem: {clean(found.problem)}")
+    typer.echo(f"Now: {clean(ready.sentence)}")
+    for kind in ready.refused:
+        typer.echo(f"  refused  {kind.data_type}  ({', '.join(kind.missing)})")
+    typer.echo("For a complete scan through Asset Inventory:")
     for permission in found.granted:
         typer.echo(f"  ok       {permission}")
     for item in found.missing:

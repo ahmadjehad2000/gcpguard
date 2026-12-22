@@ -122,6 +122,8 @@ def to_dict(report: Report) -> dict[str, Any]:
             }
             for action in report.plan
         ],
+        "switched_off": list(report.switched_off),
+        "made": dict(report.made),
         "coverage": [
             {"service": row.service, "state": row.state, "resources": row.resources,
              "checks": row.checks, "not_covered": list(row.uncovered)}

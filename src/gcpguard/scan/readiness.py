@@ -1,0 +1,151 @@
+"""What can this account read, before a scan starts? Only permissions are asked, no data."""
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Final
+
+from gcpguard.scan.direct import Known
+from gcpguard.scan.discover import Visible
+from gcpguard.scan.errors import classify
+from gcpguard.scan.google import Caller
+from gcpguard.scan.table import CRM, DIRECT, GRANTS, IAM_POLICY, NAMES, Direct
+from gcpguard.scan.units import NotHere
+
+INVENTORY: Final = ("cloudasset.assets.listResource", "cloudasset.assets.listIamPolicy")
+REVIEWER, VIEWER = "roles/iam.securityReviewer", "roles/viewer"
+# Compared with Google's definition of the roles on 2026-12-23. Everything else is in REVIEWER.
+_OTHER_ROLE: Final = {
+    "binaryauthorization.policy.get": VIEWER,
+    "bigquery.datasets.get": VIEWER,
+    "bigtable.tables.get": VIEWER,
+    "compute.firewallPolicies.get": VIEWER,
+    "compute.projects.get": VIEWER,
+    "dataflow.jobs.get": VIEWER,
+    "firebaserules.rulesets.get": "roles/firebaserules.viewer",
+    "iam.denypolicies.get": "roles/iam.denyReviewer",
+}
+_AT_ONCE = 100  # Google's limit for one question
+_SAMPLE = 3  # projects that stand for an organization
+
+
+def role_for(permission: str) -> str:
+    return _OTHER_ROLE.get(permission, REVIEWER)
+
+
+@dataclass(frozen=True, slots=True)
+class Kind:
+    """One kind of data, and whether it can be read."""
+
+    data_type: str
+    off: bool = False
+    missing: tuple[str, ...] = ()
+
+    @property
+    def ready(self) -> bool:
+        return not self.off and not self.missing
+
+
+@dataclass(frozen=True, slots=True)
+class Readiness:
+    scope: str
+    inventory: bool  # everything in one listing, and nothing else is needed
+    kinds: tuple[Kind, ...]
+    looked_at: tuple[str, ...]  # the projects that were asked
+    problem: str = ""
+
+    @property
+    def refused(self) -> tuple[Kind, ...]:
+        return tuple(kind for kind in self.kinds if kind.missing)
+
+    @property
+    def roles(self) -> tuple[str, ...]:
+        """The roles that would give what is missing."""
+        return tuple(sorted({role_for(p) for kind in self.refused for p in kind.missing}))
+
+    @property
+    def sentence(self) -> str:
+        if self.problem:
+            return self.problem
+        if self.inventory:
+            return "Everything can be read through Asset Inventory."
+        ready = sum(kind.ready for kind in self.kinds)
+        off = sum(kind.off for kind in self.kinds)
+        parts = [f"{ready} of {len(self.kinds)} kinds of data can be read now"]
+        if off:
+            parts.append(f"{off} belong to services that are switched off")
+        if self.refused:
+            parts.append(f"{len(self.refused)} are refused and will be unknown")
+        return ", ".join(parts) + "."
+
+
+def held(google: Caller, node: str, permissions: Iterable[str]) -> set[str]:
+    """Which of these permissions does this account have here?"""
+    wanted, found = sorted(set(permissions)), set()
+    for start in range(0, len(wanted), _AT_ONCE):
+        answer = google.call(
+            CRM, f"{node.split('/', 1)[0]}.testIamPermissions", resource=node,
+            body={"permissions": wanted[start : start + _AT_ONCE]},
+        )  # fmt: skip
+        found |= set(answer.get("permissions", ()))
+    return found
+
+
+def _needs(data_type: str, kind: str) -> tuple[Direct, tuple[str, ...]] | None:
+    """The first way without Asset Inventory, and what it needs."""
+    for spec in DIRECT:
+        if spec.data_type == data_type and kind in spec.scopes and spec.content not in (NAMES,):
+            return spec, tuple(spec.permission.split())
+    return None
+
+
+def _look(google: Caller, known: Known, project: str, types: Sequence[str]) -> dict[str, Kind]:
+    needs = {t: way for t in types if (way := _needs(t, "projects"))}
+    grants = {g.listing.permission for g in GRANTS}
+    wanted = {p for _, permissions in needs.values() for p in permissions}
+    have = held(google, project, wanted | grants)
+    found: dict[str, Kind] = {}
+    for data_type, (spec, permissions) in needs.items():
+        try:
+            known.must_be_on(spec.api.split(".", 1)[0], project)
+        except NotHere:
+            found[data_type] = Kind(data_type, off=True)
+            continue
+        found[data_type] = Kind(data_type, missing=tuple(p for p in permissions if p not in have))
+    return found
+
+
+def _together(one: Kind | None, other: Kind) -> Kind:
+    """Refused in one project means that the answer for all of them is not complete."""
+    if one is None or one.off:
+        return other
+    if other.off:
+        return one
+    return Kind(one.data_type, missing=tuple(sorted({*one.missing, *other.missing})))
+
+
+def readiness(google: Caller, scope: str, types: Sequence[str]) -> Readiness:
+    known, kind = Known(google), scope.split("/", 1)[0]
+    try:
+        inventory = held(google, scope, INVENTORY) == set(INVENTORY)
+        if inventory:
+            return Readiness(scope, True, tuple(Kind(t) for t in types), ())
+        projects = [scope]
+        if kind != "projects":
+            projects = Visible(google).projects_below(scope)[:_SAMPLE]
+        found: dict[str, Kind] = {}
+        for project in projects:
+            for data_type, one in _look(google, known, project, types).items():
+                found[data_type] = _together(found.get(data_type), one)
+        if kind != "projects":
+            above = [
+                (t, n[1]) for t in types if (n := _needs(t, kind)) and n[0].content != IAM_POLICY
+            ]
+            have = held(google, scope, {p for _, needed in above for p in needed})
+            for data_type, needed in above:
+                own = Kind(data_type, missing=tuple(p for p in needed if p not in have))
+                found[data_type] = _together(found.get(data_type), own)
+    except Exception as error:
+        return Readiness(scope, False, (), (), f"{scope} could not be asked: {classify(error)}")
+    if not projects:
+        return Readiness(scope, False, (), (), f"This account sees no project in {scope}.")
+    return Readiness(scope, False, tuple(found[t] for t in types if t in found), tuple(projects))

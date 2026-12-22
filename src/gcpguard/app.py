@@ -15,7 +15,7 @@ from gcpguard.prowler.runner import ProwlerRunner
 from gcpguard.report import Report, Settings, evaluate, save_score
 from gcpguard.review.exceptions import ExceptionFile
 from gcpguard.review.rules import read_rules
-from gcpguard.scan.auth import SignIn, sign_in
+from gcpguard.scan.auth import WORDS, SignIn, Way, sign_in
 from gcpguard.scan.engine import Outcome
 from gcpguard.scan.google import Caller, GoogleCaller
 from gcpguard.scan.hierarchy import Hierarchy
@@ -39,6 +39,11 @@ class Options:
     logo: Path | None = None
     out: Path | None = None
     export: bool = True
+    way: Way | None = None  # how to sign in; decided by the other options when not given
+    account: str = ""
+    pays: str = ""  # the project whose quota is used
+    folder: Path | None = None  # where a browser sign-in is kept
+    connection: str = ""  # the name of a saved connection
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,10 +64,13 @@ def clock() -> datetime:
 
 def connect(options: Options) -> tuple[Caller, SignIn]:
     signed = sign_in(
-        impersonate=options.impersonate,
-        allow_key_file=options.allow_key_file,
-        key_file=options.key_file,
-    )
+        options.way, impersonate=options.impersonate, allow_key_file=options.allow_key_file,
+        key_file=options.key_file, account=options.account, folder=options.folder,
+        quota_project=options.pays,
+    )  # fmt: skip
+    if not signed.quota_project and options.scope.startswith("projects/"):
+        # Somebody's quota has to be used. The scanned project itself is the least surprising.
+        signed = replace(signed, quota_project=options.scope.split("/", 1)[1])
     return GoogleCaller(signed.credentials, signed.quota_project), signed
 
 
@@ -108,6 +116,10 @@ def export(report: Report, options: Options) -> Saved:
     return write_bundle(report, options.out or default_folder(), now=clock().astimezone())
 
 
+def _yes(value: bool) -> str:
+    return "yes" if value else "no"
+
+
 @dataclass
 class ScanRun:
     """One scan with everything around it."""
@@ -122,7 +134,7 @@ class ScanRun:
         options = self.options
         settings = read_settings(options)
         started = asyncio.get_running_loop().time()
-        google, _ = connect(options)
+        google, signed = connect(options)
         if options.resume:
             name = options.resume
             snapshot = Snapshot.open(self.library.path(name))
@@ -137,6 +149,7 @@ class ScanRun:
         with snapshot:
             snapshot.listeners.append(self.tell)
             self.tell("", "scan", name)
+            self._remember(snapshot, signed)
             limit = None if options.max_minutes is None else options.max_minutes * 60
             end = await scan(
                 snapshot, google, types_to_read(load_checks().values()), control=self.control,
@@ -150,7 +163,7 @@ class ScanRun:
                 left = (
                     None if limit is None else limit - (asyncio.get_running_loop().time() - started)
                 )
-                await self._prowler(snapshot, left)
+                await self._prowler(snapshot, left, signed)
                 if self.control.stopped.is_set():
                     return Finished(name, Outcome.STOPPED)
             else:
@@ -162,7 +175,17 @@ class ScanRun:
         saved = export(report, options) if options.export else None
         return Finished(name, end.outcome, report, saved)
 
-    async def _prowler(self, snapshot: Snapshot, seconds: float | None) -> None:
+    def _remember(self, snapshot: Snapshot, signed: SignIn) -> None:
+        """Keep how this scan was made, for the page that explains it."""
+        options = self.options
+        words = WORDS[signed.way] + (" with impersonation" if signed.impersonate else "")
+        snapshot.set_meta("signed_in", f"{signed.identity}, with {words}")
+        snapshot.set_meta("pays", signed.quota_project or "nobody was named")
+        snapshot.set_meta("connection", options.connection)
+        limit = f"{options.max_minutes:g} minutes" if options.max_minutes else "none"
+        snapshot.set_meta("options", f"time limit {limit}, Prowler {_yes(options.prowler)}")
+
+    async def _prowler(self, snapshot: Snapshot, seconds: float | None, signed: SignIn) -> None:
         tree = Hierarchy(snapshot)
         ids = sorted(pid for pid in tree.projects().values() if pid)
         if not ids:
@@ -175,16 +198,12 @@ class ScanRun:
             timer.daemon = True
             timer.start()
         path = snapshot.path
-        runner_options = {
-            "impersonate": self.options.impersonate,
-            "key_file": self.options.key_file,
-        }
 
         def work() -> None:
             # SQLite connections stay in the thread that opened them.
             with Snapshot.open(path, shared_lock=True) as own:
                 own.listeners.append(self.tell)
-                runner = ProwlerRunner(own, cancel=cancel, **runner_options)  # type: ignore[arg-type]
+                runner = ProwlerRunner(own, cancel=cancel, sign_in=signed.for_prowler)
                 self.tell("", "prowler", f"{len(ids)} projects")
                 runner.run(ids)
 

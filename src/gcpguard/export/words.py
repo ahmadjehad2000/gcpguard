@@ -23,21 +23,30 @@ def _group_title(rows: list[Result]) -> str:
     return title(rows[0])
 
 
+SWITCHED_OFF = (
+    "These services are switched off. Their checks do not count, neither as safe nor as unknown. "
+    "What may be left over from an earlier use was not seen."
+)
+
+
 def how_it_ran(report: Report) -> list[tuple[str, str]]:
     kinds: dict[str, int] = {}
     for _, _, kind, _ in report.events:
         kinds[kind] = kinds.get(kind, 0) + 1
     units = report.units
     read = units["complete"]
-    total = sum(number for state, number in units.items() if state != "split")
+    total = sum(number for state, number in units.items() if state not in ("split", "off"))
     return [
         ("Started", report.started),
         ("Scope", f"{report.scope_name} ({report.scope})"),
+        *report.made,
         ("Data sets read completely", f"{read} of {total}"),
         ("Read partly", str(units["partial"])),
         ("Refused or failed", str(units["failed"])),
         ("Blocked by a security policy", str(units["blocked"])),
+        ("Switched off, so not asked", str(units["off"])),
         ("Read in smaller parts", str(units["split"])),
+        *((f"Read from {way}", f"{number} data sets") for way, number in report.routes),
         ("Other route taken", f"{kinds.get('reroute', 0)} times"),
         ("Waits", f"{kinds.get('wait', 0)} times"),
         ("Grants compared with direct reads", report.verified),
@@ -74,6 +83,7 @@ def first_steps(report: Report) -> list[str]:
 __all__ = [
     "CONFIDENTIAL",
     "SCALE",
+    "SWITCHED_OFF",
     "Status",
     "coverage_words",
     "first_steps",
