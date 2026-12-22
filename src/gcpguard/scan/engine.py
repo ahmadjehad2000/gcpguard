@@ -224,11 +224,12 @@ class Engine:
             # Every scope has at least one grant, so nothing means that something was hidden.
             self._fail(unit, UnitState.FAILED, Failure(ErrorKind.OTHER, "empty IAM listing"))
             return
-        if route.weaker:
+        weakness = route.weakness(unit)
+        if weakness:
             self._snap.finish(
                 unit,
                 UnitState.PARTIAL,
-                missing=f"{unit.data_type} in {unit.scope}: {route.weaker}",
+                missing=f"{unit.data_type} in {unit.scope}: {weakness}",
                 how_to_clear="give the scanner access to Cloud Asset Inventory",
             )
 

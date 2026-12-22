@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-_POLL_SECONDS = 0.05
+_POLL_SECONDS = 0.05  # the longest pause between two looks at the child
 _GRACE_SECONDS = 3.0
 
 
@@ -167,6 +167,7 @@ def run(
             with out_path.open("wb") as out, err_path.open("wb") as err:
                 child = family.start(args, out.fileno(), err.fileno(), env, cwd or Path.cwd())
             deadline = time.monotonic() + timeout
+            pause = 0.002
             try:
                 while child.poll() is None:
                     if cancel is not None and cancel.is_set():
@@ -175,7 +176,8 @@ def run(
                     if time.monotonic() >= deadline:
                         timed_out = True
                         break
-                    time.sleep(_POLL_SECONDS)
+                    time.sleep(pause)
+                    pause = min(_POLL_SECONDS, pause * 1.5)
             finally:
                 code = child.returncode
                 family.stop(child)

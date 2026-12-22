@@ -206,3 +206,40 @@ def test_a_kill_between_any_two_writes_leaves_a_valid_snapshot(tmp_path: Path) -
 
 def test_busy_error_type() -> None:
     assert issubclass(SnapshotBusy, RuntimeError)
+
+
+@pytest.mark.process
+def test_a_kill_during_creation_never_leaves_a_broken_snapshot(tmp_path: Path) -> None:
+    code = textwrap.dedent("""
+        import os, sqlite3, sys
+        from pathlib import Path
+        import gcpguard.store as store
+        path, stop = Path(sys.argv[1]), int(sys.argv[2])
+        step = 0
+        def trace(statement):
+            global step
+            step += 1
+            if step == stop:
+                os._exit(9)
+        original = sqlite3.connect
+        def connect(*args, **kwargs):
+            connection = original(*args, **kwargs)
+            connection.set_trace_callback(trace)
+            return connection
+        store.sqlite3.connect = connect
+        store.Snapshot.create(path, scope="projects/p")
+    """)
+    stops = range(1, 20, 2)
+    children = [
+        subprocess.Popen([sys.executable, "-c", code, str(tmp_path / f"{n}.sqlite"), str(n)])
+        for n in stops
+    ]
+    killed = 0
+    for child, n in zip(children, stops, strict=True):
+        killed += child.wait(60) == 9
+        path = tmp_path / f"{n}.sqlite"
+        opener = Snapshot.open(path) if path.exists() else Snapshot.create(path, scope="projects/p")
+        with opener as snap:
+            assert snap.get_meta("scope") == "projects/p"
+            assert snap.units() == []
+    assert killed >= 5

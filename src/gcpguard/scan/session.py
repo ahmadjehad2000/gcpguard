@@ -1,0 +1,164 @@
+"""One scan from start to finish: what to read, in which order, and what is still missing."""
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from gcpguard.scan.engine import Engine, Outcome
+from gcpguard.scan.google import Caller
+from gcpguard.scan.hierarchy import (
+    ANCESTRY,
+    FOLDER,
+    HIERARCHY,
+    NODE,
+    PROJECT,
+    Hierarchy,
+    hierarchy_units,
+    self_scope,
+)
+from gcpguard.scan.routes import (
+    GROUP,
+    IAM_POLICY,
+    MEMBERS,
+    NAMES,
+    ORGANIZATION,
+    PREDEFINED,
+    RESOURCE,
+    ROLE,
+    all_routes,
+)
+from gcpguard.scan.verify import verify_iam
+from gcpguard.store import FINAL, Snapshot, Unit, UnitState
+
+# Settings on an ancestor that also apply to everything below it.
+INHERITED = (
+    ("*", IAM_POLICY),
+    ("iam.googleapis.com/PolicyV2", RESOURCE),
+    ("orgpolicy.googleapis.com/Policy", RESOURCE),
+    ("logging.googleapis.com/LogSink", RESOURCE),
+)
+# Data the identity engine needs in every scan.
+IDENTITY_TYPES = (
+    "iam.googleapis.com/PolicyBinding",
+    "iam.googleapis.com/PolicyV2",
+    "iam.googleapis.com/Role",
+    "iam.googleapis.com/ServiceAccount",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ScanEnd:
+    outcome: Outcome
+    complete: bool
+
+
+def resolve_scope(google: Caller, scope: str) -> str:
+    """Google names projects by number in policies and listings, people name them by ID."""
+    kind, _, name = scope.partition("/")
+    if kind not in ("projects", "folders", "organizations") or not name:
+        raise ValueError("a scope looks like organizations/123, folders/123 or projects/my-project")
+    if kind == "projects" and not name.isdigit():
+        node = google.call("cloudresourcemanager.v3", "projects.get", name=scope)
+        return str(node["name"])
+    return f"{kind}/{name}"
+
+
+def first_units(scope: str) -> list[Unit]:
+    units = hierarchy_units(scope)
+    if scope.startswith("organizations/"):
+        units.append(Unit(NODE, ORGANIZATION, scope))
+    else:
+        units.append(Unit(NODE, ANCESTRY, scope))
+    return units
+
+
+def main_units(scope: str, types: Iterable[str]) -> list[Unit]:
+    return [
+        Unit("*", NAMES, scope),
+        Unit("*", IAM_POLICY, scope),
+        Unit(ROLE, PREDEFINED, "google"),
+        *(Unit(kind, RESOURCE, scope) for kind in sorted({*types, *IDENTITY_TYPES})),
+    ]
+
+
+class Expander:
+    """New work that finished units reveal."""
+
+    def __init__(self, snapshot: Snapshot, tree: Hierarchy) -> None:
+        self._snap = snapshot
+        self._tree = tree
+
+    def __call__(self, unit: Unit) -> Iterable[Unit]:
+        if unit.content == HIERARCHY:
+            return self._tree.expand(unit)
+        if unit.content == ANCESTRY:
+            return self._ancestors(unit)
+        if unit.content in (IAM_POLICY, MEMBERS):
+            return self._groups(unit)
+        return ()
+
+    def _ancestors(self, unit: Unit) -> list[Unit]:
+        found = []
+        for asset in self._snap.unit_assets(unit):
+            parent = str(asset.data["name"])
+            found += [Unit(kind, content, self_scope(parent)) for kind, content in INHERITED]
+            top = parent.startswith("organizations/")
+            found.append(Unit(NODE, ORGANIZATION if top else ANCESTRY, parent))
+        return found
+
+    def _groups(self, unit: Unit) -> list[Unit]:
+        groups = set()
+        for asset in self._snap.unit_assets(unit):
+            if unit.content == MEMBERS:
+                if asset.data.get("type") == "GROUP":
+                    groups.add(f"group:{asset.data['preferredMemberKey']['id'].lower()}")
+                continue
+            for binding in asset.data.get("bindings", ()):
+                groups.update(
+                    m.lower() for m in binding.get("members", ()) if m.startswith("group:")
+                )
+        return [Unit(GROUP, MEMBERS, group) for group in sorted(groups)]
+
+
+async def scan(
+    snapshot: Snapshot, google: Caller, types: Sequence[str], **engine_options: Any
+) -> ScanEnd:
+    """Start or continue the scan in this snapshot."""
+    scope = snapshot.get_meta("scope")
+    tree = Hierarchy(snapshot)
+    routes = all_routes(google)
+    expand = Expander(snapshot, tree)
+    # The hierarchy comes first, because splitting a scope needs to know what is below it.
+    for units in (first_units(scope), main_units(scope, types)):
+        snapshot.add_units(units)
+        engine = Engine(snapshot, routes, split=tree.split, expand=expand, **engine_options)
+        outcome = await engine.run()
+        if outcome is not Outcome.FINISHED:
+            return ScanEnd(outcome, complete=False)
+        note_unlisted_projects(snapshot, tree)
+    if not snapshot.get_meta("verified"):
+        verify_iam(snapshot, tree, google, engine_options.get("rng"))
+        snapshot.set_meta("verified", "yes")
+    unfinished = [u for u in snapshot.units() if snapshot.state(u) not in FINAL]
+    complete = not snapshot.units(UnitState.PARTIAL, UnitState.FAILED, UnitState.BLOCKED) and all(
+        snapshot.state(u) is UnitState.SPLIT for u in unfinished
+    )
+    return ScanEnd(outcome, complete)
+
+
+def note_unlisted_projects(snapshot: Snapshot, tree: Hierarchy) -> None:
+    """A project seen in other data but not in the walk means that the walk was not complete."""
+    if snapshot.get_meta("scope").startswith("projects/"):
+        return
+    seen = {a.project for a in snapshot.assets("*", NAMES)[0] if a.project}
+    hidden = tree.unlisted(seen)
+    if not hidden:
+        return
+    for unit in snapshot.units(UnitState.COMPLETE):
+        if unit.content == HIERARCHY and unit.data_type in (FOLDER, PROJECT):
+            snapshot.finish(
+                unit,
+                UnitState.PARTIAL,
+                missing=f"projects that the folder walk did not show: {', '.join(hidden[:20])}",
+                how_to_clear="run gcpguard doctor; the scanner cannot list every folder",
+            )

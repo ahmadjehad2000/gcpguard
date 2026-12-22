@@ -23,8 +23,7 @@ class Route(Protocol):
         """The API whose quota and health this route shares."""
         ...
 
-    @property
-    def weaker(self) -> str:
+    def weakness(self, unit: Unit) -> str:
         """Why this route sees less than Asset Inventory. Empty when it sees everything."""
         ...
 

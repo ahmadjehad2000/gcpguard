@@ -5,12 +5,16 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
+from gcpguard.identity.permissions import RELEVANT
 from gcpguard.scan.google import Caller
-from gcpguard.scan.hierarchy import FOLDER, HIERARCHY, PROJECT
+from gcpguard.scan.hierarchy import ANCESTRY, FOLDER, HIERARCHY, PROJECT
 from gcpguard.scan.units import Page, Route
 from gcpguard.store import Asset, Unit
 
 RESOURCE, IAM_POLICY, NAMES = "RESOURCE", "IAM_POLICY", "NAMES"
+MEMBERS, PREDEFINED, ORGANIZATION = "MEMBERS", "PREDEFINED", "ORGANIZATION"
+GROUP = "cloudidentity.googleapis.com/Group"
+ROLE = "iam.googleapis.com/Role"
 _CRM = "cloudresourcemanager.v3"
 
 
@@ -19,10 +23,12 @@ class InventoryRoute:
 
     name = "inventory"
     api = "cloudasset"
-    weaker = ""
 
     def __init__(self, google: Caller) -> None:
         self._google = google
+
+    def weakness(self, unit: Unit) -> str:
+        return ""
 
     def accepts(self, unit: Unit) -> bool:
         return (
@@ -74,6 +80,7 @@ class Direct:
     scopes: tuple[str, ...] = ("projects",)
     get: str = ""  # read each item again, because the listing leaves fields out
     extra: tuple[tuple[str, str], ...] = ()
+    over: str = ""  # first list these, then ask once for each: "method|parameter|items"
 
 
 def _compute(kind: str, collection: str, *, everywhere: bool) -> Direct:
@@ -113,6 +120,16 @@ DIRECT: tuple[Direct, ...] = (
            scopes=("organizations",), extra=(("view", "FULL"),)),
     Direct("iam.googleapis.com/ServiceAccount", "iam.v1", "projects.serviceAccounts.list", "name",
            "{scope}", "accounts", page_size="pageSize", name="//iam.googleapis.com/{name}"),
+    Direct("iam.googleapis.com/ServiceAccountKey", "iam.v1", "projects.serviceAccounts.keys.list",
+           "name", "{over}", "keys", name="//iam.googleapis.com/{name}",
+           over="projects.serviceAccounts.list|name|accounts"),
+    Direct("run.googleapis.com/Service", "run.v2", "projects.locations.services.list", "parent",
+           "{over}", "services", page_size="pageSize", gap_fields=("unreachable",),
+           name="//run.googleapis.com/{name}",
+           over="run.v1:projects.locations.list|name|locations"),
+    Direct("run.googleapis.com/Job", "run.v2", "projects.locations.jobs.list", "parent",
+           "{over}", "jobs", page_size="pageSize", name="//run.googleapis.com/{name}",
+           over="run.v1:projects.locations.list|name|locations"),
     Direct("storage.googleapis.com/HmacKey", "storage.v1", "projects.hmacKeys.list", "projectId",
            "{id}", "items", page_size="maxResults", primary=True,
            name="//storage.googleapis.com/projects/{projectId}/hmacKeys/{accessId}"),
@@ -171,13 +188,14 @@ class DirectRoute:
         self._spec = spec
         self.name = f"direct:{spec.method}"
         self.api = spec.api.split(".", 1)[0]
-        self.weaker = (
-            ""
-            if spec.primary
-            else "only the project's own policy was read, not policies on single resources"
-            if spec.content == IAM_POLICY
-            else "read from the service itself, which may leave out resources"
-        )
+        self._parents: dict[str, list[str]] = {}
+
+    def weakness(self, unit: Unit) -> str:
+        if self._spec.primary or unit.scope.endswith("#self"):
+            return ""  # exactly the data that was asked for
+        if self._spec.content == IAM_POLICY:
+            return "only the project's own policy was read, not policies on single resources"
+        return "read from the service itself, which may leave out resources"
 
     def accepts(self, unit: Unit) -> bool:
         spec, scope = self._spec, unit.scope
@@ -188,10 +206,51 @@ class DirectRoute:
             and (scope.startswith("projects/") or scope.endswith("#self") or spec.primary)
         )
 
+    def _list_parents(self, scope: str) -> list[str]:
+        """The things to ask about one by one, for example every Cloud Run region."""
+        if scope not in self._parents:
+            method, parameter, items = self._spec.over.split("|")
+            api, _, method = method.rpartition(":")
+            found: list[str] = []
+            token = ""
+            while True:
+                more = {"pageToken": token} if token else {}
+                answer = self._google.call(
+                    api or self._spec.api, method, **{parameter: scope, "pageSize": 100}, **more
+                )
+                found += [str(raw["name"]) for raw in answer.get(items) or ()]
+                token = str(answer.get("nextPageToken", ""))
+                if not token:
+                    break
+            self._parents[scope] = sorted(found)
+        return self._parents[scope]
+
+    def _fetch_nested(self, unit: Unit, token: str, read_time: str) -> Page:
+        """The position is "parent|token", so a resume continues with the right parent."""
+        parents = self._list_parents(unit.scope)
+        here, _, inner = token.partition("|")
+        left = [name for name in parents if name >= here]
+        if not left:
+            return Page(())
+        if left[0] != here:
+            inner = ""  # that parent is gone; start with the next one
+        page = self._fetch_one(unit.scope, left[0], inner)
+        if page.next_token:
+            following = f"{left[0]}|{page.next_token}"
+        else:
+            following = f"{left[1]}|" if len(left) > 1 else ""
+        return Page(page.assets, following, page.gap)
+
     def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
-        spec, scope = self._spec, unit.scope.removesuffix("#self")
+        if self._spec.over:
+            return self._fetch_nested(unit, token, read_time)
+        return self._fetch_one(unit.scope.removesuffix("#self"), "", token)
+
+    def _fetch_one(self, scope: str, over: str, token: str) -> Page:
+        spec = self._spec
         form = spec.form.format(
             id=scope.split("/", 1)[-1],
+            over=over,
             scope=quote(scope, safe="") if spec.form is _DENY_FORM else scope,
         )
         params: dict[str, Any] = {spec.parent: form, **dict(spec.extra)}
@@ -242,5 +301,128 @@ class DirectRoute:
         return Asset(name, spec.data_type, project, (scope,), data)
 
 
+class AncestryRoute:
+    """The parent of a node, so that a project scan still sees inherited access."""
+
+    name = "parent"
+    api = "cloudresourcemanager"
+
+    def __init__(self, google: Caller) -> None:
+        self._google = google
+
+    def weakness(self, unit: Unit) -> str:
+        return ""
+
+    def accepts(self, unit: Unit) -> bool:
+        return unit.content == ANCESTRY
+
+    def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
+        kind = unit.scope.split("/", 1)[0]
+        node = self._google.call(_CRM, f"{kind}.get", name=unit.scope)
+        parent = str(node.get("parent", ""))
+        if not parent:
+            return Page(())
+        return Page((Asset(parent, unit.data_type, "", (), {"name": parent}),))
+
+
+class OrganizationRoute:
+    """The organization itself. Google sets its display name to the customer's main domain."""
+
+    name = "organization"
+    api = "cloudresourcemanager"
+
+    def __init__(self, google: Caller) -> None:
+        self._google = google
+
+    def weakness(self, unit: Unit) -> str:
+        return ""
+
+    def accepts(self, unit: Unit) -> bool:
+        return unit.content == ORGANIZATION
+
+    def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
+        node = self._google.call(_CRM, "organizations.get", name=unit.scope)
+        return Page((Asset(unit.scope, unit.data_type, "", (), node),))
+
+
+class GroupRoute:
+    """Direct members of a Google group. Nested groups become units of their own."""
+
+    name = "group members"
+    api = "cloudidentity"
+
+    def __init__(self, google: Caller) -> None:
+        self._google = google
+
+    def weakness(self, unit: Unit) -> str:
+        return ""
+
+    def accepts(self, unit: Unit) -> bool:
+        return unit.content == MEMBERS
+
+    def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
+        group, _, inner = token.partition("|")
+        if not group:
+            email = unit.scope.removeprefix("group:")
+            group = str(
+                self._google.call("cloudidentity.v1", "groups.lookup", groupKey_id=email)["name"]
+            )
+        more = {"pageToken": inner} if inner else {}
+        answer = self._google.call(
+            "cloudidentity.v1", "groups.memberships.list", parent=group, pageSize=500, view="FULL",
+            **more,
+        )  # fmt: skip
+        members = tuple(
+            Asset(str(raw["name"]), GROUP, "", (), raw) for raw in answer.get("memberships") or ()
+        )
+        following = str(answer.get("nextPageToken", ""))
+        return Page(members, f"{group}|{following}" if following else "")
+
+
+class PredefinedRoleRoute:
+    """Google's own roles, reduced to the permissions that takeover paths are made of."""
+
+    name = "predefined roles"
+    api = "iam"
+
+    def __init__(self, google: Caller) -> None:
+        self._google = google
+
+    def weakness(self, unit: Unit) -> str:
+        return ""
+
+    def accepts(self, unit: Unit) -> bool:
+        return unit.content == PREDEFINED
+
+    def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
+        more = {"pageToken": token} if token else {}
+        answer = self._google.call("iam.v1", "roles.list", view="FULL", pageSize=300, **more)
+        return Page(
+            tuple(
+                Asset(
+                    str(raw["name"]),
+                    ROLE,
+                    "",
+                    (),
+                    {
+                        "name": raw["name"],
+                        "includedPermissions": sorted(
+                            RELEVANT.intersection(raw.get("includedPermissions") or ())
+                        ),
+                    },
+                )
+                for raw in answer.get("roles") or ()
+            ),
+            str(answer.get("nextPageToken", "")),
+        )
+
+
 def all_routes(google: Caller) -> Sequence[Route]:
-    return [InventoryRoute(google), *(DirectRoute(google, spec) for spec in DIRECT)]
+    return [
+        InventoryRoute(google),
+        *(DirectRoute(google, spec) for spec in DIRECT),
+        AncestryRoute(google),
+        OrganizationRoute(google),
+        GroupRoute(google),
+        PredefinedRoleRoute(google),
+    ]

@@ -8,6 +8,8 @@ from gcpguard.store import Snapshot, Unit
 FOLDER = "cloudresourcemanager.googleapis.com/Folder"
 PROJECT = "cloudresourcemanager.googleapis.com/Project"
 HIERARCHY = "HIERARCHY"
+ANCESTRY = "ANCESTRY"
+NODE = "cloudresourcemanager.googleapis.com/Node"
 
 # Data that can be attached to a folder or an organization itself, not only to projects.
 ABOVE_PROJECTS = frozenset(
@@ -55,12 +57,15 @@ class Hierarchy:
             for asset in self._snap.unit_assets(Unit(kind, HIERARCHY, parent))
         ]
 
-    def _parents(self) -> dict[str, str]:
+    def parents(self) -> dict[str, str]:
         found: dict[str, str] = {}
         for unit in self._snap.units():
             if unit.content == HIERARCHY:
                 for name in self._children(unit.data_type, unit.scope):
                     found[name] = unit.scope
+            elif unit.content == ANCESTRY:
+                for asset in self._snap.unit_assets(unit):
+                    found[unit.scope] = str(asset.data["name"])
         return found
 
     def projects(self) -> dict[str, str]:
@@ -75,7 +80,7 @@ class Hierarchy:
         return self.projects().get(name, "")
 
     def ancestors(self, name: str) -> tuple[str, ...]:
-        parents = self._parents()
+        parents = self.parents()
         chain = [name]
         while chain[-1] in parents and parents[chain[-1]] not in chain:
             chain.append(parents[chain[-1]])

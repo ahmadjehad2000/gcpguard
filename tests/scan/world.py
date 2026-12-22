@@ -43,6 +43,9 @@ class ScriptedRoute:
     only: Callable[[Unit], bool] = lambda unit: True
     calls: list[tuple[str, str]] = field(default_factory=list)
 
+    def weakness(self, unit: Unit) -> str:
+        return self.weaker
+
     def accepts(self, unit: Unit) -> bool:
         return self.only(unit)
 

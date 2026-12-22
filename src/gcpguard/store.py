@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Self
+from typing import Any, ClassVar, Self
 
 from gcpguard.model import Completeness, Evidence
 from gcpguard.private import FileLock, make_private_file
@@ -94,6 +94,8 @@ def now() -> str:
 
 
 class Snapshot:
+    SYNCHRONOUS: ClassVar = "FULL"  # survive a power loss, not only a kill
+
     def __init__(self, connection: sqlite3.Connection, path: Path, lock: FileLock | None) -> None:
         self.connection = connection
         self.path = path
@@ -104,8 +106,12 @@ class Snapshot:
         if path.exists():
             raise FileExistsError(path)
         lock = cls._take_lock(path)
-        make_private_file(path)
-        snapshot = cls(cls._connect(path), path, lock)
+        # Build it under another name first: a kill must not leave a half-made snapshot.
+        draft = path.with_name(path.name + ".new")
+        for leftover in (draft, *(draft.with_name(draft.name + end) for end in ("-wal", "-shm"))):
+            leftover.unlink(missing_ok=True)
+        make_private_file(draft)
+        snapshot = cls(cls._connect(draft), draft, None)
         with snapshot._write():
             for statement in _SCHEMA.split(";"):
                 if statement.strip():
@@ -114,7 +120,9 @@ class Snapshot:
             snapshot.connection.executemany(
                 "INSERT INTO meta VALUES (?, ?)", [("scope", scope), ("created", now())]
             )
-        return snapshot
+        snapshot.close()
+        draft.replace(path)
+        return cls(cls._connect(path), path, lock)
 
     @classmethod
     def open(cls, path: Path, *, read_only: bool = False) -> Self:
@@ -140,12 +148,12 @@ class Snapshot:
             raise SnapshotBusy(f"another gcpguard is already writing to {path}")
         return lock
 
-    @staticmethod
-    def _connect(path: Path, *, read_only: bool = False) -> sqlite3.Connection:
+    @classmethod
+    def _connect(cls, path: Path, *, read_only: bool = False) -> sqlite3.Connection:
         # SQLite gives its side files the same permissions as the main file.
         connection = sqlite3.connect(path, isolation_level=None, timeout=10)
         connection.execute("PRAGMA journal_mode = WAL")
-        connection.execute("PRAGMA synchronous = FULL")
+        connection.execute(f"PRAGMA synchronous = {cls.SYNCHRONOUS}")
         if read_only:
             connection.execute("PRAGMA query_only = ON")
         return connection
@@ -351,6 +359,12 @@ class Snapshot:
             "SELECT 1 FROM assets WHERE unit_id = ? LIMIT 1", (unit.id,)
         ).fetchone()
         return row is not None
+
+    def unit_evidence(self, unit: Unit) -> Evidence:
+        row = self.connection.execute(
+            "SELECT id, scope, state, missing, how_to_clear FROM units WHERE id = ?", (unit.id,)
+        ).fetchone()
+        return self._evidence(*row)
 
     def evidence(self, data_type: str, content: str = "RESOURCE") -> tuple[Evidence, ...]:
         rows = self.connection.execute(
