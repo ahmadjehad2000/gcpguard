@@ -1,0 +1,89 @@
+[project]
+name = "gcpguard"
+version = "0.1.0.dev0"
+description = "Local security posture scanner for Google Cloud that never says PASS about data it could not read"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "ahmadjehad2000" }]
+keywords = ["gcp", "google-cloud", "security", "cspm", "iam"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+]
+dependencies = [
+  "google-api-python-client>=2.150",
+  "google-auth>=2.35",
+  "google-cloud-asset>=4.0",
+  "jinja2>=3.1",
+  "platformdirs>=4.3",
+  "pyyaml>=6.0",
+  "reportlab>=4.4",
+  "textual==8.2.8",
+  "typer>=0.15",
+]
+
+[project.scripts]
+gcpguard = "gcpguard.cli:main"
+
+[dependency-groups]
+dev = [
+  "hypothesis>=6.115",
+  "jsonschema>=4.23",
+  "mypy>=1.13",
+  "pypdf>=5.1",
+  "pypdfium2>=4.30",
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "pytest-xdist>=3.6",
+  "ruff>=0.8",
+  "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gcpguard"]
+
+[tool.uv]
+# Supply-chain cooldown: never lock a release younger than 14 days.
+exclude-newer = "14 days"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --strict-config"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error::EncodingWarning"]
+markers = ["process: starts real child processes on this computer"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "PTH", "RUF", "SIM", "PLW1514"]
+preview = true
+explicit-preview-rules = true
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108", "S311", "S603"]
+
+[tool.mypy]
+strict = true
+packages = ["gcpguard"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["googleapiclient.*", "google.cloud.*", "google.auth.*", "google.oauth2.*", "reportlab.*", "google.rpc.*"]
+ignore_missing_imports = true
