@@ -12,7 +12,7 @@ from types import TracebackType
 from typing import Any, ClassVar, Self
 
 from gcpguard.model import Completeness, Evidence
-from gcpguard.private import FileLock, make_private_file
+from gcpguard.private import FileLock, make_private_dir, make_private_file
 from gcpguard.redact import Hit, redact
 
 SCHEMA_VERSION = 1
@@ -32,7 +32,7 @@ CREATE TABLE tokens (
 CREATE TABLE assets (
   unit_id TEXT NOT NULL, name TEXT NOT NULL, asset_type TEXT NOT NULL, project TEXT NOT NULL,
   ancestors TEXT NOT NULL, data TEXT NOT NULL, secrets TEXT NOT NULL,
-  PRIMARY KEY (unit_id, name)
+  PRIMARY KEY (unit_id, name, asset_type)
 ) WITHOUT ROWID;
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY, at TEXT NOT NULL, unit_id TEXT NOT NULL, kind TEXT NOT NULL,
@@ -105,6 +105,9 @@ class Snapshot:
     def create(cls, path: Path, *, scope: str) -> Self:
         if path.exists():
             raise FileExistsError(path)
+        if not path.parent.exists():
+            # SQLite adds side files of its own, and they inherit the rights of the folder.
+            make_private_dir(path.parent)
         lock = cls._take_lock(path)
         # Build it under another name first: a kill must not leave a half-made snapshot.
         draft = path.with_name(path.name + ".new")
@@ -259,8 +262,22 @@ class Snapshot:
             )
 
     def save_page(
-        self, unit: Unit, assets: Sequence[Asset], *, next_token: str, gap: str = ""
+        self,
+        unit: Unit,
+        assets: Sequence[Asset],
+        *,
+        next_token: str,
+        gap: str = "",
+        weakness: str = "",
+        how_to_clear: str = "",
+        never_empty: bool = False,
     ) -> None:
+        """Save a page. The last page also decides the state, in the same transaction.
+
+        A weakness of the route makes the unit partial. A listing that can never be empty
+        fails when it is.
+        """
+        gap = "; ".join(text for text in (gap, "" if next_token else weakness) if text)
         rows = []
         for asset in assets:
             safe = redact(asset.data)
@@ -293,6 +310,20 @@ class Snapshot:
                 "WHEN ?2 != '' OR missing != '' THEN 'partial' ELSE 'complete' END WHERE id = ?3",
                 (next_token, gap, unit.id),
             )
+            if gap and how_to_clear:
+                self.connection.execute(
+                    "UPDATE units SET how_to_clear = ? WHERE id = ?", (how_to_clear, unit.id)
+                )
+            if never_empty and not next_token and not self.has_assets(unit):
+                self.connection.execute(
+                    "UPDATE units SET state = ?, missing = ?, how_to_clear = ? WHERE id = ?",
+                    (
+                        UnitState.FAILED,
+                        f"{unit.data_type} in {unit.scope}: empty listing, which cannot be right",
+                        "run gcpguard doctor; the scanner may not be allowed to see it",
+                        unit.id,
+                    ),
+                )
 
     def restart(self, unit: Unit) -> None:
         with self._write():
@@ -365,6 +396,14 @@ class Snapshot:
             "SELECT id, scope, state, missing, how_to_clear FROM units WHERE id = ?", (unit.id,)
         ).fetchone()
         return self._evidence(*row)
+
+    def evidence_of(self, *contents: str) -> tuple[Evidence, ...]:
+        """How completely every unit with this kind of content was read."""
+        return tuple(
+            self.unit_evidence(unit)
+            for unit in self.units()
+            if unit.content in contents and self.state(unit) is not UnitState.SPLIT
+        )
 
     def evidence(self, data_type: str, content: str = "RESOURCE") -> tuple[Evidence, ...]:
         rows = self.connection.execute(

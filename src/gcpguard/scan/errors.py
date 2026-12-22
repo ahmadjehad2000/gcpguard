@@ -1,6 +1,7 @@
 """Decide what an error means from Google's ErrorInfo reason, then its type. Never its words."""
 
 import json
+import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
@@ -12,6 +13,8 @@ from google.api_core import exceptions as rpc
 from google.auth import exceptions as auth
 from google.rpc import error_details_pb2
 from googleapiclient.errors import HttpError
+
+LONGEST_WAIT = 3600.0
 
 
 class ErrorKind(StrEnum):
@@ -187,6 +190,7 @@ def _http_wait(error: HttpError) -> float | None:
 
 def _seconds(text: str) -> float | None:
     try:
-        return max(0.0, float(text))
+        seconds = float(text)
     except ValueError:
         return None
+    return min(max(0.0, seconds), LONGEST_WAIT) if math.isfinite(seconds) else None

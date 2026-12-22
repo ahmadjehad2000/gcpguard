@@ -126,17 +126,17 @@ _LEVELS = [Severity.LOW, Severity.MEDIUM, Severity.HIGH, Severity.CRITICAL]
 def tell(path: Path) -> str:
     """One sentence for a path."""
     steps = "; then ".join(f"{step.actor} {step.text}" for step in path.steps)
-    return f"{path.origin} can take over {path.target} in {len(path.steps)} step(s): {steps}"
+    return f"{path.origin} can take over {path.what} in {len(path.steps)} step(s): {steps}"
 
 
-def _path_problems(paths: Iterable[Path]) -> list[_Problem]:
+def _path_problems(paths: Iterable[Path], note: str) -> list[_Problem]:
     return [
         _Problem(
             path.target,
-            path.origin,
-            tell(path),
+            f"{path.origin}|{path.reach}",
+            tell(path) + note,
             Severity.CRITICAL
-            if path.origin in PUBLIC or path.target.startswith("organizations/")
+            if path.origin in PUBLIC or path.reach == "organizations"
             else Severity.HIGH,
             path.doubt,
         )
@@ -255,6 +255,7 @@ def _external(identity: Identity, own: frozenset[str]) -> list[_Problem]:
                 bool(home)
                 and home not in identity.tree.projects()
                 and not _is_scope(identity, home)
+                and name not in identity.outside
             )
         else:
             continue
@@ -306,7 +307,7 @@ def find_identity_risks(
     identity: Identity, scope: str, *, own_domains: Sequence[str] = ()
 ) -> IdentityFindings:
     paths = tuple(takeover_paths(identity))
-    grants = tuple(identity.grant_evidence)
+    grants = (*identity.grant_evidence, *identity.hierarchy_evidence)
     groups = tuple(
         Evidence(group, Completeness.MISSING, why, "let the scanner see the members of this group")
         for group, why in sorted(identity.unreadable_groups.items())
@@ -317,6 +318,21 @@ def find_identity_risks(
         *identity.account_evidence,
         *_unreadable_roles(identity),
         *groups,
+        *identity.outside_evidence,
+    )
+    # These can only take access away. A path that was seen stays a failure, with a note.
+    unread = [
+        words
+        for words, evidence in (
+            ("deny policies", identity.deny_evidence),
+            ("principal access boundaries", identity.boundary_evidence),
+        )
+        if not all(item.complete for item in evidence)
+    ]
+    note = (
+        f". Not all {' and '.join(unread)} could be read, and one of them may block this"
+        if unread
+        else ""
     )
     own = _own_domains(identity, own_domains)
     domain_evidence = (
@@ -333,15 +349,25 @@ def find_identity_risks(
         )
     )
     checks: tuple[tuple[str, list[_Problem], Sequence[Evidence]], ...] = (
-        ("takeover_path", _path_problems(paths), everything),
+        ("takeover_path", _path_problems(paths, note), everything),
         ("public_access", _public(identity), grants),
-        ("external_member", _external(identity, own) if own else [], domain_evidence),
+        (
+            "external_member",
+            _external(identity, own) if own else [],
+            (*domain_evidence, *identity.outside_evidence),
+        ),
         ("basic_role_above_project", _basic(identity), grants),
         ("whole_identity_pool", _pools(identity), grants),
         (
             "cross_project_impersonation",
             _cross_project(identity),
-            (*grants, *identity.role_evidence),
+            (
+                *grants,
+                *identity.role_evidence,
+                *identity.account_evidence,
+                *_unreadable_roles(identity),
+                *identity.outside_evidence,
+            ),
         ),
         ("deleted_member", _deleted(identity), grants),
     )

@@ -17,6 +17,7 @@ from gcpguard.scan.hierarchy import (
     self_scope,
 )
 from gcpguard.scan.routes import (
+    ACCESS_POLICY,
     GROUP,
     IAM_POLICY,
     MEMBERS,
@@ -34,8 +35,16 @@ from gcpguard.store import FINAL, Snapshot, Unit, UnitState
 INHERITED = (
     ("*", IAM_POLICY),
     ("iam.googleapis.com/PolicyV2", RESOURCE),
+    ("iam.googleapis.com/PolicyBinding", RESOURCE),
     ("orgpolicy.googleapis.com/Policy", RESOURCE),
     ("logging.googleapis.com/LogSink", RESOURCE),
+)
+# Asset Inventory delivers these under their own kind of content.
+ACCESS_POLICY_TYPES = frozenset(
+    {
+        "identity.accesscontextmanager.googleapis.com/AccessLevel",
+        "identity.accesscontextmanager.googleapis.com/ServicePerimeter",
+    }
 )
 # Data the identity engine needs in every scan.
 IDENTITY_TYPES = (
@@ -77,7 +86,10 @@ def main_units(scope: str, types: Iterable[str]) -> list[Unit]:
         Unit("*", NAMES, scope),
         Unit("*", IAM_POLICY, scope),
         Unit(ROLE, PREDEFINED, "google"),
-        *(Unit(kind, RESOURCE, scope) for kind in sorted({*types, *IDENTITY_TYPES})),
+        *(
+            Unit(kind, ACCESS_POLICY if kind in ACCESS_POLICY_TYPES else RESOURCE, scope)
+            for kind in sorted({*types, *IDENTITY_TYPES})
+        ),
     ]
 
 
@@ -100,7 +112,9 @@ class Expander:
     def _ancestors(self, unit: Unit) -> list[Unit]:
         found = []
         for asset in self._snap.unit_assets(unit):
-            parent = str(asset.data["name"])
+            parent = str(asset.data.get("parent", ""))
+            if not parent:
+                continue
             found += [Unit(kind, content, self_scope(parent)) for kind, content in INHERITED]
             top = parent.startswith("organizations/")
             found.append(Unit(NODE, ORGANIZATION if top else ANCESTRY, parent))
@@ -110,8 +124,9 @@ class Expander:
         groups = set()
         for asset in self._snap.unit_assets(unit):
             if unit.content == MEMBERS:
-                if asset.data.get("type") == "GROUP":
-                    groups.add(f"group:{asset.data['preferredMemberKey']['id'].lower()}")
+                email = str(asset.data.get("preferredMemberKey", {}).get("id", "")).lower()
+                if asset.data.get("type") == "GROUP" and email:
+                    groups.add(f"group:{email}")
                 continue
             for binding in asset.data.get("bindings", ()):
                 groups.update(
@@ -136,9 +151,14 @@ async def scan(
         if outcome is not Outcome.FINISHED:
             return ScanEnd(outcome, complete=False)
         note_unlisted_projects(snapshot, tree)
+    blocked = [u for u in snapshot.units(UnitState.BLOCKED) if u.content == IAM_POLICY]
+    if blocked and not snapshot.get_meta("verified"):
+        # Reading the same grants another way would go around the policy that refused them.
+        snapshot.set_meta("verified", "not allowed: a security policy blocked the listing")
     if not snapshot.get_meta("verified"):
         verify_iam(snapshot, tree, google, engine_options.get("rng"))
-        snapshot.set_meta("verified", "yes")
+        if not snapshot.get_meta("verified"):
+            snapshot.set_meta("verified", "yes")
     unfinished = [u for u in snapshot.units() if snapshot.state(u) not in FINAL]
     complete = not snapshot.units(UnitState.PARTIAL, UnitState.FAILED, UnitState.BLOCKED) and all(
         snapshot.state(u) is UnitState.SPLIT for u in unfinished

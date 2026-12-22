@@ -11,6 +11,9 @@ HIERARCHY = "HIERARCHY"
 ANCESTRY = "ANCESTRY"
 NODE = "cloudresourcemanager.googleapis.com/Node"
 
+# Only listings can be asked for in smaller scopes. Splitting a question would lose it.
+_LISTINGS = frozenset({"RESOURCE", "IAM_POLICY", "NAMES", "ACCESS_POLICY"})
+
 # Data that can be attached to a folder or an organization itself, not only to projects.
 ABOVE_PROJECTS = frozenset(
     {
@@ -18,6 +21,7 @@ ABOVE_PROJECTS = frozenset(
         "cloudresourcemanager.googleapis.com/Organization",
         FOLDER,
         "compute.googleapis.com/FirewallPolicy",
+        "iam.googleapis.com/PolicyBinding",
         "iam.googleapis.com/PolicyV2",
         "iam.googleapis.com/Role",
         "identity.accesscontextmanager.googleapis.com/AccessLevel",
@@ -65,13 +69,20 @@ class Hierarchy:
                     found[name] = unit.scope
             elif unit.content == ANCESTRY:
                 for asset in self._snap.unit_assets(unit):
-                    found[unit.scope] = str(asset.data["name"])
+                    if asset.data.get("parent"):
+                        found[unit.scope] = str(asset.data["parent"])
         return found
 
     def projects(self) -> dict[str, str]:
         """Project numbers and their IDs."""
         found, _ = self._snap.assets(PROJECT, HIERARCHY)
-        return {str(a.data["name"]): str(a.data.get("projectId", "")) for a in found}
+        above = [
+            asset
+            for unit in self._snap.units()
+            if unit.content == ANCESTRY and unit.scope.startswith("projects/")
+            for asset in self._snap.unit_assets(unit)
+        ]
+        return {str(a.data["name"]): str(a.data.get("projectId", "")) for a in (*found, *above)}
 
     def folders(self) -> list[str]:
         return [str(a.data["name"]) for a in self._snap.assets(FOLDER, HIERARCHY)[0]]
@@ -93,7 +104,7 @@ class Hierarchy:
 
     def split(self, unit: Unit) -> Split | None:
         scope = unit.scope
-        if unit.content == HIERARCHY or "#" in scope or scope.startswith("projects/"):
+        if unit.content not in _LISTINGS or "#" in scope or scope.startswith("projects/"):
             return None
         parts, gaps = [], []
         for kind, words in ((FOLDER, "folders"), (PROJECT, "projects")):

@@ -101,7 +101,9 @@ class FakeCloud:
             ]
             return self._pages(want, children, params)
         if method in ("projects.get", "folders.get"):
-            return {"name": scope, "parent": self.parents[scope]}
+            return {"name": scope, "parent": self.parents[scope]} | (
+                {"projectId": f"id-{scope.split('/')[1]}"} if scope.startswith("projects") else {}
+            )
         if method == "organizations.get":
             return {"name": scope, "displayName": "x.test"}
         if method.endswith(".getIamPolicy"):
@@ -147,4 +149,6 @@ def random_cloud(rng: random.Random) -> FakeCloud:
     cloud.roles = [
         {"name": f"roles/r{n}", "includedPermissions": ["storage.objects.get"]} for n in range(3)
     ]
+    everything = ["resourcemanager.projects.setIamPolicy"]
+    cloud.roles.append({"name": "roles/viewer", "includedPermissions": everything})
     return cloud

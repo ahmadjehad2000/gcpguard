@@ -12,6 +12,7 @@ from gcpguard.scan.units import Page, Route
 from gcpguard.store import Asset, Unit
 
 RESOURCE, IAM_POLICY, NAMES = "RESOURCE", "IAM_POLICY", "NAMES"
+ACCESS_POLICY = "ACCESS_POLICY"
 MEMBERS, PREDEFINED, ORGANIZATION = "MEMBERS", "PREDEFINED", "ORGANIZATION"
 GROUP = "cloudidentity.googleapis.com/Group"
 ROLE = "iam.googleapis.com/Role"
@@ -32,7 +33,7 @@ class InventoryRoute:
 
     def accepts(self, unit: Unit) -> bool:
         return (
-            unit.content in (RESOURCE, IAM_POLICY, NAMES)
+            unit.content in (RESOURCE, IAM_POLICY, NAMES, ACCESS_POLICY)
             and "#" not in unit.scope
             and unit.data_type not in NOT_IN_INVENTORY
         )
@@ -56,7 +57,9 @@ class InventoryRoute:
         ancestors = tuple(raw.get("ancestors", ()))
         project = ancestors[0] if ancestors and ancestors[0].startswith("projects/") else ""
         resource = raw.get("resource", {})
-        data = dict(resource.get("data", {})) if resource else dict(raw.get("iamPolicy", {}))
+        parts = ("iamPolicy", "accessLevel", "servicePerimeter", "accessPolicy")
+        other: dict[str, Any] = next((raw[key] for key in parts if raw.get(key)), {})
+        data = dict(resource.get("data", {})) if resource else dict(other)
         if resource.get("location"):
             data.setdefault("location", resource["location"])
         return Asset(str(raw["name"]), str(raw.get("assetType", "")), project, ancestors, data)
@@ -80,6 +83,7 @@ class Direct:
     scopes: tuple[str, ...] = ("projects",)
     get: str = ""  # read each item again, because the listing leaves fields out
     extra: tuple[tuple[str, str], ...] = ()
+    fixed: tuple[tuple[str, str], ...] = ()  # like extra, but filled in like form
     over: str = ""  # first list these, then ask once for each: "method|parameter|items"
 
 
@@ -112,6 +116,18 @@ DIRECT: tuple[Direct, ...] = (
     Direct("iam.googleapis.com/PolicyV2", "iam.v2", "policies.listPolicies", "parent", _DENY_FORM,
            "policies", page_size="pageSize", scopes=_ANY, get="policies.get",
            name="//iam.googleapis.com/{name}"),
+    Direct("iam.googleapis.com/PolicyBinding", "iam.v3",
+           "projects.locations.policyBindings.list", "parent",
+           "{scope}/locations/global", "policyBindings", page_size="pageSize",
+           scopes=("projects",), name="//iam.googleapis.com/{name}"),
+    Direct("iam.googleapis.com/PolicyBinding", "iam.v3",
+           "folders.locations.policyBindings.list", "parent",
+           "{scope}/locations/global", "policyBindings", page_size="pageSize",
+           scopes=("folders",), name="//iam.googleapis.com/{name}"),
+    Direct("iam.googleapis.com/PolicyBinding", "iam.v3",
+           "organizations.locations.policyBindings.list", "parent",
+           "{scope}/locations/global", "policyBindings", page_size="pageSize",
+           scopes=("organizations",), name="//iam.googleapis.com/{name}"),
     Direct("iam.googleapis.com/Role", "iam.v1", "projects.roles.list", "parent", "{scope}",
            "roles", page_size="pageSize", name="//iam.googleapis.com/{name}",
            extra=(("view", "FULL"),)),
@@ -130,6 +146,10 @@ DIRECT: tuple[Direct, ...] = (
     Direct("run.googleapis.com/Job", "run.v2", "projects.locations.jobs.list", "parent",
            "{over}", "jobs", page_size="pageSize", name="//run.googleapis.com/{name}",
            over="run.v1:projects.locations.list|name|locations"),
+    Direct("sqladmin.googleapis.com/User", "sqladmin.v1", "users.list", "instance", "{over}",
+           "items", name="//cloudsql.googleapis.com/projects/{project}/instances/{instance}"
+           "/users/{name}@{host}", primary=True, over="instances.list|project|items",
+           fixed=(("project", "{id}"),)),
     Direct("storage.googleapis.com/HmacKey", "storage.v1", "projects.hmacKeys.list", "projectId",
            "{id}", "items", page_size="maxResults", primary=True,
            name="//storage.googleapis.com/projects/{projectId}/hmacKeys/{accessId}"),
@@ -139,7 +159,7 @@ DIRECT: tuple[Direct, ...] = (
     Direct("container.googleapis.com/Cluster", "container.v1", "projects.locations.clusters.list",
            "parent", "{scope}/locations/-", "clusters", gap_fields=("missingZones",)),
     Direct("sqladmin.googleapis.com/Instance", "sqladmin.v1", "instances.list", "project", "{id}",
-           "items", page_size="maxResults",
+           "items", page_size="maxResults", gap_fields=("warnings",),
            name="//cloudsql.googleapis.com/projects/{project}/instances/{name}"),
     Direct("cloudfunctions.googleapis.com/Function", "cloudfunctions.v2",
            "projects.locations.functions.list", "parent", "{scope}/locations/-", "functions",
@@ -182,13 +202,27 @@ DIRECT: tuple[Direct, ...] = (
 NOT_IN_INVENTORY = frozenset(spec.data_type for spec in DIRECT if spec.primary) - {FOLDER, PROJECT}
 
 
+def _gaps(answer: dict[str, Any], fields: Sequence[str]) -> list[str]:
+    """Google can answer "OK" and still say that some places did not reply."""
+    found = []
+    for name in fields:
+        for gap in answer.get(name) or ():
+            text = gap if isinstance(gap, str) else gap.get("region") or gap.get("code") or gap
+            found.append(str(text))
+    return found
+
+
+def _say(gaps: Sequence[str]) -> str:
+    return f"did not answer: {', '.join(sorted(set(gaps)))}" if gaps else ""
+
+
 class DirectRoute:
     def __init__(self, google: Caller, spec: Direct) -> None:
         self._google = google
         self._spec = spec
         self.name = f"direct:{spec.method}"
         self.api = spec.api.split(".", 1)[0]
-        self._parents: dict[str, list[str]] = {}
+        self._parents: dict[str, tuple[list[str], str]] = {}
 
     def weakness(self, unit: Unit) -> str:
         if self._spec.primary or unit.scope.endswith("#self"):
@@ -206,32 +240,40 @@ class DirectRoute:
             and (scope.startswith("projects/") or scope.endswith("#self") or spec.primary)
         )
 
-    def _list_parents(self, scope: str) -> list[str]:
+    def _list_parents(self, scope: str) -> tuple[list[str], str]:
         """The things to ask about one by one, for example every Cloud Run region."""
         if scope not in self._parents:
             method, parameter, items = self._spec.over.split("|")
             api, _, method = method.rpartition(":")
             found: list[str] = []
+            gaps: list[str] = []
+            seen = {""}
             token = ""
             while True:
                 more = {"pageToken": token} if token else {}
+                owner = scope.split("/", 1)[-1] if parameter == "project" else scope
+                size = "maxResults" if parameter == "project" else "pageSize"
                 answer = self._google.call(
-                    api or self._spec.api, method, **{parameter: scope, "pageSize": 100}, **more
+                    api or self._spec.api, method, **{parameter: owner, size: 100}, **more
                 )
                 found += [str(raw["name"]) for raw in answer.get(items) or ()]
+                gaps += _gaps(answer, ("unreachable", "warnings"))
                 token = str(answer.get("nextPageToken", ""))
                 if not token:
                     break
-            self._parents[scope] = sorted(found)
+                if token in seen:
+                    raise RuntimeError(f"{method}: repeated page position")
+                seen.add(token)
+            self._parents[scope] = sorted(found), _say(gaps)
         return self._parents[scope]
 
     def _fetch_nested(self, unit: Unit, token: str, read_time: str) -> Page:
         """The position is "parent|token", so a resume continues with the right parent."""
-        parents = self._list_parents(unit.scope)
+        parents, gap = self._list_parents(unit.scope)
         here, _, inner = token.partition("|")
         left = [name for name in parents if name >= here]
         if not left:
-            return Page(())
+            return Page((), "", gap)
         if left[0] != here:
             inner = ""  # that parent is gone; start with the next one
         page = self._fetch_one(unit.scope, left[0], inner)
@@ -239,7 +281,7 @@ class DirectRoute:
             following = f"{left[0]}|{page.next_token}"
         else:
             following = f"{left[1]}|" if len(left) > 1 else ""
-        return Page(page.assets, following, page.gap)
+        return Page(page.assets, following, "; ".join(g for g in (gap, page.gap) if g))
 
     def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
         if self._spec.over:
@@ -253,7 +295,8 @@ class DirectRoute:
             over=over,
             scope=quote(scope, safe="") if spec.form is _DENY_FORM else scope,
         )
-        params: dict[str, Any] = {spec.parent: form, **dict(spec.extra)}
+        fixed = {key: value.format(id=scope.split("/", 1)[-1]) for key, value in spec.fixed}
+        params: dict[str, Any] = {spec.parent: form, **dict(spec.extra), **fixed}
         if spec.page_size:
             params[spec.page_size] = 500 if spec.api == "compute.v1" else 100
         if token:
@@ -261,11 +304,11 @@ class DirectRoute:
         if spec.content == IAM_POLICY:
             params["body"] = {"options": {"requestedPolicyVersion": 3}}
         answer = self._google.call(spec.api, spec.method, **params)
-        gaps = [str(gap) for field in spec.gap_fields for gap in answer.get(field) or ()]
+        gaps = _gaps(answer, spec.gap_fields)
         return Page(
             tuple(self._asset(scope, raw) for raw in self._items(answer, scope, gaps)),
             str(answer.get("nextPageToken", "")),
-            f"did not answer: {', '.join(gaps)}" if gaps else "",
+            _say(gaps),
         )
 
     def _items(
@@ -295,7 +338,9 @@ class DirectRoute:
             service = spec.data_type.split("/", 1)[0]
             name = f"//{service}/projects/" + str(raw["selfLink"]).split("/projects/", 1)[-1]
         else:
-            name = spec.name.format_map({"projectId": "", "accessId": "", **raw, "scope": scope})
+            name = spec.name.format_map(
+                {"projectId": "", "accessId": "", "host": "", **raw, "scope": scope}
+            )
         data = {k: v for k, v in raw.items() if k != "name"} if not spec.items else raw
         project = scope if scope.startswith("projects/") else ""
         return Asset(name, spec.data_type, project, (scope,), data)
@@ -319,10 +364,8 @@ class AncestryRoute:
     def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
         kind = unit.scope.split("/", 1)[0]
         node = self._google.call(_CRM, f"{kind}.get", name=unit.scope)
-        parent = str(node.get("parent", ""))
-        if not parent:
-            return Page(())
-        return Page((Asset(parent, unit.data_type, "", (), {"name": parent}),))
+        data = {key: node[key] for key in ("name", "parent", "projectId") if node.get(key)}
+        return Page((Asset(unit.scope, unit.data_type, "", (), data),))
 
 
 class OrganizationRoute:

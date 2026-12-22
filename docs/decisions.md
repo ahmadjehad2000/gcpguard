@@ -24,3 +24,21 @@ Three terms over prepared lowercase strings took 5.8 ms at worst in plain Python
 ## Asset client retries (2026-12-22, google-cloud-asset 4.x)
 
 `list_assets` retries only `DeadlineExceeded` and `ServiceUnavailable` by default. It never retries `ResourceExhausted`. We turn the client's retry off and use our own.
+
+## What a missing answer means for a takeover path (2026-12-22)
+
+- A grant that was seen is a FAIL, even when deny policies or access boundaries could not be read. Those can only take access away, so the result says that one of them may block the path.
+- A deny rule or boundary that was seen and might apply makes the path UNKNOWN.
+- A missing part of the hierarchy, a group, a role or an account outside the scan prevents a PASS.
+
+## A resource that was read, in a listing that was not complete (2026-12-22)
+
+Each resource that was read is judged on its own data. The missing part of the listing is one UNKNOWN result for the same check, so a partial listing can never look clean.
+
+## Service agents (2026-12-22)
+
+Anyone may name an account `service-123`. Only the 301 projects in Google's published list count as Google's own agents. A new Google service can therefore be reported as an outside account until the list is updated.
+
+## API descriptions
+
+Google's Python client has no description for IAM v3, so `src/gcpguard/scan/apis/iam.v3.json` is Google's public one without its texts. Google refuses to serve the one for Memorystore for Valkey (HTTP 403); its two fields were checked on the reference page.

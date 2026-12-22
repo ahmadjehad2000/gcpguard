@@ -62,7 +62,7 @@ def test_every_direct_route_exists_in_googles_description_and_only_reads() -> No
         assert spec.items in schema or spec.items == "", spec
         for gap in spec.gap_fields:
             assert gap in schema, spec
-        known = {"unreachable", "unreachables", "missingZones"} & set(schema)
+        known = {"unreachable", "unreachables", "missingZones", "warnings"} & set(schema)
         assert known <= set(spec.gap_fields), f"{spec.method} can hide {known}"
 
 

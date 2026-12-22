@@ -25,12 +25,17 @@ _PATTERNS: Final = (
     ("Slack token", re.compile(r"xox[abeoprs]-[0-9A-Za-z\-]{10,}")),
     ("Stripe key", re.compile(r"\b[rs]k_live_[0-9A-Za-z]{16,}")),
     ("JSON web token", re.compile(r"\beyJ[\w\-]{8,}\.eyJ[\w\-]{8,}\.[\w\-]{8,}")),
+    ("bearer token", re.compile(r"(?<=\b[Bb]earer )[^\s'\"]{4,}")),
     ("password in a URL", re.compile(r"(?<=://)[^\s/:@]*:[^\s/@]+(?=@)")),
 )
 _SECRET_NAME = re.compile(
     r"(?:pass(?:word|wd|phrase)?|pwd|secret|token|api_?key|private_?key|credentials?|auth_?key)$",
     re.I,
 )
+_NAMED_VALUE = re.compile(r"^(-{0,2}[\w.-]+)[=:](.+)$", re.S)
+_URL_VALUE = re.compile(r"(?<=[?&])([^=&#\s]+)=([^&#\s]+)")
+# Command lines are free-form text too. Every value in them is removed.
+_COMMAND_KEYS: Final = frozenset({"args", "command", "commands", "containerArguments", "script"})
 # A value under one of these keys is free-form text written by a person.
 _VARIABLE_KEYS: Final = frozenset(
     {
@@ -44,6 +49,8 @@ _VARIABLE_KEYS: Final = frozenset(
         "betaSettings",
         "sdkPipelineOptions",
         "userEnvVars",
+        "httpHeaders",
+        "headers",
     }
 )
 # Instance metadata mixes settings we must read with scripts we must not store.
@@ -67,6 +74,8 @@ _SAFE_METADATA: Final = frozenset(
     }
 )
 # In Google's schemas a field called exactly "secret" names a Secret Manager secret.
+# Secret values whose names do not end like a secret.
+_SECRET_KEYS: Final = frozenset({"clientKey", "privateKeyData", "sharedSecretHash", "authString"})
 _REFERENCE_KEYS: Final = frozenset({"secret"})
 _REFERENCE = re.compile(r"^(?:projects/[^/]+/secrets/.+|sm://.+|\$\{?\w+\}?|)$")
 
@@ -110,16 +119,33 @@ def _walk(value: Any, path: str, hits: list[Hit]) -> Any:
     if isinstance(value, str):
         text, kinds = redact_text(value)
         hits.extend(Hit(path, kind) for kind in kinds)
+        if text.startswith(("http://", "https://")) and "?" in text:
+            return _URL_VALUE.sub(lambda m: f"{m[1]}={_hide(m[1], m[2], path, hits)}", text)
         return text
     return value
 
 
+def _command(value: Any, path: str, hits: list[Hit]) -> Any:
+    if isinstance(value, list):
+        return [_command(item, f"{path}[{i}]", hits) for i, item in enumerate(value)]
+    if not isinstance(value, str):
+        return _walk(value, path, hits)
+    named = _NAMED_VALUE.match(value)
+    if named and not redact_text(value)[1]:
+        return f"{named[1]}={_hide(named[1], named[2], path, hits)}"
+    return _hide("", value, path, hits)
+
+
 def _entry(key: str, value: Any, path: str, hits: list[Hit]) -> Any:
+    if key in _COMMAND_KEYS and isinstance(value, list | str):
+        return _command(value, path, hits)
     if key in _VARIABLE_KEYS and isinstance(value, dict | list):
         return _variables(value, path, hits)
     if key == "items" and path.endswith("etadata.items") and isinstance(value, list):
         return [_metadata_item(item, path, hits) for item in value]
-    named_like_a_secret = key not in _REFERENCE_KEYS and _SECRET_NAME.search(key)
+    named_like_a_secret = key in _SECRET_KEYS or (
+        key not in _REFERENCE_KEYS and _SECRET_NAME.search(key)
+    )
     if isinstance(value, str) and named_like_a_secret and not _REFERENCE.match(value):
         _hide(key, value, path, hits)
         return REMOVED
@@ -132,7 +158,9 @@ def _hide(name: str, value: Any, path: str, hits: list[Hit]) -> str:
     _, kinds = redact_text(text)
     if kinds:
         hits.extend(Hit(path, kind) for kind in kinds)
-    elif text and _SECRET_NAME.search(name) and not _REFERENCE.match(text):
+    elif (
+        text and (name in _SECRET_KEYS or _SECRET_NAME.search(name)) and not _REFERENCE.match(text)
+    ):
         hits.append(Hit(path, "value of a variable named like a secret"))
     return REMOVED
 
@@ -148,7 +176,10 @@ def _variables(value: dict[str, Any] | list[Any], path: str, hits: list[Hit]) ->
     out: list[Any] = []
     for i, item in enumerate(value):
         if isinstance(item, str):  # Cloud Build style: NAME=value
-            name, _, text = item.partition("=")
+            name, equals, text = item.partition("=")
+            if not equals:  # not a pair, so the whole text may be the value
+                out.append(_hide("", item, f"{path}[{i}]", hits))
+                continue
             _hide(name, text, f"{path}[{name}]", hits)
             out.append(f"{name}={REMOVED}")
         elif isinstance(item, dict) and isinstance(item.get("value"), str):

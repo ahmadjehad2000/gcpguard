@@ -53,6 +53,9 @@ def verify_iam(
             if failure.kind is ErrorKind.AUTH_EXPIRED:
                 raise
             refused += 1
+            if failure.kind is ErrorKind.POLICY_BLOCK:
+                snapshot.set_meta("verified", f"stopped: a security policy blocked {node}")
+                break
             snapshot.log("verify", "not verified", f"{node}: {failure}")
             continue
         checked += 1

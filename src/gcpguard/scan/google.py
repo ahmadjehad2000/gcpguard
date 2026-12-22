@@ -1,7 +1,9 @@
 """The only door to Google Cloud. It opens for reading and for nothing else."""
 
+import json
 import threading
 from functools import cached_property
+from pathlib import Path
 from typing import Any, Protocol
 
 import google_auth_httplib2
@@ -25,11 +27,14 @@ class Caller(Protocol):
     def call(self, api: str, method: str, **params: Any) -> dict[str, Any]: ...
 
 
-def _load(api: str) -> dict[str, Any]:
-    import json
-    from pathlib import Path
+# Google's client library does not come with every description that Google publishes.
+_OWN_DESCRIPTIONS = Path(__file__).parent / "apis"
 
-    text = Path(DISCOVERY_DOC_DIR, f"{api}.json").read_text(encoding="utf-8")
+
+def _load(api: str) -> dict[str, Any]:
+    own = _OWN_DESCRIPTIONS / f"{api}.json"
+    path = own if own.exists() else Path(DISCOVERY_DOC_DIR, f"{api}.json")
+    text = path.read_text(encoding="utf-8")
     loaded: dict[str, Any] = json.loads(text)
     return loaded
 

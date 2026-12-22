@@ -10,6 +10,7 @@ SET_POLICY: Final = {
 SA_SET_POLICY: Final = "iam.serviceAccounts.setIamPolicy"
 ROLE_UPDATE: Final = "iam.roles.update"
 ACT_AS: Final = "iam.serviceAccounts.actAs"
+BUILD: Final = "cloudbuild.builds.create"
 
 # Each of these alone is enough to act as the service account.
 IMPERSONATE: Final = (
@@ -28,7 +29,7 @@ RUN_AS: Final = {
     "a Cloud Function": ("cloudfunctions.functions.create",),
     "a Cloud Run service": ("run.services.create",),
     "a Cloud Run job": ("run.jobs.create", "run.jobs.run"),
-    "a Cloud Build build": ("cloudbuild.builds.create",),
+    "a Cloud Build build": (BUILD,),
 }
 
 RELEVANT: Final = frozenset(

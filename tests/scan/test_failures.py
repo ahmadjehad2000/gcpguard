@@ -17,6 +17,7 @@ from fakecloud import BUCKET, FIREWALL, FakeCloud, random_cloud
 from google.auth.exceptions import RefreshError
 from world import FakeClock, direct_call
 
+from gcpguard.identity.policy import Identity, Verdict
 from gcpguard.model import Completeness, Resource, Status, decide
 from gcpguard.scan.engine import Outcome
 from gcpguard.scan.session import scan
@@ -133,8 +134,6 @@ async def one_run(seed: int, folder: Path) -> dict[str, int]:
     seen["blocks"] = len(chaos.blocked)
     for number, kind, scope in chaos.blocked:
         later = [c for c in cloud.calls[number:] if c[1:] == (kind, scope)]
-        # The verification sample and a parent scope are other questions, not other routes.
-        later = [c for c in later if not c[0].endswith("getIamPolicy")]
         assert not later, f"seed {seed}: {scope} was asked again after a policy block"
     return seen
 
@@ -188,10 +187,26 @@ def check_promises(seed: int, path: Path, cloud: FakeCloud, seen: dict[str, int]
             if result.status is Status.PASS:
                 assert not any(truth.values()), f"seed {seed}: PASS where the truth is FAIL"
                 seen["passes"] += 1
+        check_identity(seed, snap, cloud)
         for unit in snap.units(UnitState.COMPLETE):
             if unit.data_type in TYPES and unit.content == "RESOURCE":
                 expected = {a["name"] for a in cloud.under(unit.scope, unit.data_type)}
                 assert {a.name for a in snap.unit_assets(unit)} == expected, f"seed {seed}: {unit}"
+
+
+def check_identity(seed: int, snap: Snapshot, cloud: FakeCloud) -> None:
+    """Everyone who may act somewhere is either found or named as unknown."""
+    identity = Identity(snap)
+    people = [f"user:{n}@x.test" for n in ("a", "b", "0", "1", "2")]
+    inside = {f"user:{m['preferredMemberKey']['id']}" for m in cloud.groups["g@x.test"]}
+    for node, policy in cloud.policies.items():
+        for person in people:
+            members = {m for n in cloud.chain(node) for b in cloud.policies[n]["bindings"]
+                       for m in b["members"]}  # fmt: skip
+            truth = person in members or ("group:g@x.test" in members and person in inside)
+            if policy and truth:
+                found = identity.access(person, "resourcemanager.projects.setIamPolicy", node)
+                assert found.verdict is not Verdict.DENIED, f"seed {seed}: {person} on {node}"
 
 
 @pytest.mark.parametrize("shard", range(SHARDS))

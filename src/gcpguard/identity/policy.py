@@ -5,12 +5,15 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
-from functools import cached_property
+from functools import cache, cached_property
+from importlib import resources
+from itertools import pairwise
 from typing import Any
 from urllib.parse import unquote
 
-from gcpguard.model import Evidence
-from gcpguard.scan.hierarchy import NODE, Hierarchy
+from gcpguard.identity.permissions import RELEVANT
+from gcpguard.model import Completeness, Evidence
+from gcpguard.scan.hierarchy import ANCESTRY, HIERARCHY, NODE, Hierarchy
 from gcpguard.scan.routes import IAM_POLICY, MEMBERS, ORGANIZATION, PREDEFINED, ROLE
 from gcpguard.store import Snapshot
 
@@ -21,11 +24,9 @@ BOUNDARY = "iam.googleapis.com/PolicyBinding"
 PUBLIC = ("allUsers", "allAuthenticatedUsers")
 _CONTAINERS = ("projects/", "folders/", "organizations/")
 _SA_PATH = re.compile(r"^//iam\.googleapis\.com/projects/[^/]+/serviceAccounts/([^/]+)$")
-_AGENT = re.compile(
-    r"^(?:service-\d+@.+\.iam\.gserviceaccount\.com"
-    r"|.+@(?:cloudservices|cloudbuild|system)\.gserviceaccount\.com"
-    r"|.+@gcp-sa-[\w-]+\.iam\.gserviceaccount\.com)$"
-)
+_AGENT = re.compile(r"^service-\d+@([a-z0-9-]+)\.iam\.gserviceaccount\.com$")
+_OTHER_AGENT = re.compile(r"@(?:cloudservices|cloudbuild|system)\.gserviceaccount\.com$")
+_POOL = re.compile(r"^principal(?:Set)?://(.+?/(?:workload|workforce)\w*Pools/[^/]+)/(.*)$")
 
 
 class Verdict(StrEnum):
@@ -38,6 +39,7 @@ class Verdict(StrEnum):
 class Access:
     verdict: Verdict
     why: tuple[str, ...]
+    gap: bool = False  # unknown only because data is missing somewhere, not because of a grant
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +63,16 @@ def normal(member: str) -> str:
 
 def is_service_agent(member: str) -> bool:
     """Accounts that Google itself runs. Nobody can sign in as one of them."""
-    return bool(_AGENT.match(member.removeprefix("serviceAccount:")))
+    email = member.removeprefix("serviceAccount:")
+    match = _AGENT.match(email)
+    # Anybody may call an account service-123, so only Google's own projects count.
+    return bool(match and match[1] in _agent_projects()) or bool(_OTHER_AGENT.search(email))
+
+
+@cache
+def _agent_projects() -> frozenset[str]:
+    text = resources.files("gcpguard.identity").joinpath("service_agents.txt").read_text("utf-8")
+    return frozenset(line for line in text.splitlines() if line and not line.startswith("#"))
 
 
 def deny_name(permission: str) -> str:
@@ -79,14 +90,17 @@ class Identity:
         self.tree = Hierarchy(snapshot)
         self.snapshot_scope = snapshot.get_meta("scope")
         self.organizations = snapshot.assets(NODE, ORGANIZATION)
-        self.parents = self.tree.parents()
+        self.parents = dict(self.tree.parents())
+        # A part of the hierarchy that was not seen can hide inherited grants.
+        self.hierarchy_evidence = snapshot.evidence_of(HIERARCHY, ANCESTRY)
         self._numbers = {pid: number for number, pid in self.tree.projects().items() if pid}
         self._load_accounts()
         self._load_roles()
         self._load_groups()
         self._load_grants()
         self._load_denies()
-        found, _ = snapshot.assets(BOUNDARY)
+        self._find_outside_accounts()
+        found, self.boundary_evidence = snapshot.assets(BOUNDARY)
         self.boundaries = any(
             asset.data.get("policyKind", "PRINCIPAL_ACCESS_BOUNDARY") == "PRINCIPAL_ACCESS_BOUNDARY"
             for asset in found
@@ -98,6 +112,7 @@ class Identity:
     def _load_accounts(self) -> None:
         assets, self.account_evidence = self._snap.assets(SERVICE_ACCOUNT)
         self.accounts: dict[str, str] = {}  # email -> project
+        self.disabled: set[str] = set()
         self._account_names: dict[str, str] = {}
         for asset in assets:
             email = str(asset.data.get("email", "")).lower()
@@ -106,6 +121,8 @@ class Identity:
             project = asset.project or self.project(str(asset.data.get("projectId", "")))
             self.accounts[email] = project
             self._account_names[str(asset.data.get("uniqueId", email))] = email
+            if asset.data.get("disabled") is True:
+                self.disabled.add(email)
             if asset.project and asset.data.get("projectId"):
                 self._numbers.setdefault(str(asset.data["projectId"]), asset.project)
 
@@ -135,7 +152,7 @@ class Identity:
             for asset in assets:
                 listed = asset.data.get("includedPermissions")
                 name = str(asset.data.get("name") or asset.name.split(".com/", 1)[-1])
-                if asset.data.get("deleted"):
+                if asset.data.get("deleted") or asset.data.get("stage") == "DISABLED":
                     listed = []
                 self._roles[name] = None if listed is None else frozenset(listed)
 
@@ -172,13 +189,18 @@ class Identity:
             found = set()
             for asset in self._snap.unit_assets(unit):
                 email = str(asset.data.get("preferredMemberKey", {}).get("id", "")).lower()
+                shape = str(asset.data.get("type", "TYPE_UNSPECIFIED"))
+                if not email or shape not in ("USER", "GROUP", "SERVICE_ACCOUNT"):
+                    # For example a whole customer. Who that includes is not listed.
+                    text = f"{unit.scope} has a member that Google does not describe ({shape})"
+                    self.unreadable_groups.setdefault(group, text)
+                    continue
                 kind = {"GROUP": "group", "SERVICE_ACCOUNT": "serviceAccount"}.get(
                     str(asset.data.get("type")), "user"
                 )
                 if email.endswith(".gserviceaccount.com"):
                     kind = "serviceAccount"
-                if email:
-                    found.add(f"{kind}:{email}")
+                found.add(f"{kind}:{email}")
             self.members[group] = frozenset(found)
         self._inside: dict[str, set[str]] = defaultdict(set)
         for group, inside in self.members.items():
@@ -201,6 +223,11 @@ class Identity:
         seen: set[Grant] = set()
         for asset in assets:
             node = self._node(asset.name)
+            above = [self.project(a) if a.startswith("projects/") else a for a in asset.ancestors]
+            line = above if node.startswith(_CONTAINERS) else [node, *above]
+            for child, parent in pairwise(line):
+                if child != parent:
+                    self.parents.setdefault(child, parent)
             for binding in asset.data.get("bindings", ()):
                 condition = binding.get("condition") or {}
                 text = str(condition.get("expression", "") or ("?" if condition else ""))
@@ -217,6 +244,43 @@ class Identity:
             for member in members:
                 if member.startswith("serviceAccount:"):
                     self._add_account(member)
+
+        granted = {m for m in self.of_member if m.startswith("group:")}
+        nested = {m for inside in self.members.values() for m in inside if m.startswith("group:")}
+        for group in (granted | nested) - set(self.members):
+            self.members[group] = frozenset()
+            self.unreadable_groups[group] = f"the members of {group} were never read"
+
+    def _find_outside_accounts(self) -> None:
+        """Accounts with access here that live where this scan did not look.
+
+        Who can act as them is unknown. In a complete scan of an organization such an account
+        is simply a stranger, and is reported as one.
+        """
+        known = {*self.tree.projects(), self.snapshot_scope}
+        whole = self.snapshot_scope.startswith("organizations/") and all(
+            e.complete for e in self.hierarchy_evidence
+        )
+        self.outside = {} if whole else {
+            email: home for email, home in self.accounts.items()
+            if home not in known and home not in self.parents
+            and f"serviceAccount:{email}" in self.of_member
+        }  # fmt: skip
+
+    @cached_property
+    def outside_evidence(self) -> tuple[Evidence, ...]:
+        if not self.outside:
+            return ()
+        names = ", ".join(sorted(self.outside)[:5])
+        more = f" and {len(self.outside) - 5} more" if len(self.outside) > 5 else ""
+        return (
+            Evidence(
+                "outside accounts",
+                Completeness.MISSING,
+                f"who can act as accounts of projects outside this scan: {names}{more}",
+                "scan the organization instead of a part of it",
+            ),
+        )
 
     def _load_denies(self) -> None:
         assets, self.deny_evidence = self._snap.assets(DENY_POLICY)
@@ -244,8 +308,6 @@ class Identity:
             if not project:
                 return out
             out.append(project)
-        elif not node.startswith(_CONTAINERS):
-            return out
         while (parent := self.parents.get(out[-1])) and parent not in out:
             out.append(parent)
         return out
@@ -253,10 +315,20 @@ class Identity:
     @cached_property
     def accounts_below(self) -> dict[str, list[str]]:
         below: dict[str, list[str]] = defaultdict(list)
-        for email in sorted(self.accounts):
+        for email in sorted(set(self.accounts) - self.disabled):
             for node in self.chain(f"sa:{email}"):
                 below[node].append(email)
         return below
+
+    @cached_property
+    def build_accounts(self) -> dict[str, str]:
+        """The old Cloud Build accounts that have access somewhere, and their projects."""
+        found = {}
+        for member in self.of_member:
+            email = member.removeprefix("serviceAccount:")
+            if match := re.match(r"^(\d+)@cloudbuild\.gserviceaccount\.com$", email):
+                found[email] = f"projects/{match[1]}"
+        return found
 
     # --- identities
 
@@ -281,7 +353,7 @@ class Identity:
                     sure.add(group)
                     todo.append(group)
         kind, _, name = principal.partition(":")
-        if kind in ("user", "group") and "@" in name:
+        if kind == "user" and "@" in name:
             sure.add(f"domain:{name.rsplit('@', 1)[1]}")
         if kind in ("principal", "principalSet"):
             pool = re.match(
@@ -298,6 +370,13 @@ class Identity:
         maybe = set()
         if kind in ("user", "group", "serviceAccount"):
             maybe = {g for g in self.unreadable_groups if g not in sure}
+        elif pool := _POOL.match(principal):
+            # Which attributes and groups a workload has is known only when it signs in.
+            maybe = {
+                m
+                for m in self.of_member
+                if m not in sure and (other := _POOL.match(m)) and _may_be(pool, other)
+            }
         return frozenset(sure), frozenset(maybe)
 
     def _convenience(self, ids: Iterable[str]) -> set[str]:
@@ -325,7 +404,10 @@ class Identity:
                 if doubt is None:
                     continue
                 if grant.member in maybe:
-                    doubt = f"{grant.member}: {self.unreadable_groups[grant.member]}"
+                    why = self.unreadable_groups.get(
+                        grant.member, f"whether {principal} belongs to it is known only at sign-in"
+                    )
+                    doubt = f"{grant.member}: {why}"
                 if doubt:
                     doubts.append(doubt)
                     continue
@@ -342,10 +424,18 @@ class Identity:
                 return Access(Verdict.ALLOWED, (*how, str(grant)))
         if doubts:
             return Access(Verdict.UNKNOWN, tuple(doubts))
-        gaps = [item.missing for item in self.grant_evidence if not item.complete]
+        if not node.startswith(("organizations/", "projects/", "folders/")) and node not in (
+            self.parents if not node.startswith("sa:") else self._placed_accounts()
+        ):
+            return Access(Verdict.UNKNOWN, (f"where {node} belongs is not known",), gap=True)
+        evidence = (*self.grant_evidence, *self.hierarchy_evidence)
+        gaps = [item.missing for item in evidence if not item.complete]
         if gaps:
-            return Access(Verdict.UNKNOWN, tuple(gaps))
+            return Access(Verdict.UNKNOWN, tuple(gaps), gap=True)
         return Access(Verdict.DENIED, ("no grant includes this permission",))
+
+    def _placed_accounts(self) -> set[str]:
+        return {f"sa:{email}" for email, project in self.accounts.items() if project}
 
     def doubt(self, grant: Grant, permission: str) -> str | None:
         """None: does not grant it. Empty: grants it. Text: perhaps, and why."""
@@ -353,6 +443,8 @@ class Identity:
         if permissions is None:
             return f"the role {grant.role} could not be read"
         if permission not in permissions:
+            if permission not in RELEVANT and grant.role.startswith("roles/"):
+                return f"whether {grant.role} includes {permission} is not stored"
             return None
         return f"{grant}, but only under a condition: {grant.condition}" if grant.condition else ""
 
@@ -389,11 +481,19 @@ class Identity:
 
     @staticmethod
     def _names(patterns: Iterable[str] | None, permission: str) -> bool:
-        wanted = deny_name(permission)
-        return any(
-            wanted == pattern or (pattern.endswith("*") and wanted.startswith(pattern[:-1]))
-            for pattern in patterns or ()
-        )
+        """A pattern may replace the resource, the action or both by a star."""
+        service, _, rest = deny_name(permission).partition("/")
+        resource, _, action = rest.rpartition(".")
+        for pattern in patterns or ():
+            its_service, _, its_rest = pattern.partition("/")
+            its_resource, _, its_action = its_rest.rpartition(".")
+            if (
+                its_service == service
+                and its_resource in ("*", resource)
+                and its_action in ("*", action)
+            ):
+                return True
+        return False
 
     def _any(self, listed: Iterable[str] | None, principal: str) -> bool | None:
         """Is the principal in this list of a deny rule? None means that we cannot know."""
@@ -407,11 +507,22 @@ class Identity:
                 return True
             elif member in maybe or (member.startswith("group:") and member not in self.members):
                 answer = None
+            elif (mine := _POOL.match(normal(principal))) and (its := _POOL.match(member)):
+                answer = None if _may_be(mine, its) else answer
         return answer
 
     def grants(self, principal: str) -> Iterator[Grant]:
         for member in sorted(self.identities(principal)[0]):
             yield from self.of_member.get(member, ())
+
+
+def _may_be(mine: re.Match[str], other: re.Match[str]) -> bool:
+    """Can an identity of a pool belong to this group or attribute of the same pool?"""
+    return (
+        mine[1] == other[1]
+        and other[2].startswith(("attribute.", "group/"))
+        and mine[2] != other[2]
+    )
 
 
 _BASIC = {

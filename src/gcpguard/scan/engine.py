@@ -92,6 +92,7 @@ class Engine:
         self._queue: deque[Unit] = deque()
         self._refused: dict[tuple[str, ...], Failure] = {}
         self._restarted: set[str] = set()
+        self._known: set[str] = set()
 
     # --- control
 
@@ -119,6 +120,9 @@ class Engine:
         self._check()
 
     async def run(self) -> Outcome:
+        # A stop may have come between the end of a unit and the start of what it revealed.
+        for unit in self._snap.units(UnitState.COMPLETE, UnitState.PARTIAL):
+            self._add(self._expand(unit), queue=False)
         self._queue.extend(
             u for u in self._snap.units() if self._snap.state(u) not in (*FINAL, UnitState.SPLIT)
         )
@@ -151,12 +155,15 @@ class Engine:
         if self._snap.state(unit) in (UnitState.COMPLETE, UnitState.PARTIAL):
             self._add(self._expand(unit))
 
-    def _add(self, units: Iterable[Unit]) -> None:
-        known = {unit.id for unit in self._snap.units()}
-        fresh = [unit for unit in units if unit.id not in known]
+    def _add(self, units: Iterable[Unit], *, queue: bool = True) -> None:
+        if not self._known:
+            self._known = {unit.id for unit in self._snap.units()}
+        fresh = [unit for unit in units if unit.id not in self._known]
         if fresh:
             self._snap.add_units(fresh)
-            self._queue.extend(fresh)
+            self._known.update(unit.id for unit in fresh)
+            if queue:
+                self._queue.extend(fresh)
 
     async def _read_by_any_route(self, unit: Unit) -> None:
         routes = [route for route in self._routes if route.accepts(unit)]
@@ -174,6 +181,7 @@ class Engine:
         split = self._split(unit)
         if split and split.units:
             self._snap.split(unit, split.units, hidden=split.hidden)
+            self._known.update(part.id for part in split.units)
             self._queue.extend(split.units)
             return
         if last is None:
@@ -211,27 +219,25 @@ class Engine:
                     continue
                 self._fail(unit, UnitState.FAILED, failure)
                 return
+            weakness = route.weakness(unit)
             try:
-                self._snap.save_page(unit, page.assets, next_token=page.next_token, gap=page.gap)
+                self._snap.save_page(
+                    unit,
+                    page.assets,
+                    next_token=page.next_token,
+                    gap=page.gap,
+                    weakness=f"{unit.data_type} in {unit.scope}: {weakness}" if weakness else "",
+                    how_to_clear="give the scanner access to Cloud Asset Inventory",
+                    # Every scope has at least one grant: nothing means that something is hidden.
+                    never_empty=unit.content == "IAM_POLICY",
+                )
             except TokenRepeated:
                 self._fail(
                     unit, UnitState.FAILED, Failure(ErrorKind.OTHER, "repeated page position")
                 )
                 return
             if not page.next_token:
-                break
-        if unit.content == "IAM_POLICY" and not self._snap.has_assets(unit):
-            # Every scope has at least one grant, so nothing means that something was hidden.
-            self._fail(unit, UnitState.FAILED, Failure(ErrorKind.OTHER, "empty IAM listing"))
-            return
-        weakness = route.weakness(unit)
-        if weakness:
-            self._snap.finish(
-                unit,
-                UnitState.PARTIAL,
-                missing=f"{unit.data_type} in {unit.scope}: {weakness}",
-                how_to_clear="give the scanner access to Cloud Asset Inventory",
-            )
+                return
 
     def _refusals(self, unit: Unit, route: Route) -> tuple[tuple[str, ...], tuple[str, ...]]:
         return (route.name, unit.scope, unit.content), (route.api, "off", unit.scope)

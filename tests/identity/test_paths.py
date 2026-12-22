@@ -73,11 +73,13 @@ def test_implicit_delegation_needs_a_second_account(org: Org) -> None:
     org.snap.close()
 
 
-def test_implicit_delegation_chain(org: Org) -> None:
+@pytest.mark.parametrize("last", ["getAccessToken", "signBlob", "signJwt"])
+def test_implicit_delegation_chain(org: Org, last: str) -> None:
+    org.custom["organizations/1/roles/last"] = [f"iam.serviceAccounts.{last}"]
     a, b = org.account("a", 3), org.account("b", 4)
     org.custom["organizations/1/roles/d"] = ["iam.serviceAccounts.implicitDelegation"]
     org.grant(on("a", 3), "organizations/1/roles/d", ANN)
-    org.grant(on("b", 4), "roles/iam.workloadIdentityUser", a)
+    org.grant(on("b", 4), "organizations/1/roles/last", a)
     org.grant(ORG, "roles/resourcemanager.organizationAdmin", b)
     found = find(org)
     assert found is not None and [s.becomes for s in found.steps] == [a, b]

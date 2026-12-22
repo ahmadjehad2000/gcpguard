@@ -29,6 +29,7 @@ PREDEFINED = {
         "resourcemanager.organizations.setIamPolicy", "resourcemanager.folders.setIamPolicy",
         "resourcemanager.projects.setIamPolicy",
     ],
+    "roles/resourcemanager.projectIamAdmin": ["resourcemanager.projects.setIamPolicy"],
     "roles/iam.serviceAccountTokenCreator": [
         "iam.serviceAccounts.getAccessToken", "iam.serviceAccounts.signBlob",
         "iam.serviceAccounts.signJwt", "iam.serviceAccounts.implicitDelegation",
@@ -48,10 +49,13 @@ def sa(name: str, project: int) -> str:
 class Org:
     """projects/N has the ID id-N. Service accounts exist as soon as they are mentioned by sa()."""
 
-    def __init__(self, folder: Path, parents: dict[str, str]) -> None:
+    def __init__(self, folder: Path, parents: dict[str, str], scope: str = ORG) -> None:
         self.parents = parents
         folder.mkdir(exist_ok=True)
-        self.snap = Snapshot.create(folder / "org.sqlite", scope=ORG)
+        self.snap = Snapshot.create(folder / "org.sqlite", scope=scope)
+        self.ancestors: dict[str, tuple[str, ...]] = {}
+        self.disabled_roles: set[str] = set()
+        self.disabled_accounts: set[tuple[str, int]] = set()
         self.policies: dict[str, list[dict[str, Any]]] = {n: [] for n in (ORG, *parents)}
         self.accounts: set[tuple[str, int]] = set()
         self.custom: dict[str, list[str]] = {}
@@ -98,7 +102,11 @@ class Org:
                 save(Unit(f"{CRM}/{kind}", "HIERARCHY", parent), rows)
         policies = [
             Asset(
-                node if node.startswith("//") else f"//{CRM}/{node}", "x", "", (), {"bindings": b}
+                node if node.startswith("//") else f"//{CRM}/{node}",
+                "x",
+                "",
+                self.ancestors.get(node, ()),
+                {"bindings": b},
             )
             for node, b in self.policies.items()
             if b
@@ -114,7 +122,17 @@ class Org:
         save(
             Unit(ROLE, "RESOURCE", ORG),
             [
-                Asset(f"//iam/{n}", ROLE, "", (), {"name": n, "includedPermissions": p})
+                Asset(
+                    f"//iam/{n}",
+                    ROLE,
+                    "",
+                    (),
+                    {
+                        "name": n,
+                        "includedPermissions": p,
+                        "stage": "DISABLED" if n in self.disabled_roles else "GA",
+                    },
+                )
                 for n, p in self.custom.items()
             ],
         )
@@ -124,7 +142,8 @@ class Org:
                 Asset(
                     f"//iam.googleapis.com/projects/id-{p}/serviceAccounts/9{i}",
                     SA, f"projects/{p}", (),
-                    {"email": sa(n, p).split(":")[1], "uniqueId": f"9{i}", "projectId": f"id-{p}"},
+                    {"email": sa(n, p).split(":")[1], "uniqueId": f"9{i}", "projectId": f"id-{p}",
+                     "disabled": (n, p) in self.disabled_accounts},
                 )
                 for i, (n, p) in enumerate(sorted(self.accounts))
             ],
