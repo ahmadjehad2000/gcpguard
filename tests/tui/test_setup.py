@@ -90,11 +90,11 @@ async def test_the_whole_way_by_keyboard(make_app: Make, desk: Desk) -> None:
         before = app.scan_id
         await pilot.press("enter")  # the active gcloud account is already chosen
         await step(setup, pilot, 1)
-        assert "Signed in as ann@x.test" in screen_text(app)
+        await until(pilot, lambda: "Signed in as ann@x.test" in screen_text(app))
         setup.query_one("#scope", Input).value = ""
         await pilot.press("tab", "enter")  # the first row is the organization
         await step(setup, pilot, 2)
-        assert "Everything can be read" in screen_text(app)
+        await until(pilot, lambda: "Everything can be read" in screen_text(app))
         await pilot.press("enter")
         await step(setup, pilot, 3)
         assert setup.query_one("#name", Input).value
@@ -120,14 +120,14 @@ async def test_the_first_start_welcomes_and_leads_to_the_setup(
     app = make_app()
     async with app.run_test(size=(80, 24)) as pilot:
         await until(pilot, lambda: isinstance(app.screen, Welcome) and bool(app.focused))
-        text = " ".join(screen_text(app).split())
-        assert "cannot change anything" in text and "Look at an example first" in text
+        for words in ("cannot change anything", "Look at an example first"):
+            await until(pilot, lambda w=words: w in " ".join(screen_text(app).split()))
         await pilot.press("enter")
         await until(pilot, lambda: isinstance(app.screen, Setup))
         await until(pilot, lambda: "How do you want to sign in?" in screen_text(app))
         await pilot.press("escape")
         await until(pilot, lambda: not isinstance(app.screen, Setup))
-        assert "press s" in screen_text(app)
+        await until(pilot, lambda: "press s" in screen_text(app))
 
 
 @pytest.mark.parametrize("plain", [False, True], ids=["unicode", "ascii"])
@@ -339,7 +339,7 @@ async def test_an_expired_sign_in_continues_in_place(make_app: Make, desk: Desk)
         await until(pilot, lambda: isinstance(app.screen, Stopped))
         stopped = app.scan_id
         await pilot.pause()
-        assert "sign-in expired" in screen_text(app)
+        await until(pilot, lambda: "sign-in expired" in screen_text(app))
         await pilot.click("#again")
         for _ in range(400):
             await pilot.pause(0.05)

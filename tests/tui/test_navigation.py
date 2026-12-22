@@ -197,7 +197,8 @@ async def test_a_long_message_on_an_empty_page_is_not_cut(make_app: Make) -> Non
         await ready(pilot)
         await pilot.press("7")
         await pilot.pause()
-        assert "to accept it for some time" in " ".join(screen_text(app).split())
+        words = "to accept it for some time"
+        await until(pilot, lambda: words in " ".join(screen_text(app).split()))
 
 
 # --- looking around before signing in
@@ -214,7 +215,7 @@ async def test_the_example_needs_no_sign_in_and_leaves_nothing(
         await until(pilot, lambda: isinstance(app.screen, Welcome) and bool(app.focused))
         await pilot.press("down", "enter")
         await ready(pilot)
-        assert "invented data" in screen_text(app)
+        await until(pilot, lambda: "invented data" in screen_text(app))
         assert app.report is not None and app.report.changes is not None
         assert not desk.seen, "nobody was asked to sign in"
         for action in ("export", "accept"):
@@ -248,4 +249,4 @@ async def test_a_smaller_list_keeps_the_chosen_row_in_sight(make_app: Make, desk
             await pilot.press("down")
         await until(pilot, lambda: "A service account key file" in screen_text(app))
         await pilot.pause(0.1)
-        assert "A service account key file" in screen_text(app)
+        await until(pilot, lambda: "A service account key file" in screen_text(app))
