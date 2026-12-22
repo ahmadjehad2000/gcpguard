@@ -318,6 +318,14 @@ def sink_outside(asset: Asset, context: Context) -> Seen:
 def _hierarchy_gaps(context: Context) -> tuple[Evidence, ...]:
     from gcpguard.scan.hierarchy import FOLDER, HIERARCHY, PROJECT
 
+    if not context.scope.startswith("organizations/"):
+        return (
+            Evidence(
+                f"{context.scope}|outside", Completeness.MISSING,
+                "which projects outside this scan belong to your organization",
+                "scan the organization",
+            ),
+        )  # fmt: skip
     return tuple(
         e
         for kind in (FOLDER, PROJECT)

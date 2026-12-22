@@ -1,7 +1,7 @@
 """Read one data type from the service that owns it, without Asset Inventory."""
 
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import quote
@@ -62,12 +62,29 @@ class Known:
         self._lock = threading.Lock()
         self._ids: dict[str, str] = {}
         self._on: dict[str, frozenset[str] | None] = {}
+        self._blocked: dict[str, Exception] = {}  # by a security policy, so never asked again
+
+    def learn(self, ids: Mapping[str, str]) -> None:
+        """IDs that the scan already knows from the folder walk."""
+        with self._lock:
+            self._ids.update({scope: name for scope, name in ids.items() if name})
+
+    def _ask(self, scope: str, method: str, **params: Any) -> dict[str, Any]:
+        api, _, name = method.partition(":")
+        if method + scope in self._blocked:
+            raise self._blocked[method + scope]
+        try:
+            return self._google.call(api, name, **params)
+        except Exception as error:
+            if classify(error).kind is ErrorKind.POLICY_BLOCK:
+                self._blocked[method + scope] = error
+            raise
 
     def project_id(self, scope: str) -> str:
         with self._lock:
             if scope not in self._ids:
                 try:
-                    node = self._google.call(CRM, "projects.get", name=scope)
+                    node = self._ask(scope, f"{CRM}:projects.get", name=scope)
                 except Exception as error:
                     if classify(error).kind not in (ErrorKind.DENIED, ErrorKind.API_OFF):
                         raise
@@ -88,8 +105,8 @@ class Known:
         while True:
             more = {"pageToken": token} if token else {}
             try:
-                answer = self._google.call(
-                    "serviceusage.v1", "services.list", parent=scope, pageSize=200,
+                answer = self._ask(
+                    scope, "serviceusage.v1:services.list", parent=scope, pageSize=200,
                     filter="state:ENABLED", **more,
                 )  # fmt: skip
             except Exception as error:

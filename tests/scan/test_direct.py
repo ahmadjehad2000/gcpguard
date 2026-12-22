@@ -414,3 +414,14 @@ def test_policies_keep_the_number_that_google_uses_in_their_names() -> None:
     )
     found, _ = read(google, "orgpolicy.googleapis.com/Policy")
     assert found[0].name == f"//orgpolicy.googleapis.com/{P}/policies/iam.x"
+
+
+def test_a_blocked_project_is_never_asked_a_second_time() -> None:
+    google = FakeGoogle({("projects.get", P): http(403, "SECURITY_POLICY_VIOLATED")})
+    known = Known(google)
+    for _ in range(3):
+        with pytest.raises(type(http(403))):
+            known.project_id(P)
+    assert len(google.calls) == 1
+    known.learn({P: "shop"})
+    assert known.project_id(P) == "shop"

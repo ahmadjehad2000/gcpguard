@@ -597,3 +597,13 @@ def test_a_conditional_grant_on_a_topic_gets_advice_instead_of_a_broken_command(
     assert _remove_grant(values)[1].startswith("gcloud pubsub topics")
     _, command, _, _, advice = _remove_grant({**values, "grant_condition": "request.time < x"})
     assert not command and "Open the permissions" in advice
+
+
+def test_a_sink_to_another_project_says_why_a_part_cannot_judge_it(tmp_path: Path) -> None:
+    check = CHECKS["logging.sink_outside"]
+    data = {"destination": "pubsub.googleapis.com/projects/elsewhere/topics/t"}
+    context = build(tmp_path, check, {"data": data})
+    context.scope = "projects/3"
+    [result] = [r for r in run_check(check, context) if r.resource.name.endswith("/r0")]
+    assert result.status is U
+    assert next(g.missing for g in result.gaps).startswith("which projects outside this scan")

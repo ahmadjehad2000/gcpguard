@@ -1,6 +1,7 @@
 """A small, complete Google Cloud in memory. It can also misbehave on purpose."""
 
 import random
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -64,8 +65,8 @@ class FakeCloud:
             method.endswith("getIamPolicy") and method not in TYPE_OF_METHOD
         ):
             kind = "IAM"
-        if scope.isdigit():
-            scope = f"projects/{scope}"
+        # A project can be named by its number or by its ID, as at Google.
+        scope = re.sub(r"^(?:projects/)?(?:id-)?(\d+)(?=/|$)", r"projects/\1", scope)
         self.calls.append((method, kind, scope))
         self.before(method, kind, scope, str(params.get("pageToken", "")))
         return self.after(self._answer(method, scope, kinds[0], params))
@@ -119,7 +120,6 @@ class FakeCloud:
             ]
             return self._pages(want, found, params)
         if method in ("projects.get", "folders.get"):
-            scope = scope.replace("projects/id-", "projects/")  # people use the ID
             return {"name": scope, "parent": self.parents[scope]} | (
                 {"projectId": f"id-{scope.split('/')[1]}"} if scope.startswith("projects") else {}
             )

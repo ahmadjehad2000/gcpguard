@@ -5,6 +5,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from gcpguard.scan.direct import Known
 from gcpguard.scan.engine import Engine, Outcome
 from gcpguard.scan.google import Caller
 from gcpguard.scan.hierarchy import (
@@ -155,11 +156,13 @@ async def scan(
     """Start or continue the scan in this snapshot."""
     scope = snapshot.get_meta("scope")
     tree = Hierarchy(snapshot)
-    routes = all_routes(google)
+    known = Known(google)
+    routes = all_routes(google, known)
     expand = Expander(snapshot, tree)
     # The hierarchy comes first, because splitting a scope needs to know what is below it.
     for units in (first_units(scope), main_units(scope, types)):
         snapshot.add_units(units)
+        known.learn(tree.projects())
         engine = Engine(snapshot, routes, split=tree.split, expand=expand, **engine_options)
         if control is not None:
             control.attach(engine)

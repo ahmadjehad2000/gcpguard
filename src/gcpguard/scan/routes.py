@@ -341,8 +341,8 @@ class OrganizationOnlyRoute:
         )
 
 
-def all_routes(google: Caller) -> Sequence[Route]:
-    known = Known(google)
+def all_routes(google: Caller, known: Known | None = None) -> Sequence[Route]:
+    known = known or Known(google)
     return [
         InventoryRoute(google),
         *(DirectRoute(google, spec, known) for spec in DIRECT),
