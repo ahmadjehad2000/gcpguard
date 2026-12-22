@@ -2,7 +2,17 @@
 
 from importlib import import_module
 
-_MODULES = ("data", "gke", "governance", "network", "serverless", "supply")
+_MODULES = (
+    "balancing",
+    "data",
+    "gke",
+    "governance",
+    "lifecycle",
+    "network",
+    "platforms",
+    "serverless",
+    "supply",
+)
 
 
 def load() -> None:

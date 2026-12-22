@@ -68,7 +68,8 @@ async def test_every_page_in_every_size(
             await pilot.press("t")
         for page in PAGES:
             await pilot.press(str(page.number))
-            await until(pilot, lambda: "Quit" in screen_text(app).splitlines()[-1])
+            wanted = (page.label, "Quit")
+            await until(pilot, lambda w=wanted: all(x in screen_text(app) for x in w))
             text = screen_text(app)
             lines = text.splitlines()
             assert len(lines) == size[1] and page.label in text

@@ -1,5 +1,6 @@
 """Build a snapshot from the short notation in cases.yaml."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from gcpguard.scan.routes import ORGANIZATION
 from gcpguard.store import Asset, Snapshot, Unit, UnitState
 
 ORG = "organizations/1"
+NOW = datetime(2027, 1, 10, tzinfo=UTC)
 KEYS = {"data", "name", "project", "with", "unread", "domain", "constraint"}
 RULES = {
     "enforce": [{"enforce": True}],
@@ -60,7 +62,7 @@ class World:
                 )
             else:
                 save(unit, self.assets.get(key, []))
-        return Context(self.snap, **options)
+        return Context(self.snap, now=NOW, **options)
 
 
 def build(folder: Path, check: Check, raw: dict[str, Any]) -> Context:

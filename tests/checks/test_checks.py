@@ -85,3 +85,12 @@ def test_mistakes_in_the_catalogue_are_explained(change: dict[str, Any], words: 
     parse_check(GOOD)
     with pytest.raises(CheckError, match=words):
         parse_check(GOOD | change)
+
+
+def test_the_list_of_checks_in_the_documentation_is_current() -> None:
+    root = HERE.parent.parent
+    sys.path.insert(0, str(root / "tools"))
+    from list_checks import text
+
+    written = (root / "docs" / "checks.md").read_text(encoding="utf-8")
+    assert written == text(), "run: uv run python tools/list_checks.py"

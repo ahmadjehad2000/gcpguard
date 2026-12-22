@@ -351,3 +351,323 @@ orgpolicy.external_ips: *list
 orgpolicy.sql_public_ip: *boolean
 orgpolicy.sql_networks: *boolean
 orgpolicy.run_ingress: *list
+
+# --- Tier 2. The tests run on 2027-01-10.
+
+gke.no_network_policy:
+  pass: [{networkPolicy: {enabled: true}}, {networkConfig: {datapathProvider: ADVANCED_DATAPATH}}]
+  fail: [{networkPolicy: {}}, {networkConfig: {datapathProvider: LEGACY_DATAPATH}}]
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.secrets_plain:
+  pass: [{databaseEncryption: {state: ENCRYPTED}}, {databaseEncryption: {state: ALL_OBJECTS_ENCRYPTION_ENABLED}}]
+  fail: [{databaseEncryption: {state: DECRYPTED}}, {nodePools: []}]
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.logs_off:
+  pass: [{loggingConfig: {componentConfig: {enableComponents: [SYSTEM_COMPONENTS]}}}, {loggingService: logging.googleapis.com/kubernetes}]
+  fail: [{loggingConfig: {componentConfig: {}}}, {loggingService: none}]
+  unknown: {nodePools: []}
+gke.no_release_channel:
+  pass: {releaseChannel: {channel: REGULAR}}
+  fail: [{releaseChannel: {channel: UNSPECIFIED}}, {releaseChannel: {}}, {nodePools: []}]
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.no_binary_authorization:
+  pass: {binaryAuthorization: {evaluationMode: PROJECT_SINGLETON_POLICY_ENFORCE}}
+  fail: [{binaryAuthorization: {evaluationMode: DISABLED}}, {binaryAuthorization: {}}]
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.shielded_nodes_off:
+  pass: {shieldedNodes: {enabled: true}}
+  fail: [{shieldedNodes: {enabled: false}}, {shieldedNodes: {}}]
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.alpha_cluster:
+  pass: {nodePools: []}
+  fail: {enableKubernetesAlpha: true}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.auto_upgrade_off:
+  pass: {nodePools: [{management: {autoUpgrade: true}}]}
+  fail: {nodePools: [{management: {autoUpgrade: true}}, {management: {}}]}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.auto_repair_off:
+  pass: {nodePools: [{management: {autoRepair: true}}]}
+  fail: {nodePools: [{management: {}}]}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.secure_boot_off:
+  pass: {nodePools: [{config: {shieldedInstanceConfig: {enableSecureBoot: true}}}]}
+  fail: {nodePools: [{config: {shieldedInstanceConfig: {enableIntegrityMonitoring: true}}}]}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+functions.old_runtime:
+  pass: {buildConfig: {runtime: python312}}
+  fail: [{buildConfig: {runtime: nodejs16}}, {buildConfig: {runtime: php82}}]
+  unknown: {buildConfig: {runtime: cobol85}}
+
+network.firewall_logs_off:
+  pass: {logConfig: {enable: true}}
+  fail: [{logConfig: {enable: false}}, {logConfig: {}}, {name: a}]
+  unknown: {unread: [compute.googleapis.com/Firewall]}
+network.nat_logs_off:
+  pass: {nats: [{name: a, logConfig: {enable: true}}]}
+  fail: {nats: [{name: a, logConfig: {enable: true}}, {name: b}]}
+  unknown: {unread: [compute.googleapis.com/Router]}
+network.old_vpn:
+  pass: {ikeVersion: 2}
+  fail: {ikeVersion: 1}
+  unknown: {name: a}
+network.packet_mirroring:
+  pass: {enable: "FALSE"}
+  fail: [{enable: "TRUE"}, {name: a}]
+  unknown: {unread: [compute.googleapis.com/PacketMirroring]}
+network.google_access_off:
+  pass: {purpose: PRIVATE, privateIpGoogleAccess: true}
+  fail: [{purpose: PRIVATE}, {privateIpGoogleAccess: false}]
+  unknown: {unread: [compute.googleapis.com/Subnetwork]}
+
+balancing.old_tls:
+  pass:
+    data: {sslPolicy: "https://www.googleapis.com/compute/v1/projects/p/global/sslPolicies/new"}
+    with: [{type: compute.googleapis.com/SslPolicy, name: //compute.googleapis.com/projects/p/global/sslPolicies/new, data: {minTlsVersion: TLS_1_2}}]
+  fail:
+    - {name: a}
+    - data: {sslPolicy: "https://www.googleapis.com/compute/v1/projects/p/global/sslPolicies/old"}
+      with: [{type: compute.googleapis.com/SslPolicy, name: //compute.googleapis.com/projects/p/global/sslPolicies/old, data: {}}]
+  unknown:
+    data: {sslPolicy: "https://www.googleapis.com/compute/v1/projects/p/global/sslPolicies/lost"}
+    unread: [compute.googleapis.com/SslPolicy]
+balancing.no_redirect:
+  pass:
+    data: {urlMap: "https://www.googleapis.com/compute/v1/projects/p/global/urlMaps/m"}
+    with: [{type: compute.googleapis.com/UrlMap, name: //compute.googleapis.com/projects/p/global/urlMaps/m, data: {defaultUrlRedirect: {httpsRedirect: true}}}]
+  fail:
+    - data: {urlMap: "https://www.googleapis.com/compute/v1/projects/p/global/urlMaps/m"}
+      with: [{type: compute.googleapis.com/UrlMap, name: //compute.googleapis.com/projects/p/global/urlMaps/m, data: {defaultService: x}}]
+    - data: {urlMap: "https://www.googleapis.com/compute/v1/projects/p/global/urlMaps/m"}
+      with: [{type: compute.googleapis.com/UrlMap, name: //compute.googleapis.com/projects/p/global/urlMaps/m, data: {defaultUrlRedirect: {httpsRedirect: true}, pathMatchers: [{defaultUrlRedirect: {httpsRedirect: true}, pathRules: [{service: x}]}]}}]
+  unknown: {data: {urlMap: "https://www.googleapis.com/compute/v1/projects/p/global/urlMaps/m"}, unread: [compute.googleapis.com/UrlMap]}
+balancing.no_armor:
+  pass: {loadBalancingScheme: EXTERNAL_MANAGED, protocol: HTTPS, securityPolicy: "projects/p/global/securityPolicies/s"}
+  fail: [{loadBalancingScheme: EXTERNAL, protocol: HTTP}, {protocol: HTTPS}]
+  unknown: {unread: [compute.googleapis.com/BackendService]}
+balancing.certificate_ends:
+  pass: [{type: SELF_MANAGED, expireTime: "2027-06-01T00:00:00.000-07:00"}, {type: MANAGED, managed: {status: ACTIVE}, expireTime: "2027-01-15T00:00:00Z"}]
+  fail: [{type: SELF_MANAGED, expireTime: "2027-02-01T00:00:00Z"}, {type: SELF_MANAGED, expireTime: "2026-01-01T00:00:00Z"}, {type: MANAGED, managed: {status: RENEWAL_FAILED}}]
+  unknown: {type: SELF_MANAGED}
+certificates.certificate_ends:
+  pass: {expireTime: "2027-06-01T00:00:00Z"}
+  fail: {expireTime: "2027-01-20T00:00:00Z"}
+  unknown: {name: a}
+compute.template_public_ip:
+  pass: {properties: {networkInterfaces: [{network: n}]}}
+  fail: {properties: {networkInterfaces: [{network: n, accessConfigs: [{type: ONE_TO_ONE_NAT}]}]}}
+  unknown: {unread: [compute.googleapis.com/InstanceTemplate]}
+storage.open_cors:
+  pass: [{name: a}, {cors: [{origin: ["https://a.test"]}]}]
+  fail: {cors: [{origin: ["https://a.test"]}, {origin: ["*"]}]}
+  unknown: {unread: [storage.googleapis.com/Bucket]}
+storage.old_hmac_key:
+  pass: {state: ACTIVE, timeCreated: "2026-12-01T00:00:00Z"}
+  fail: {state: ACTIVE, timeCreated: "2026-01-01T00:00:00Z"}
+  unknown: {state: ACTIVE}
+
+sql.no_recovery:
+  pass:
+    - {databaseVersion: POSTGRES_16, settings: {backupConfiguration: {pointInTimeRecoveryEnabled: true}}}
+    - {databaseVersion: MYSQL_8_4, settings: {backupConfiguration: {binaryLogEnabled: true}}}
+  fail: [{databaseVersion: POSTGRES_16, settings: {backupConfiguration: {binaryLogEnabled: true}}}, {settings: {}}]
+  unknown: {unread: [sqladmin.googleapis.com/Instance]}
+sql.no_password_policy:
+  pass: {databaseVersion: POSTGRES_16, settings: {passwordValidationPolicy: {enablePasswordPolicy: true}}}
+  fail: {databaseVersion: POSTGRES_16, settings: {}}
+  unknown: {unread: [sqladmin.googleapis.com/Instance]}
+sql.old_version:
+  pass: [{databaseVersion: MYSQL_8_4}, {databaseVersion: POSTGRES_14}, {databaseVersion: SQLSERVER_2022_WEB}]
+  fail: [{databaseVersion: MYSQL_5_7}, {databaseVersion: MYSQL_8_0_36}, {databaseVersion: SQLSERVER_2017_WEB}, {databaseVersion: POSTGRES_9_6}]
+  unknown: [{databaseVersion: ORACLE_99}, {name: a}]
+alloydb.plain_connections:
+  pass: {clientConnectionConfig: {sslConfig: {sslMode: ENCRYPTED_ONLY}}}
+  fail: {clientConnectionConfig: {sslConfig: {sslMode: ALLOW_UNENCRYPTED_AND_ENCRYPTED}}}
+  unknown: {clientConnectionConfig: {}}
+alloydb.no_backups:
+  pass: [{automatedBackupPolicy: {enabled: true}}, {name: a}]
+  fail: {automatedBackupPolicy: {enabled: false}}
+  unknown: {unread: [alloydb.googleapis.com/Cluster]}
+spanner.no_drop_protection:
+  pass: {enableDropProtection: true}
+  fail: [{enableDropProtection: false}, {name: a}]
+  unknown: {unread: [spanner.googleapis.com/Database]}
+spanner.no_backups:
+  pass: {defaultBackupScheduleType: AUTOMATIC}
+  fail: {defaultBackupScheduleType: NONE}
+  unknown: {name: a}
+firestore.no_delete_protection:
+  pass: {deleteProtectionState: DELETE_PROTECTION_ENABLED}
+  fail: [{deleteProtectionState: DELETE_PROTECTION_DISABLED}, {name: a}]
+  unknown: {unread: [firestore.googleapis.com/Database]}
+firestore.no_recovery:
+  pass: {pointInTimeRecoveryEnablement: POINT_IN_TIME_RECOVERY_ENABLED}
+  fail: {pointInTimeRecoveryEnablement: POINT_IN_TIME_RECOVERY_DISABLED}
+  unknown: {unread: [firestore.googleapis.com/Database]}
+bigtable.no_delete_protection:
+  pass: {deletionProtection: true}
+  fail: {name: a}
+  unknown: {unread: [bigtableadmin.googleapis.com/Table]}
+bigtable.no_backups:
+  pass: {automatedBackupPolicy: {retentionPeriod: 259200s}}
+  fail: {name: a}
+  unknown: {unread: [bigtableadmin.googleapis.com/Table]}
+redis.plain_connections:
+  pass: {transitEncryptionMode: SERVER_AUTHENTICATION}
+  fail: [{transitEncryptionMode: DISABLED}, {name: a}]
+  unknown: {unread: [redis.googleapis.com/Instance]}
+redis_cluster.plain_connections:
+  pass: {transitEncryptionMode: TRANSIT_ENCRYPTION_MODE_SERVER_AUTHENTICATION}
+  fail: {transitEncryptionMode: TRANSIT_ENCRYPTION_MODE_DISABLED}
+  unknown: {unread: [redis.googleapis.com/Cluster]}
+valkey.plain_connections:
+  pass: {transitEncryptionMode: SERVER_AUTHENTICATION}
+  fail: {transitEncryptionMode: TRANSIT_ENCRYPTION_DISABLED}
+  unknown: {unread: [memorystore.googleapis.com/Instance]}
+
+pubsub.plain_http:
+  pass: {pushConfig: {pushEndpoint: "https://a.test"}}
+  fail: {pushConfig: {pushEndpoint: "HTTP://a.test"}}
+  unknown: {unread: [pubsub.googleapis.com/Subscription]}
+scheduler.plain_http:
+  pass: {httpTarget: {uri: "https://a.test"}}
+  fail: {httpTarget: {uri: "http://a.test"}}
+  unknown: {unread: [cloudscheduler.googleapis.com/Job]}
+scheduler.no_identity:
+  pass: [{httpTarget: {uri: "https://a.test", oidcToken: {serviceAccountEmail: a@p.iam.gserviceaccount.com}}}, {httpTarget: {uri: "https://a.test", oauthToken: {serviceAccountEmail: a@p.iam.gserviceaccount.com}}}]
+  fail: {httpTarget: {uri: "https://a.test"}}
+  unknown: {unread: [cloudscheduler.googleapis.com/Job]}
+kms.short_destroy_delay:
+  pass: {destroyScheduledDuration: 2592000s}
+  fail: {destroyScheduledDuration: 86400s}
+  unknown: [{name: a}, {destroyScheduledDuration: soon}]
+artifact.scanning_off:
+  pass: {format: DOCKER, vulnerabilityScanningConfig: {enablementState: SCANNING_ACTIVE}}
+  fail: {format: DOCKER, vulnerabilityScanningConfig: {enablementState: SCANNING_DISABLED}}
+  unknown: {format: DOCKER}
+artifact.mutable_tags:
+  pass: {format: DOCKER, dockerConfig: {immutableTags: true}}
+  fail: {format: DOCKER, mode: STANDARD_REPOSITORY}
+  unknown: {unread: [artifactregistry.googleapis.com/Repository]}
+build.public_workers:
+  pass: {privatePoolV1Config: {networkConfig: {egressOption: NO_PUBLIC_EGRESS}}}
+  fail: [{privatePoolV1Config: {networkConfig: {egressOption: PUBLIC_EGRESS}}}, {privatePoolV1Config: {}}]
+  unknown: {unread: [cloudbuild.googleapis.com/WorkerPool]}
+logging.short_retention:
+  pass: {retentionDays: 400}
+  fail: [{retentionDays: 30}, {name: a}]
+  unknown: {unread: [logging.googleapis.com/LogBucket]}
+dns.dangling:
+  pass:
+    - {name: www.x.test., type: CNAME, rrdatas: [other.test.]}
+    - data: {name: www.x.test., type: CNAME, rrdatas: [c.storage.googleapis.com.]}
+      with: [{type: storage.googleapis.com/Bucket, name: //storage.googleapis.com/www.x.test, data: {}}]
+    - data: {name: api.x.test., type: CNAME, rrdatas: [shop-abc-ew.a.run.app.]}
+      with: [{type: run.googleapis.com/Service, data: {uri: "https://shop-abc-ew.a.run.app"}}]
+  fail:
+    - {name: www.x.test., type: CNAME, rrdatas: [c.storage.googleapis.com.]}
+    - {name: api.x.test., type: CNAME, rrdatas: [gone-abc-ew.a.run.app.]}
+    - {name: fn.x.test., type: CNAME, rrdatas: [europe-west1-p.cloudfunctions.net.]}
+  unknown:
+    data: {name: www.x.test., type: CNAME, rrdatas: [c.storage.googleapis.com.]}
+    unread: [storage.googleapis.com/Bucket]
+
+appengine.secret_in_variables:
+  pass: {envVariables: {MODE: fast}}
+  fail: {envVariables: {API_TOKEN: abcdef}}
+  unknown: {unread: [appengine.googleapis.com/Version]}
+appengine.plain_http:
+  pass: {handlers: [{securityLevel: SECURE_ALWAYS}]}
+  fail: {handlers: [{securityLevel: SECURE_ALWAYS}, {securityLevel: SECURE_OPTIONAL}]}
+  unknown: {name: a}
+appengine.default_account:
+  pass: {serviceAccount: app@p.iam.gserviceaccount.com}
+  fail: [{serviceAccount: p@appspot.gserviceaccount.com}, {name: a}]
+  unknown: {unread: [appengine.googleapis.com/Version]}
+composer.secret_in_variables:
+  pass: {config: {softwareConfig: {envVariables: {MODE: fast}}}}
+  fail: {config: {softwareConfig: {envVariables: {DB_PASSWORD: hunter2!}}}}
+  unknown: {unread: [composer.googleapis.com/Environment]}
+composer.open_airflow:
+  pass: {config: {webServerNetworkAccessControl: {allowedIpRanges: [{value: 203.0.113.0/24}]}}}
+  fail: [{config: {webServerNetworkAccessControl: {allowedIpRanges: [{value: 0.0.0.0/0}]}}}, {config: {}}]
+  unknown: {unread: [composer.googleapis.com/Environment]}
+composer.public_ip:
+  pass: {config: {privateEnvironmentConfig: {enablePrivateEnvironment: true}}}
+  fail: {config: {privateEnvironmentConfig: {}}}
+  unknown: {unread: [composer.googleapis.com/Environment]}
+composer.default_account:
+  pass: {config: {nodeConfig: {serviceAccount: c@p.iam.gserviceaccount.com}}}
+  fail: {config: {nodeConfig: {serviceAccount: 7-compute@developer.gserviceaccount.com}}}
+  unknown: {unread: [composer.googleapis.com/Environment]}
+dataproc.public_ip:
+  pass: {config: {gceClusterConfig: {internalIpOnly: true}}}
+  fail: {config: {gceClusterConfig: {}}}
+  unknown: {unread: [dataproc.googleapis.com/Cluster]}
+dataproc.default_account:
+  pass: {config: {gceClusterConfig: {serviceAccount: d@p.iam.gserviceaccount.com}}}
+  fail: {config: {gceClusterConfig: {}}}
+  unknown: {unread: [dataproc.googleapis.com/Cluster]}
+dataflow.public_ip:
+  pass: {currentState: JOB_STATE_RUNNING, environment: {workerPools: [{ipConfiguration: WORKER_IP_PRIVATE}]}}
+  fail: {currentState: JOB_STATE_RUNNING, environment: {workerPools: [{}]}}
+  unknown: {currentState: JOB_STATE_RUNNING}
+dataflow.default_account:
+  pass: {currentState: JOB_STATE_RUNNING, environment: {serviceAccountEmail: f@p.iam.gserviceaccount.com}}
+  fail: {currentState: JOB_STATE_RUNNING, environment: {}}
+  unknown: {unread: [dataflow.googleapis.com/Job]}
+vertex.notebook_default_account:
+  pass: {gceSetup: {serviceAccounts: [{email: n@p.iam.gserviceaccount.com}]}}
+  fail: [{gceSetup: {serviceAccounts: [{email: 7-compute@developer.gserviceaccount.com}]}}, {gceSetup: {}}]
+  unknown: {unread: [notebooks.googleapis.com/Instance]}
+vertex.notebook_internet:
+  pass: {networkSpec: {}}
+  fail: {networkSpec: {enableInternetAccess: true}}
+  unknown: {unread: [aiplatform.googleapis.com/NotebookRuntimeTemplate]}
+vertex.shell_in_training:
+  pass: {state: JOB_STATE_RUNNING, jobSpec: {}}
+  fail: {state: JOB_STATE_RUNNING, jobSpec: {enableWebAccess: true}}
+  unknown: {unread: [aiplatform.googleapis.com/CustomJob]}
+looker.public_ip:
+  pass: {privateIpEnabled: true}
+  fail: {publicIpEnabled: true}
+  unknown: {unread: [looker.googleapis.com/Instance]}
+workstations.public_ip:
+  pass: {host: {gceInstance: {disablePublicIpAddresses: true}}}
+  fail: {host: {gceInstance: {}}}
+  unknown: {unread: [workstations.googleapis.com/WorkstationConfig]}
+workstations.default_account:
+  pass: {host: {gceInstance: {serviceAccount: w@p.iam.gserviceaccount.com}}}
+  fail: {host: {gceInstance: {}}}
+  unknown: {unread: [workstations.googleapis.com/WorkstationConfig]}
+
+vpcsc.dry_run_only:
+  pass: {status: {restrictedServices: [storage.googleapis.com]}, spec: {restrictedServices: [storage.googleapis.com]}}
+  fail: {spec: {restrictedServices: [storage.googleapis.com]}, useExplicitDryRunSpec: true}
+  unknown: {unread: [identity.accesscontextmanager.googleapis.com/ServicePerimeter]}
+vpcsc.nothing_protected:
+  pass: {status: {restrictedServices: [storage.googleapis.com]}}
+  fail: {status: {resources: [projects/3]}}
+  unknown: {unread: [identity.accesscontextmanager.googleapis.com/ServicePerimeter]}
+binauthz.allows_all:
+  pass: {defaultAdmissionRule: {evaluationMode: REQUIRE_ATTESTATION}}
+  fail: {defaultAdmissionRule: {evaluationMode: ALWAYS_ALLOW}}
+  unknown: {defaultAdmissionRule: {}}
+privateca.no_limits:
+  pass: {issuancePolicy: {identityConstraints: {allowSubjectPassthrough: false, celExpression: {expression: x}}}}
+  fail: [{tier: DEVOPS}, {issuancePolicy: {baselineValues: {x: y}}}]
+  unknown: {unread: [privateca.googleapis.com/CaPool]}
+orgpolicy.os_login: *boolean
+orgpolicy.default_network: *boolean
+orgpolicy.serial_port: *boolean
+orgpolicy.shielded_vm: *boolean
+orgpolicy.tls_versions: *list
+orgpolicy.locations: *list
+dataproc.secret_in_settings:
+  pass: {config: {gceClusterConfig: {metadata: {mode: fast}}, softwareConfig: {properties: {"spark:x": "1"}}}}
+  fail: [{config: {gceClusterConfig: {metadata: {db_password: hunter2!}}}}, {config: {softwareConfig: {properties: {"hive:javax.jdo.option.ConnectionPassword": hunter2!}}}}]
+  unknown: {unread: [dataproc.googleapis.com/Cluster]}
+dataflow.secret_in_options:
+  pass: {environment: {sdkPipelineOptions: {options: {runner: DataflowRunner}}}}
+  fail: {environment: {sdkPipelineOptions: {options: {apiKey: abcdef}}}}
+  unknown: {unread: [dataflow.googleapis.com/Job]}

@@ -874,3 +874,1117 @@
   reason: Any developer can publish a service without a load balancer.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: New deployments with public ingress fail.
+
+# ---------------------------------------------------------------- Tier 2: recommended
+
+- id: gke.no_network_policy
+  tier: 2
+  severity: medium
+  type: container.googleapis.com/Cluster
+  function: gke.no_network_policy
+  schema:
+  - container.v1:Cluster.networkPolicy.enabled
+  - container.v1:Cluster.networkConfig.datapathProvider
+  finding: Pods can talk to each other without limits
+  reason: One broken pod can reach every other one.
+  fix: gcloud container clusters update {name} --location={location} --project={project} --enable-network-policy
+  warning: Nodes are recreated. Dataplane V2 has this built in, but only for new clusters.
+
+- id: gke.secrets_plain
+  tier: 2
+  severity: medium
+  type: container.googleapis.com/Cluster
+  function: gke.secrets_plain
+  schema:
+  - container.v1:Cluster.databaseEncryption.state
+  finding: Kubernetes secrets are not encrypted with your own key
+  reason: Anyone who reads the cluster database also reads the secrets.
+  fix: gcloud container clusters update {name} --location={location} --project={project} --database-encryption-key={your_key}
+  warning: Do not delete the key later, or the cluster is lost.
+
+- id: gke.logs_off
+  tier: 2
+  severity: high
+  type: container.googleapis.com/Cluster
+  function: gke.logs_off
+  schema:
+  - container.v1:Cluster.loggingConfig.componentConfig.enableComponents
+  - container.v1:Cluster.loggingService
+  finding: The cluster writes no system logs
+  reason: An attack on the cluster leaves no trace.
+  fix: gcloud container clusters update {name} --location={location} --project={project} --logging=SYSTEM,WORKLOAD
+  warning: Storing logs costs money.
+
+- id: gke.no_release_channel
+  tier: 2
+  severity: medium
+  type: container.googleapis.com/Cluster
+  field: releaseChannel.channel
+  op: in
+  value:
+  - UNSPECIFIED
+  missing: fail
+  schema:
+  - container.v1:Cluster.releaseChannel.channel
+  finding: The cluster is in no release channel
+  reason: Security updates then depend on somebody remembering them.
+  fix: gcloud container clusters update {name} --location={location} --project={project} --release-channel=regular
+  warning: Google then updates the cluster in your maintenance window.
+
+- id: gke.no_binary_authorization
+  tier: 2
+  severity: medium
+  type: container.googleapis.com/Cluster
+  field: binaryAuthorization.evaluationMode
+  op: in
+  value:
+  - DISABLED
+  - EVALUATION_MODE_UNSPECIFIED
+  missing: fail
+  schema:
+  - container.v1:Cluster.binaryAuthorization.evaluationMode
+  finding: The cluster runs images from anywhere
+  reason: Nothing checks who built an image.
+  fix: gcloud container clusters update {name} --location={location} --project={project} --binauthz-evaluation-mode=PROJECT_SINGLETON_POLICY_ENFORCE
+  warning: Images that the policy does not allow no longer start.
+
+- id: gke.shielded_nodes_off
+  tier: 2
+  severity: medium
+  type: container.googleapis.com/Cluster
+  field: shieldedNodes.enabled
+  op: is_false
+  missing: fail
+  schema:
+  - container.v1:Cluster.shieldedNodes.enabled
+  finding: Shielded nodes are off
+  reason: A stolen node identity can be used to join the cluster.
+  fix: gcloud container clusters update {name} --location={location} --project={project} --enable-shielded-nodes
+  warning: Nodes are recreated.
+
+- id: gke.alpha_cluster
+  tier: 2
+  severity: high
+  type: container.googleapis.com/Cluster
+  field: enableKubernetesAlpha
+  op: is_true
+  missing: pass
+  schema:
+  - container.v1:Cluster.enableKubernetesAlpha
+  finding: This is an alpha cluster
+  reason: It gets no security updates and is deleted after 30 days.
+  fix: gcloud container clusters create {your_new_cluster} --location={location} --project={project}
+  warning: Move the workloads to a normal cluster.
+
+- id: gke.auto_upgrade_off
+  tier: 2
+  severity: medium
+  type: container.googleapis.com/Cluster
+  field: nodePools[].management.autoUpgrade
+  op: is_false
+  missing: fail
+  schema:
+  - container.v1:Cluster.nodePools.management.autoUpgrade
+  finding: Nodes are not updated automatically
+  reason: Known flaws stay open.
+  fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location} --project={project}
+    --enable-autoupgrade
+  warning: Nodes are recreated from time to time.
+
+- id: gke.auto_repair_off
+  tier: 2
+  severity: low
+  type: container.googleapis.com/Cluster
+  field: nodePools[].management.autoRepair
+  op: is_false
+  missing: fail
+  schema:
+  - container.v1:Cluster.nodePools.management.autoRepair
+  finding: Broken nodes are not repaired automatically
+  reason: Workloads stay on nodes that no longer answer.
+  fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location} --project={project}
+    --enable-autorepair
+  warning: Nodes that fail are recreated.
+
+- id: gke.secure_boot_off
+  tier: 2
+  severity: low
+  type: container.googleapis.com/Cluster
+  field: nodePools[].config.shieldedInstanceConfig.enableSecureBoot
+  op: is_false
+  missing: fail
+  schema:
+  - container.v1:Cluster.nodePools.config.shieldedInstanceConfig.enableSecureBoot
+  finding: Nodes start without Secure Boot
+  reason: Changed system software is not noticed.
+  fix: gcloud container node-pools create {your_new_pool} --cluster={name} --location={location} --project={project}
+    --shielded-secure-boot
+  warning: Unsigned drivers, for example for some graphics cards, no longer load.
+
+- id: functions.old_runtime
+  tier: 2
+  severity: medium
+  type: cloudfunctions.googleapis.com/Function
+  function: lifecycle.runtime
+  args:
+    field: buildConfig.runtime
+  schema:
+  - cloudfunctions.v2:Function.buildConfig.runtime
+  finding: The function uses a runtime without support
+  reason: Flaws in the language are no longer fixed.
+  fix: gcloud functions deploy {name} --region={location} --project={project} --runtime={your_runtime}
+  warning: Test the code with the new version first.
+
+- id: network.firewall_logs_off
+  tier: 2
+  severity: low
+  type: compute.googleapis.com/Firewall
+  field: logConfig.enable
+  op: is_false
+  missing: fail
+  schema:
+  - compute.v1:Firewall.logConfig.enable
+  finding: A firewall rule keeps no log
+  reason: After an attack nobody can tell who connected.
+  fix: gcloud compute firewall-rules update {name} --project={project} --enable-logging
+  warning: Busy rules write many logs, which costs money.
+
+- id: network.nat_logs_off
+  tier: 2
+  severity: low
+  type: compute.googleapis.com/Router
+  function: network.nat_logging
+  schema:
+  - compute.v1:Router.nats.logConfig.enable
+  finding: A NAT gateway keeps no log
+  reason: Traffic that leaves cannot be traced to a machine.
+  fix: gcloud compute routers nats update {nat} --router={name} --region={location} --project={project}
+    --enable-logging
+  warning: Storing logs costs money.
+
+- id: network.old_vpn
+  tier: 2
+  severity: medium
+  type: compute.googleapis.com/VpnTunnel
+  field: ikeVersion
+  op: less_than
+  value: 2
+  missing: unknown
+  schema:
+  - compute.v1:VpnTunnel.ikeVersion
+  finding: A VPN tunnel uses IKE version 1
+  reason: The old protocol has known weaknesses.
+  fix: gcloud compute vpn-tunnels create {your_new_tunnel} --region={location} --project={project}
+    --ike-version=2
+  warning: Both sides must change at the same time.
+
+- id: network.packet_mirroring
+  tier: 2
+  severity: low
+  type: compute.googleapis.com/PacketMirroring
+  function: network.mirroring
+  schema:
+  - compute.v1:PacketMirroring.enable
+  finding: Traffic is copied to a collector
+  reason: Whoever reads the collector reads the traffic.
+  fix: gcloud compute packet-mirrorings update {name} --region={location} --project={project} --no-enable
+  warning: Security tools may need this copy. Ask the owner first.
+
+- id: network.google_access_off
+  tier: 2
+  severity: low
+  type: compute.googleapis.com/Subnetwork
+  function: network.private_google_access
+  schema:
+  - compute.v1:Subnetwork.privateIpGoogleAccess
+  - compute.v1:Subnetwork.purpose
+  finding: Private Google Access is off
+  reason: Machines then need public addresses to reach Google services.
+  fix: gcloud compute networks subnets update {name} --region={location} --project={project} --enable-private-ip-google-access
+  warning: None is known.
+
+- id: balancing.old_tls
+  tier: 2
+  severity: medium
+  cis: '3.9'
+  type: compute.googleapis.com/TargetHttpsProxy
+  function: balancing.old_tls
+  needs:
+  - compute.googleapis.com/SslPolicy
+  schema:
+  - compute.v1:TargetHttpsProxy.sslPolicy
+  - compute.v1:SslPolicy.minTlsVersion
+  finding: A load balancer accepts old encryption
+  reason: TLS 1.0 and 1.1 can be broken on the way.
+  fix: gcloud compute target-https-proxies update {name} --project={project} --ssl-policy={your_ssl_policy}
+  warning: Very old browsers and devices can no longer connect.
+
+- id: balancing.no_redirect
+  tier: 2
+  severity: medium
+  type: compute.googleapis.com/TargetHttpProxy
+  function: balancing.no_redirect
+  needs:
+  - compute.googleapis.com/UrlMap
+  schema:
+  - compute.v1:TargetHttpProxy.urlMap
+  - compute.v1:UrlMap.defaultUrlRedirect.httpsRedirect
+  - compute.v1:UrlMap.pathMatchers.defaultUrlRedirect.httpsRedirect
+  finding: A load balancer answers without encryption
+  reason: Passwords and cookies can be read on the way.
+  fix: gcloud compute url-maps import {your_url_map} --project={project} --source={your_redirect_file}
+  warning: Clients that cannot use HTTPS stop working.
+
+- id: balancing.no_armor
+  tier: 2
+  severity: medium
+  type: compute.googleapis.com/BackendService
+  function: balancing.no_armor
+  schema:
+  - compute.v1:BackendService.securityPolicy
+  - compute.v1:BackendService.loadBalancingScheme
+  - compute.v1:BackendService.protocol
+  finding: No Cloud Armor policy protects a public backend
+  reason: Attacks on the application reach it unfiltered.
+  fix: gcloud compute backend-services update {name} --global --project={project} --security-policy={your_policy}
+  warning: Start the policy in preview, or real visitors may be blocked.
+
+- id: balancing.certificate_ends
+  tier: 2
+  severity: high
+  type: compute.googleapis.com/SslCertificate
+  function: lifecycle.certificate
+  args:
+    days: 30
+  schema:
+  - compute.v1:SslCertificate.expireTime
+  - compute.v1:SslCertificate.type
+  - compute.v1:SslCertificate.managed.status
+  finding: A certificate ends within 30 days
+  reason: The site stops working for everyone when it ends.
+  fix: gcloud compute ssl-certificates create {your_new_certificate} --project={project} --domains={your_domain}
+  warning: Attach the new certificate before the old one ends.
+
+- id: certificates.certificate_ends
+  tier: 2
+  severity: high
+  type: certificatemanager.googleapis.com/Certificate
+  function: lifecycle.certificate
+  args:
+    days: 30
+  schema:
+  - certificatemanager.v1:Certificate.expireTime
+  - certificatemanager.v1:Certificate.managed
+  finding: A certificate in Certificate Manager ends within 30 days
+  reason: The site stops working for everyone when it ends.
+  fix: gcloud certificate-manager certificates update {name} --location={location} --project={project}
+    --certificate-file={your_file} --private-key-file={your_key_file}
+  warning: Check the new certificate with a test address first.
+
+- id: compute.template_public_ip
+  tier: 2
+  severity: medium
+  cis: '4.9'
+  type: compute.googleapis.com/InstanceTemplate
+  function: compute.template_public_ip
+  schema:
+  - compute.v1:InstanceTemplate.properties.networkInterfaces.accessConfigs
+  finding: An instance template gives machines public addresses
+  reason: Every new machine can be reached from the internet.
+  fix: gcloud compute instance-templates create {your_new_template} --project={project} --no-address
+  warning: Machines then need Cloud NAT to reach the internet.
+
+- id: storage.open_cors
+  tier: 2
+  severity: low
+  type: storage.googleapis.com/Bucket
+  field: cors[].origin
+  op: contains
+  value: '*'
+  missing: pass
+  schema:
+  - storage.v1:Bucket.cors.origin
+  finding: Every website may read this bucket from a browser
+  reason: A foreign page can use the access of its visitors.
+  fix: gcloud storage buckets update gs://{name} --cors-file={your_cors_file}
+  warning: List your own sites, or they stop working.
+
+- id: storage.old_hmac_key
+  tier: 2
+  severity: medium
+  type: storage.googleapis.com/HmacKey
+  function: storage.old_hmac_key
+  args:
+    days: 90
+  schema:
+  - storage.v1:HmacKeyMetadata.timeCreated
+  - storage.v1:HmacKeyMetadata.state
+  finding: A storage HMAC key is older than 90 days
+  reason: These keys never end, and are often forgotten in scripts.
+  fix: gcloud storage hmac update {name} --deactivate --project={project}
+  warning: Whatever uses this key stops working. It can be switched on again.
+
+- id: sql.no_recovery
+  tier: 2
+  severity: medium
+  type: sqladmin.googleapis.com/Instance
+  function: sql.recovery_off
+  schema:
+  - sqladmin.v1:DatabaseInstance.settings.backupConfiguration.pointInTimeRecoveryEnabled
+  - sqladmin.v1:DatabaseInstance.settings.backupConfiguration.binaryLogEnabled
+  - sqladmin.v1:DatabaseInstance.instanceType
+  finding: Point-in-time recovery is off
+  reason: After a mistake or an attack, a day of data can be lost.
+  fix: gcloud sql instances patch {name} --project={project} --enable-point-in-time-recovery
+  warning: The database can restart. MySQL uses --enable-bin-log instead.
+
+- id: sql.no_password_policy
+  tier: 2
+  severity: low
+  type: sqladmin.googleapis.com/Instance
+  function: sql.password_policy
+  schema:
+  - sqladmin.v1:DatabaseInstance.settings.passwordValidationPolicy.enablePasswordPolicy
+  finding: The database accepts weak passwords
+  reason: Weak passwords are guessed by machines.
+  fix: gcloud sql instances patch {name} --project={project} --enable-password-policy --password-policy-min-length=14
+  warning: Existing passwords stay as they are.
+
+- id: sql.old_version
+  tier: 2
+  severity: medium
+  type: sqladmin.googleapis.com/Instance
+  function: lifecycle.sql_version
+  schema:
+  - sqladmin.v1:DatabaseInstance.databaseVersion
+  finding: The database version is out of regular support
+  reason: Flaws are fixed late, or only for extra money.
+  fix: gcloud sql instances patch {name} --project={project} --database-version={your_version}
+  warning: Try the upgrade on a copy first. It cannot be undone.
+
+- id: alloydb.plain_connections
+  tier: 2
+  severity: medium
+  type: alloydb.googleapis.com/Instance
+  field: clientConnectionConfig.sslConfig.sslMode
+  op: in
+  value:
+  - ALLOW_UNENCRYPTED_AND_ENCRYPTED
+  - SSL_MODE_ALLOW
+  missing: unknown
+  schema:
+  - alloydb.v1:Instance.clientConnectionConfig.sslConfig.sslMode
+  finding: AlloyDB accepts connections without encryption
+  reason: Passwords and data can be read on the way.
+  fix: gcloud alloydb instances update {name} --cluster={cluster} --region={location} --project={project}
+    --ssl-mode=ENCRYPTED_ONLY
+  warning: Clients that do not use encryption lose access.
+
+- id: alloydb.no_backups
+  tier: 2
+  severity: high
+  type: alloydb.googleapis.com/Cluster
+  field: automatedBackupPolicy.enabled
+  op: is_false
+  missing: pass
+  schema:
+  - alloydb.v1:Cluster.automatedBackupPolicy.enabled
+  finding: AlloyDB makes no automatic backups
+  reason: Lost data cannot be restored.
+  fix: gcloud alloydb clusters update {name} --region={location} --project={project} --automated-backup-days-of-week=SUNDAY
+    --automated-backup-start-times=02:00
+  warning: Backups cost money.
+
+- id: spanner.no_drop_protection
+  tier: 2
+  severity: medium
+  type: spanner.googleapis.com/Database
+  field: enableDropProtection
+  op: is_false
+  missing: fail
+  schema:
+  - spanner.v1:Database.enableDropProtection
+  finding: A Spanner database can be deleted by accident
+  reason: One wrong command removes it.
+  fix: gcloud spanner databases update {name} --instance={instance} --project={project} --enable-drop-protection
+  warning: Scripts that delete databases must switch it off first.
+
+- id: spanner.no_backups
+  tier: 2
+  severity: medium
+  type: spanner.googleapis.com/Instance
+  field: defaultBackupScheduleType
+  op: in
+  value:
+  - NONE
+  missing: unknown
+  schema:
+  - spanner.v1:Instance.defaultBackupScheduleType
+  finding: New Spanner databases get no backup schedule
+  reason: Lost data cannot be restored.
+  fix: gcloud spanner instances update {name} --project={project} --default-backup-schedule-type=AUTOMATIC
+  warning: It counts for new databases. Add a schedule to the existing ones.
+
+- id: firestore.no_delete_protection
+  tier: 2
+  severity: medium
+  type: firestore.googleapis.com/Database
+  field: deleteProtectionState
+  op: not_equals
+  value: DELETE_PROTECTION_ENABLED
+  missing: fail
+  schema:
+  - firestore.v1:GoogleFirestoreAdminV1Database.deleteProtectionState
+  finding: A Firestore database can be deleted by accident
+  reason: One wrong command removes it.
+  fix: gcloud firestore databases update --database={name} --project={project} --delete-protection
+  warning: Scripts that delete databases must switch it off first.
+
+- id: firestore.no_recovery
+  tier: 2
+  severity: medium
+  type: firestore.googleapis.com/Database
+  field: pointInTimeRecoveryEnablement
+  op: not_equals
+  value: POINT_IN_TIME_RECOVERY_ENABLED
+  missing: fail
+  schema:
+  - firestore.v1:GoogleFirestoreAdminV1Database.pointInTimeRecoveryEnablement
+  finding: Firestore keeps no older versions of data
+  reason: A mistake cannot be undone.
+  fix: gcloud firestore databases update --database={name} --project={project} --enable-pitr
+  warning: Older versions use storage, which costs money.
+
+- id: bigtable.no_delete_protection
+  tier: 2
+  severity: medium
+  type: bigtableadmin.googleapis.com/Table
+  field: deletionProtection
+  op: is_false
+  missing: fail
+  schema:
+  - bigtableadmin.v2:Table.deletionProtection
+  finding: A Bigtable table can be deleted by accident
+  reason: One wrong command removes it.
+  fix: gcloud bigtable instances tables update {name} --instance={instance} --project={project} --deletion-protection
+  warning: Scripts that delete tables must switch it off first.
+
+- id: bigtable.no_backups
+  tier: 2
+  severity: medium
+  type: bigtableadmin.googleapis.com/Table
+  field: automatedBackupPolicy
+  op: is_empty
+  missing: fail
+  schema:
+  - bigtableadmin.v2:Table.automatedBackupPolicy
+  finding: A Bigtable table has no automatic backups
+  reason: Lost data cannot be restored.
+  fix: gcloud bigtable instances tables update {name} --instance={instance} --project={project} --enable-automated-backup
+  warning: Backups cost money.
+
+- id: redis.plain_connections
+  tier: 2
+  severity: medium
+  type: redis.googleapis.com/Instance
+  field: transitEncryptionMode
+  op: not_equals
+  value: SERVER_AUTHENTICATION
+  missing: fail
+  schema:
+  - redis.v1:Instance.transitEncryptionMode
+  finding: Redis traffic is not encrypted
+  reason: Data and passwords can be read inside the network.
+  fix: gcloud redis instances create {your_new_instance} --region={location} --project={project} --transit-encryption-mode=SERVER_AUTHENTICATION
+  warning: This can only be chosen when an instance is created.
+
+- id: redis_cluster.plain_connections
+  tier: 2
+  severity: medium
+  type: redis.googleapis.com/Cluster
+  field: transitEncryptionMode
+  op: not_equals
+  value: TRANSIT_ENCRYPTION_MODE_SERVER_AUTHENTICATION
+  missing: fail
+  schema:
+  - redis.v1:Cluster.transitEncryptionMode
+  finding: Redis cluster traffic is not encrypted
+  reason: Data and passwords can be read inside the network.
+  fix: gcloud redis clusters create {your_new_cluster} --region={location} --project={project} --network={your_network}
+    --transit-encryption-mode=server-authentication
+  warning: This can only be chosen when a cluster is created.
+
+- id: valkey.plain_connections
+  tier: 2
+  severity: medium
+  type: memorystore.googleapis.com/Instance
+  field: transitEncryptionMode
+  op: not_equals
+  value: SERVER_AUTHENTICATION
+  missing: fail
+  schema:
+  - memorystore.v1:Instance.transitEncryptionMode
+  finding: Valkey traffic is not encrypted
+  reason: Data and passwords can be read inside the network.
+  fix: gcloud memorystore instances create {your_new_instance} --location={location} --project={project}
+    --transit-encryption-mode=server-authentication
+  warning: This can only be chosen when an instance is created.
+
+- id: pubsub.plain_http
+  tier: 2
+  severity: high
+  type: pubsub.googleapis.com/Subscription
+  function: pubsub.plain_http
+  schema:
+  - pubsub.v1:Subscription.pushConfig.pushEndpoint
+  finding: Pub/Sub sends messages over plain HTTP
+  reason: Messages can be read and changed on the way.
+  fix: gcloud pubsub subscriptions update {name} --project={project} --push-endpoint={your_https_endpoint}
+  warning: The receiver must support HTTPS.
+
+- id: scheduler.plain_http
+  tier: 2
+  severity: high
+  type: cloudscheduler.googleapis.com/Job
+  function: scheduler.weak_target
+  args:
+    look_for: http
+  schema:
+  - cloudscheduler.v1:Job.httpTarget.uri
+  finding: A scheduled job calls a plain HTTP address
+  reason: The request can be read and changed on the way.
+  fix: gcloud scheduler jobs update http {name} --location={location} --project={project} --uri={your_https_address}
+  warning: The receiver must support HTTPS.
+
+- id: scheduler.no_identity
+  tier: 2
+  severity: medium
+  type: cloudscheduler.googleapis.com/Job
+  function: scheduler.weak_target
+  args:
+    look_for: identity
+  schema:
+  - cloudscheduler.v1:Job.httpTarget.oidcToken
+  - cloudscheduler.v1:Job.httpTarget.oauthToken
+  finding: A scheduled job calls without proof of who it is
+  reason: The receiver must then be open to everyone.
+  fix: gcloud scheduler jobs update http {name} --location={location} --project={project} --oidc-service-account-email={your_account}
+  warning: The account needs the right to call the receiver.
+
+- id: kms.short_destroy_delay
+  tier: 2
+  severity: medium
+  type: cloudkms.googleapis.com/CryptoKey
+  field: destroyScheduledDuration
+  op: shorter_than_seconds
+  value: 604800
+  missing: unknown
+  schema:
+  - cloudkms.v1:CryptoKey.destroyScheduledDuration
+  finding: A key is destroyed after less than 7 days
+  reason: A mistake or an attack destroys all data that needs the key, before anyone reacts.
+  fix: gcloud kms keys create {your_new_key} --keyring={keyRing} --location={location} --project={project}
+    --purpose=encryption --destroy-scheduled-duration=30d
+  warning: This can only be chosen when a key is created.
+
+- id: artifact.scanning_off
+  tier: 2
+  severity: medium
+  type: artifactregistry.googleapis.com/Repository
+  function: artifact.scanning_off
+  schema:
+  - artifactregistry.v1:Repository.vulnerabilityScanningConfig.enablementState
+  - artifactregistry.v1:Repository.format
+  finding: Images are not scanned for known flaws
+  reason: Nobody learns that an image in use is broken.
+  fix: gcloud artifacts repositories update {name} --location={location} --project={project} --allow-vulnerability-scanning
+  warning: Scanning costs money for each new image.
+
+- id: artifact.mutable_tags
+  tier: 2
+  severity: low
+  type: artifactregistry.googleapis.com/Repository
+  function: artifact.mutable_tags
+  schema:
+  - artifactregistry.v1:Repository.dockerConfig.immutableTags
+  - artifactregistry.v1:Repository.mode
+  finding: Image tags can be moved
+  reason: The same tag can suddenly mean other code.
+  fix: gcloud artifacts repositories update {name} --location={location} --project={project} --immutable-tags
+  warning: Pipelines that reuse a tag, like latest, fail.
+
+- id: build.public_workers
+  tier: 2
+  severity: low
+  type: cloudbuild.googleapis.com/WorkerPool
+  field: privatePoolV1Config.networkConfig.egressOption
+  op: not_equals
+  value: NO_PUBLIC_EGRESS
+  missing: fail
+  schema:
+  - cloudbuild.v1:WorkerPool.privatePoolV1Config.networkConfig.egressOption
+  finding: Build workers can reach the whole internet
+  reason: A bad package can send your code and secrets away.
+  fix: gcloud builds worker-pools update {name} --region={location} --project={project} --no-public-egress
+  warning: Builds that load packages from the internet need another way.
+
+- id: logging.short_retention
+  tier: 2
+  severity: medium
+  type: logging.googleapis.com/LogBucket
+  field: retentionDays
+  op: less_than
+  value: 365
+  missing: fail
+  schema:
+  - logging.v2:LogBucket.retentionDays
+  finding: Logs are deleted before a year has passed
+  reason: Many attacks are found only after months.
+  fix: gcloud logging buckets update {name} --location={location} --project={project} --retention-days=365
+  warning: Keeping logs longer costs money.
+
+- id: dns.dangling
+  tier: 2
+  severity: high
+  type: dns.googleapis.com/ResourceRecordSet
+  function: dns.dangling
+  needs:
+  - storage.googleapis.com/Bucket
+  - run.googleapis.com/Service
+  - cloudfunctions.googleapis.com/Function
+  schema:
+  - dns.v1:ResourceRecordSet.rrdatas
+  - dns.v1:ResourceRecordSet.type
+  - run.v2:GoogleCloudRunV2Service.uri
+  - run.v2:GoogleCloudRunV2Service.urls
+  - cloudfunctions.v2:Function.url
+  finding: A name points to something that is gone
+  reason: A stranger can create the missing resource and speak in your name.
+  fix: gcloud dns record-sets delete {name} --zone={managedZone} --type=CNAME --project={project}
+  warning: Make sure that the target is really gone. gcpguard did not contact it.
+
+- id: appengine.secret_in_variables
+  tier: 2
+  severity: high
+  type: appengine.googleapis.com/Version
+  function: secrets_in
+  args:
+    places:
+    - envVariables.
+    - EnvVariables.
+  schema:
+  - appengine.v1:Version.envVariables
+  finding: A secret is stored in a variable of an App Engine version
+  reason: Everyone who may view the version can read it.
+  fix: gcloud app versions describe {name} --service={service} --project={project}
+  warning: Move it to Secret Manager and deploy again. Change the secret too.
+
+- id: appengine.plain_http
+  tier: 2
+  severity: medium
+  type: appengine.googleapis.com/Version
+  function: appengine.plain_http
+  schema:
+  - appengine.v1:Version.handlers.securityLevel
+  finding: App Engine accepts plain HTTP
+  reason: Passwords and cookies can be read on the way.
+  fix: gcloud app deploy {your_app_yaml} --project={project}
+  warning: 'Set "secure: always" for each handler first. Old clients may stop working.'
+
+- id: appengine.default_account
+  tier: 2
+  severity: medium
+  type: appengine.googleapis.com/Version
+  function: platform.default_account
+  args:
+    field: serviceAccount
+  schema:
+  - appengine.v1:Version.serviceAccount
+  finding: App Engine runs as the default account
+  reason: The default account is shared and often an editor of the project.
+  fix: gcloud app deploy {your_app_yaml} --project={project} --service-account={your_account}
+  warning: The new account needs the rights that the app really uses.
+
+- id: composer.secret_in_variables
+  tier: 2
+  severity: high
+  type: composer.googleapis.com/Environment
+  function: secrets_in
+  args:
+    places:
+    - envVariables.
+  schema:
+  - composer.v1:Environment.config.softwareConfig.envVariables
+  finding: A secret is stored in a variable of a Composer environment
+  reason: Everyone who may view the environment can read it.
+  fix: gcloud composer environments update {name} --location={location} --project={project} --remove-env-variables={your_variable}
+  warning: The environment restarts. Move the value to Secret Manager and change it.
+
+- id: composer.open_airflow
+  tier: 2
+  severity: high
+  type: composer.googleapis.com/Environment
+  function: composer.open_airflow
+  schema:
+  - composer.v1:Environment.config.webServerNetworkAccessControl.allowedIpRanges.value
+  finding: The Airflow page can be opened from every address
+  reason: Whoever signs in there can run code in your project.
+  fix: gcloud composer environments update {name} --location={location} --project={project} --update-web-server-allow-ip={your_ip_range}
+  warning: People outside the range lose access to the page.
+
+- id: composer.public_ip
+  tier: 2
+  severity: medium
+  type: composer.googleapis.com/Environment
+  field: config.privateEnvironmentConfig.enablePrivateEnvironment
+  op: is_false
+  missing: fail
+  schema:
+  - composer.v1:Environment.config.privateEnvironmentConfig.enablePrivateEnvironment
+  finding: A Composer environment uses public addresses
+  reason: Its machines can be reached from the internet.
+  fix: gcloud composer environments create {your_new_environment} --location={location} --project={project}
+    --enable-private-environment
+  warning: For older versions this can only be chosen for a new environment.
+
+- id: composer.default_account
+  tier: 2
+  severity: medium
+  type: composer.googleapis.com/Environment
+  function: platform.default_account
+  args:
+    field: config.nodeConfig.serviceAccount
+  schema:
+  - composer.v1:Environment.config.nodeConfig.serviceAccount
+  finding: Composer runs as the default account
+  reason: The default account is shared and often an editor of the project.
+  fix: gcloud composer environments create {your_new_environment} --location={location} --project={project}
+    --service-account={your_account}
+  warning: This can only be chosen when an environment is created.
+
+- id: dataproc.public_ip
+  tier: 2
+  severity: medium
+  type: dataproc.googleapis.com/Cluster
+  field: config.gceClusterConfig.internalIpOnly
+  op: is_false
+  missing: fail
+  schema:
+  - dataproc.v1:Cluster.config.gceClusterConfig.internalIpOnly
+  finding: Dataproc machines have public addresses
+  reason: The cluster can be reached from the internet.
+  fix: gcloud dataproc clusters create {your_new_cluster} --region={location} --project={project}
+    --no-address
+  warning: This can only be chosen when a cluster is created.
+
+- id: dataproc.default_account
+  tier: 2
+  severity: medium
+  type: dataproc.googleapis.com/Cluster
+  function: platform.default_account
+  args:
+    field: config.gceClusterConfig.serviceAccount
+  schema:
+  - dataproc.v1:Cluster.config.gceClusterConfig.serviceAccount
+  finding: Dataproc runs as the default account
+  reason: The default account is shared and often an editor of the project.
+  fix: gcloud dataproc clusters create {your_new_cluster} --region={location} --project={project}
+    --service-account={your_account}
+  warning: This can only be chosen when a cluster is created.
+
+- id: dataflow.public_ip
+  tier: 2
+  severity: medium
+  type: dataflow.googleapis.com/Job
+  function: dataflow.public_workers
+  schema:
+  - dataflow.v1b3:Job.environment.workerPools.ipConfiguration
+  - dataflow.v1b3:Job.currentState
+  finding: Dataflow workers have public addresses
+  reason: The workers can be reached from the internet.
+  fix: gcloud dataflow jobs run {your_new_job} --gcs-location={your_template} --region={location}
+    --project={project} --disable-public-ips
+  warning: The job must be started again, with Private Google Access in its network.
+
+- id: dataflow.default_account
+  tier: 2
+  severity: medium
+  type: dataflow.googleapis.com/Job
+  function: dataflow.default_account
+  schema:
+  - dataflow.v1b3:Job.environment.serviceAccountEmail
+  - dataflow.v1b3:Job.currentState
+  finding: A Dataflow job runs as the default account
+  reason: The default account is shared and often an editor of the project.
+  fix: gcloud dataflow jobs run {your_new_job} --gcs-location={your_template} --region={location}
+    --project={project} --service-account-email={your_account}
+  warning: The job must be started again.
+
+- id: vertex.notebook_default_account
+  tier: 2
+  severity: high
+  type: notebooks.googleapis.com/Instance
+  function: vertex.notebook_account
+  schema:
+  - notebooks.v2:Instance.gceSetup.serviceAccounts.email
+  finding: A notebook runs as the default account
+  reason: Everyone who opens the notebook gets the rights of this shared account.
+  fix: gcloud workbench instances create {your_new_instance} --location={location} --project={project}
+    --service-account-email={your_account}
+  warning: This can only be chosen when an instance is created.
+
+- id: vertex.notebook_internet
+  tier: 2
+  severity: medium
+  type: aiplatform.googleapis.com/NotebookRuntimeTemplate
+  field: networkSpec.enableInternetAccess
+  op: is_true
+  missing: pass
+  schema:
+  - aiplatform.v1:GoogleCloudAiplatformV1NotebookRuntimeTemplate.networkSpec.enableInternetAccess
+  finding: Notebooks from this template can reach the internet
+  reason: Data can leave with one line of code.
+  fix: gcloud colab runtime-templates create --display-name={your_name} --region={location} --project={project}
+    --no-enable-internet-access
+  warning: Packages must then come from inside your network.
+
+- id: vertex.shell_in_training
+  tier: 2
+  severity: high
+  type: aiplatform.googleapis.com/CustomJob
+  function: vertex.shell
+  schema:
+  - aiplatform.v1:GoogleCloudAiplatformV1CustomJob.jobSpec.enableWebAccess
+  - aiplatform.v1:GoogleCloudAiplatformV1CustomJob.state
+  finding: People can open a shell inside a training job
+  reason: They get the rights and the data of the job.
+  fix: gcloud ai custom-jobs cancel {name} --region={location} --project={project}
+  warning: The training stops. Start it again without web access.
+
+- id: looker.public_ip
+  tier: 2
+  severity: medium
+  type: looker.googleapis.com/Instance
+  field: publicIpEnabled
+  op: is_true
+  missing: pass
+  schema:
+  - looker.v1:Instance.publicIpEnabled
+  finding: Looker has a public address
+  reason: The sign-in page can be reached from the internet.
+  fix: gcloud looker instances update {name} --region={location} --project={project} --no-public-ip-enabled
+  warning: People then need a private way to Looker.
+
+- id: workstations.public_ip
+  tier: 2
+  severity: medium
+  type: workstations.googleapis.com/WorkstationConfig
+  field: host.gceInstance.disablePublicIpAddresses
+  op: is_false
+  missing: fail
+  schema:
+  - workstations.v1:WorkstationConfig.host.gceInstance.disablePublicIpAddresses
+  finding: Workstations have public addresses
+  reason: The machines of your developers can be reached from the internet.
+  fix: gcloud workstations configs update {name} --cluster={workstationCluster} --region={location}
+    --project={project} --disable-public-ip-addresses
+  warning: The network needs Cloud NAT and Private Google Access.
+
+- id: workstations.default_account
+  tier: 2
+  severity: low
+  type: workstations.googleapis.com/WorkstationConfig
+  function: platform.default_account
+  args:
+    field: host.gceInstance.serviceAccount
+  schema:
+  - workstations.v1:WorkstationConfig.host.gceInstance.serviceAccount
+  finding: Workstations do not name an account of their own
+  reason: It is then not visible which rights the machines have.
+  fix: gcloud workstations configs update {name} --cluster={workstationCluster} --region={location}
+    --project={project} --service-account={your_account}
+  warning: The new account needs the right to load the container image.
+
+- id: vpcsc.dry_run_only
+  tier: 2
+  severity: medium
+  type: identity.accesscontextmanager.googleapis.com/ServicePerimeter
+  content: ACCESS_POLICY
+  function: vpcsc.dry_run_only
+  schema:
+  - accesscontextmanager.v1:ServicePerimeter.status.restrictedServices
+  - accesscontextmanager.v1:ServicePerimeter.spec.restrictedServices
+  finding: A perimeter is only tried out
+  reason: It reports, but it stops nobody.
+  fix: gcloud access-context-manager perimeters dry-run enforce {name} --policy={accessPolicy}
+  warning: Read the dry-run logs first. What they report is refused from then on.
+
+- id: vpcsc.nothing_protected
+  tier: 2
+  severity: medium
+  type: identity.accesscontextmanager.googleapis.com/ServicePerimeter
+  content: ACCESS_POLICY
+  function: vpcsc.nothing_protected
+  schema:
+  - accesscontextmanager.v1:ServicePerimeter.status.restrictedServices
+  finding: A perimeter protects no service
+  reason: It looks like a protection, but data can still leave.
+  fix: gcloud access-context-manager perimeters update {name} --policy={accessPolicy} --add-restricted-services={your_services}
+  warning: Try it in dry-run first. Access from outside is refused.
+
+- id: binauthz.allows_all
+  tier: 2
+  severity: medium
+  type: binaryauthorization.googleapis.com/Policy
+  field: defaultAdmissionRule.evaluationMode
+  op: equals
+  value: ALWAYS_ALLOW
+  missing: unknown
+  schema:
+  - binaryauthorization.v1:Policy.defaultAdmissionRule.evaluationMode
+  finding: The policy for images allows everything
+  reason: Binary Authorization looks switched on, but it checks nothing.
+  fix: gcloud container binauthz policy import {your_policy_file} --project={project}
+  warning: Images without the needed proof no longer start.
+
+- id: privateca.no_limits
+  tier: 2
+  severity: medium
+  type: privateca.googleapis.com/CaPool
+  function: privateca.no_limits
+  schema:
+  - privateca.v1:CaPool.issuancePolicy.identityConstraints
+  finding: The private CA signs any name
+  reason: Whoever may ask for a certificate can pretend to be any of your services.
+  fix: gcloud privateca pools update {name} --location={location} --project={project} --issuance-policy={your_policy_file}
+  warning: Requests that the policy does not allow fail.
+
+- id: orgpolicy.os_login
+  tier: 2
+  severity: medium
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints:
+    - compute.managed.requireOsLogin
+    - compute.requireOsLogin
+  schema:
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
+  finding: Machines may use their own SSH keys
+  reason: People who leave can keep their access.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: It affects new projects and machines. Old SSH keys stop working there.
+
+- id: orgpolicy.default_network
+  tier: 2
+  severity: low
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints:
+    - compute.skipDefaultNetworkCreation
+  schema:
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
+  finding: New projects get a default network
+  reason: That network has open firewall rules from the start.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: It affects new projects only.
+
+- id: orgpolicy.serial_port
+  tier: 2
+  severity: low
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints:
+    - compute.managed.disableSerialPortAccess
+    - compute.disableSerialPortAccess
+  schema:
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
+  finding: The serial console of machines may be opened
+  reason: It can be reached without a firewall rule.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Repairs through the serial console need an exception.
+
+- id: orgpolicy.shielded_vm
+  tier: 2
+  severity: low
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints:
+    - compute.requireShieldedVm
+  schema:
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
+  finding: Machines may start without Shielded VM
+  reason: Changed system software is not noticed.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Very old images no longer start.
+
+- id: orgpolicy.tls_versions
+  tier: 2
+  severity: medium
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints:
+    - gcp.restrictTLSVersion
+  schema:
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
+  finding: Google APIs accept old encryption
+  reason: TLS 1.0 and 1.1 can be broken on the way.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Very old programs can no longer call Google APIs.
+
+- id: orgpolicy.locations
+  tier: 2
+  severity: low
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints:
+    - gcp.resourceLocations
+  schema:
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
+  - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
+  finding: Resources may be created in every country
+  reason: Data can end up where your rules do not allow it.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: New resources elsewhere fail. Existing ones stay.
+
+- id: dataproc.secret_in_settings
+  tier: 2
+  severity: high
+  type: dataproc.googleapis.com/Cluster
+  function: secrets_in
+  args: { places: ["metadata.", "properties."] }
+  schema:
+  - dataproc.v1:Cluster.config.gceClusterConfig.metadata
+  - dataproc.v1:Cluster.config.softwareConfig.properties
+  finding: A secret is stored in the settings of a Dataproc cluster
+  reason: Everyone who may view the cluster can read it, and so can every job.
+  fix: gcloud dataproc clusters create {your_new_cluster} --region={location} --project={project}
+  warning: Read the value from Secret Manager in the job, and change the secret.
+
+- id: dataflow.secret_in_options
+  tier: 2
+  severity: high
+  type: dataflow.googleapis.com/Job
+  function: secrets_in
+  args: { places: ["sdkPipelineOptions"] }
+  schema: ["dataflow.v1b3:Job.environment.sdkPipelineOptions"]
+  finding: A secret is stored in the options of a Dataflow job
+  reason: Everyone who may view the job can read it, also after it has ended.
+  fix: gcloud dataflow jobs show {name} --region={location} --project={project}
+  warning: Read the value from Secret Manager in the job, and change the secret.

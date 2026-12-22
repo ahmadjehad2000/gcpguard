@@ -1,0 +1,76 @@
+# The day on which Google ends support. Written by tools/update_support.py.
+# Source: https://docs.cloud.google.com/functions/docs/runtime-support, read on 2026-12-22
+runtimes:
+  dotnet10: 2028-11-14
+  dotnet3: 2024-01-30
+  dotnet6: 2024-11-12
+  dotnet8: 2026-11-10
+  go111: 2020-08-05
+  go113: 2024-01-30
+  go116: 2024-01-30
+  go118: 2024-01-30
+  go119: 2024-04-30
+  go120: 2024-05-01
+  go121: 2025-09-03
+  go122: 2026-01-28
+  go123: 2026-02-21
+  go124: 2026-09-02
+  go125: 2026-10-01
+  java11: 2024-10-31
+  java17: 2027-10-31
+  java21: 2031-09-30
+  java25: 2031-10-31
+  nodejs10: 2024-01-30
+  nodejs12: 2024-01-30
+  nodejs14: 2024-01-30
+  nodejs16: 2024-01-30
+  nodejs18: 2025-04-30
+  nodejs20: 2026-04-30
+  nodejs22: 2027-04-30
+  nodejs24: 2028-04-30
+  nodejs26: 2029-04-30
+  nodejs6: 2019-04-17
+  nodejs8: 2020-06-05
+  php74: 2024-01-30
+  php81: 2025-12-31
+  php82: 2026-12-31
+  php83: 2027-12-31
+  php84: 2028-12-31
+  php85: 2029-12-31
+  python310: 2026-10-04
+  python311: 2027-10-24
+  python312: 2028-10-02
+  python313: 2029-10-10
+  python314: 2030-10-10
+  python315: 2031-10-10
+  python37: 2024-01-30
+  python38: 2024-10-14
+  python39: 2025-10-05
+  ruby26: 2024-01-30
+  ruby27: 2024-01-30
+  ruby30: 2024-03-31
+  ruby32: 2026-03-31
+  ruby33: 2027-03-31
+  ruby34: 2028-03-31
+  ruby40: 2029-03-31
+
+sql:
+  # The day on which regular (for SQL Server: mainstream) support ends. Later fixes cost extra.
+  # Source: https://docs.cloud.google.com/sql/docs/db-versions, read by hand on 2026-12-22
+  MYSQL_5_6: 2025-02-01
+  MYSQL_5_7: 2025-02-01
+  MYSQL_8_0: 2027-01-01
+  POSTGRES_9_6: 2025-02-01
+  POSTGRES_10: 2025-02-01
+  POSTGRES_11: 2025-02-01
+  POSTGRES_12: 2025-02-01
+  POSTGRES_13: 2026-02-01
+  POSTGRES_14: 2027-02-01
+  POSTGRES_15: 2028-02-01
+  POSTGRES_16: 2029-02-01
+  POSTGRES_17: 2030-02-01
+  SQLSERVER_2017: 2022-10-11
+  SQLSERVER_2019: 2025-02-28
+  SQLSERVER_2022: 2028-01-11
+  SQLSERVER_2025: 2031-01-06
+sql_without_end: [MYSQL_8_4, MYSQL_9_7, POSTGRES_18, POSTGRES_19]
