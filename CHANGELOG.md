@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com), the version numbers follow [Semantic Versioning](https://semver.org).
+
+## Unreleased
+
+First version, not released.
+
+- Scanner with resume, polite limits, other routes and a result for everything that could not be read
+- Identity engine with takeover paths of up to 4 steps
+- 136 checks of settings and 7 of access, Prowler 5.55.0 as a separate program
+- Action plan, own rules, accepted risks, comparison of scans, access history
+- Reports as PDF, HTML, JSON, CSV, SARIF and JUnit
+- Terminal interface
+- Benchmark, ready but not run

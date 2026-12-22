@@ -1,0 +1,188 @@
+# Fixes suggested by gcpguard. Nothing here was run.
+# Read each warning, replace every YOUR_... value, and test before production.
+# The commands are for bash and zsh. A different PowerShell form follows as a comment.
+
+# 1. Remove roles/iam.serviceAccountTokenCreator from serviceAccount:build@id-501.iam.gserviceaccount.com on projects/502 (closes 3)
+#    May break: This identity loses the access at once. Ask who uses it before you remove it.
+gcloud projects remove-iam-policy-binding 502 --member=serviceAccount:build@id-501.iam.gserviceaccount.com --role=roles/iam.serviceAccountTokenCreator --condition=None
+
+# 2. A firewall rule opens every port to the internet: allow-all (closes 1)
+#    May break: All traffic that needed this rule stops. Create a narrow rule first.
+gcloud compute firewall-rules update allow-all --project=id-501 --disabled
+
+# 3. A firewall rule opens every port to the internet: script> (closes 1)
+#    May break: All traffic that needed this rule stops. Create a narrow rule first.
+gcloud compute firewall-rules update 'script>' --project=id-501 --disabled
+
+# 4. A firewall rule opens every port to the internet: very-long-name-very-long-name-very-long-…ong-name-very-long-name-very-long-name- (closes 1)
+#    May break: All traffic that needed this rule stops. Create a narrow rule first.
+gcloud compute firewall-rules update very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name- --project=id-501 --disabled
+
+# 5. A firewall rule opens every port to the internet: مشروع-الإنتاج (closes 1)
+#    May break: All traffic that needed this rule stops. Create a narrow rule first.
+gcloud compute firewall-rules update 'مشروع-الإنتاج' --project=id-501 --disabled
+
+# 6. A secret is stored in an environment variable of a Cloud Run service: shop-api (closes 1)
+#    May break: Change the secret itself too. It has been readable until now.
+gcloud run services update shop-api --region=europe-west1 --project=id-501 --update-secrets=YOUR_VARIABLE=YOUR_SECRET:latest
+
+# 7. Access may be given to any Google account (closes 1)
+#    May break: Public websites and partners need an exception.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 8. Buckets may be made public (closes 1)
+#    May break: Existing public buckets stop being public.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 9. Cloud SQL databases may accept any network (closes 1)
+#    May break: Existing entries stay until you remove them.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 10. Cloud SQL databases may get public addresses (closes 1)
+#    May break: Existing public addresses stay until you remove them.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 11. Default service accounts become editors automatically (closes 1)
+#    May break: It affects new projects only. Existing grants stay until you remove them.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 12. No sink collects the audit logs of the whole organization: organizations/100200300 (closes 1)
+#    May break: Storing the logs costs money. Give the new sink's account access to the destination.
+gcloud logging sinks create audit-logs YOUR_DESTINATION --include-children --organization=YOUR_ORGANIZATION --log-filter='logName:"cloudaudit.googleapis.com"'
+
+# 13. Pods can read the metadata of their node: shop (closes 1)
+#    May break: Nodes are recreated, and pods that used the node's identity need their own.
+gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --workload-metadata=GKE_METADATA
+
+# 14. Remove roles/owner from group:platform@example.test on folders/12 (closes 1)
+#    May break: This identity loses the access at once. Ask who uses it before you remove it.
+gcloud resource-manager folders remove-iam-policy-binding 12 --member=group:platform@example.test --role=roles/owner --condition=None
+
+# 15. Service account keys may be created (closes 1)
+#    May break: Programs that still need new keys stop. Existing keys keep working.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 16. The Kubernetes control plane accepts connections from the whole internet: shop (closes 1)
+#    May break: People and pipelines outside the listed ranges lose access to the cluster API.
+gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-master-authorized-networks --master-authorized-networks=YOUR_CIDR
+
+# 17. Workload Identity Federation is off: shop (closes 1)
+#    May break: Existing node pools also need --workload-metadata=GKE_METADATA, which recreates nodes.
+gcloud container clusters update shop --location=europe-west1 --project=id-501 --workload-pool=id-501.svc.id.goog
+
+# 18. Any outside identity provider may be trusted (closes 1)
+#    May break: List the providers that you use today first.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 19. Buckets may use access lists on single files (closes 1)
+#    May break: It affects new buckets only.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 20. Cloud Run services may be opened to the internet (closes 1)
+#    May break: New deployments with public ingress fail.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 21. Google APIs accept old encryption (closes 1)
+#    May break: Very old programs can no longer call Google APIs.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 22. Kubernetes nodes have public addresses: shop (closes 1)
+#    May break: Nodes are recreated, and they need Cloud NAT to reach the internet.
+gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-private-nodes
+
+# 23. Kubernetes secrets are not encrypted with your own key: shop (closes 1)
+#    May break: Do not delete the key later, or the cluster is lost.
+gcloud container clusters update shop --location=europe-west1 --project=id-501 --database-encryption-key=YOUR_KEY
+
+# 24. Machines may get public addresses (closes 1)
+#    May break: Existing addresses stay. Machines need Cloud NAT to reach the internet.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 25. Machines may use their own SSH keys (closes 1)
+#    May break: It affects new projects and machines. Old SSH keys stop working there.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 26. Nodes are not updated automatically: shop (closes 1)
+#    May break: Nodes are recreated from time to time.
+gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autoupgrade
+
+# 27. Nothing prevents this bucket from becoming public: customer-exports (closes 1)
+#    May break: Existing public access stops, including public websites.
+gcloud storage buckets update gs://customer-exports --public-access-prevention
+
+# 28. Pods can talk to each other without limits: shop (closes 1)
+#    May break: Nodes are recreated. Dataplane V2 has this built in, but only for new clusters.
+gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-network-policy
+
+# 29. Redis traffic is not encrypted: cache (closes 1)
+#    May break: This can only be chosen when an instance is created.
+gcloud redis instances create YOUR_NEW_INSTANCE --region=europe-west1 --project=id-502 --transit-encryption-mode=SERVER_AUTHENTICATION
+
+# 30. Remove roles/iam.serviceAccountTokenCreator from user:contractor@outside.test on projects/501 (closes 1)
+#    May break: This identity loses the access at once. Ask who uses it before you remove it.
+gcloud projects remove-iam-policy-binding 501 --member=user:contractor@outside.test --role=roles/iam.serviceAccountTokenCreator --condition=None
+
+# 31. Service account keys may be uploaded (closes 1)
+#    May break: Existing uploaded keys keep working.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 32. Shielded nodes are off: shop (closes 1)
+#    May break: Nodes are recreated.
+gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-shielded-nodes
+
+# 33. The Cloud Run service accepts traffic from the whole internet: shop-api (closes 1)
+#    May break: Direct calls to the run.app address stop working.
+gcloud run services update shop-api --region=europe-west1 --project=id-501 --ingress=internal-and-cloud-load-balancing
+
+# 34. The Redis instance asks for no password: cache (closes 1)
+#    May break: Clients that do not send the password lose access at once.
+gcloud redis instances update cache --region=europe-west1 --project=id-502 --enable-auth
+
+# 35. The cluster is in no release channel: shop (closes 1)
+#    May break: Google then updates the cluster in your maintenance window.
+gcloud container clusters update shop --location=europe-west1 --project=id-501 --release-channel=regular
+
+# 36. The cluster runs images from anywhere: shop (closes 1)
+#    May break: Images that the policy does not allow no longer start.
+gcloud container clusters update shop --location=europe-west1 --project=id-501 --binauthz-evaluation-mode=PROJECT_SINGLETON_POLICY_ENFORCE
+
+# 37. A firewall rule keeps no log: allow-all (closes 1)
+#    May break: Busy rules write many logs, which costs money.
+gcloud compute firewall-rules update allow-all --project=id-501 --enable-logging
+
+# 38. A firewall rule keeps no log: script> (closes 1)
+#    May break: Busy rules write many logs, which costs money.
+gcloud compute firewall-rules update 'script>' --project=id-501 --enable-logging
+
+# 39. A firewall rule keeps no log: very-long-name-very-long-name-very-long-…ong-name-very-long-name-very-long-name- (closes 1)
+#    May break: Busy rules write many logs, which costs money.
+gcloud compute firewall-rules update very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name- --project=id-501 --enable-logging
+
+# 40. A firewall rule keeps no log: مشروع-الإنتاج (closes 1)
+#    May break: Busy rules write many logs, which costs money.
+gcloud compute firewall-rules update 'مشروع-الإنتاج' --project=id-501 --enable-logging
+
+# 41. Broken nodes are not repaired automatically: shop (closes 1)
+#    May break: Nodes that fail are recreated.
+gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autorepair
+
+# 42. Machines may start without Shielded VM (closes 1)
+#    May break: Very old images no longer start.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 43. New projects get a default network (closes 1)
+#    May break: It affects new projects only.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 44. Nodes start without Secure Boot: shop (closes 1)
+#    May break: Unsigned drivers, for example for some graphics cards, no longer load.
+gcloud container node-pools create YOUR_NEW_POOL --cluster=shop --location=europe-west1 --project=id-501 --shielded-secure-boot
+
+# 45. Resources may be created in every country (closes 1)
+#    May break: New resources elsewhere fail. Existing ones stay.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+
+# 46. The serial console of machines may be opened (closes 1)
+#    May break: Repairs through the serial console need an exception.
+gcloud org-policies set-policy YOUR_POLICY_FILE
+

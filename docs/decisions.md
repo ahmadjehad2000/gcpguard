@@ -39,6 +39,10 @@ Each resource that was read is judged on its own data. The missing part of the l
 
 Anyone may name an account `service-123`. Only the 301 projects in Google's published list count as Google's own agents. A new Google service can therefore be reported as an outside account until the list is updated.
 
+## Known flaw in Pillow (2026-12-22)
+
+CVE-2026-137940 affects every Pillow version, and no fix is out. It needs the ImageMath module with a crafted TIFF. Neither gcpguard nor ReportLab uses ImageMath, and the only picture that is ever opened is the logo that the user names, which must be a PNG. The audit in CI ignores exactly this entry. Remove the exception when a fixed version is out.
+
 ## API descriptions
 
 Google's Python client has no description for IAM v3, so `src/gcpguard/scan/apis/iam.v3.json` is Google's public one without its texts. Google refuses to serve the one for Memorystore for Valkey (HTTP 403); its two fields were checked on the reference page.

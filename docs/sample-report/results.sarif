@@ -1,0 +1,1970 @@
+{
+ "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "gcpguard",
+     "version": "0.1.0.dev0",
+     "rules": [
+      {
+       "id": "gke.auto_repair_off",
+       "shortDescription": {
+        "text": "Broken nodes are not repaired automatically"
+       },
+       "defaultConfiguration": {
+        "level": "note"
+       },
+       "fullDescription": {
+        "text": "Workloads stay on nodes that no longer answer."
+       },
+       "help": {
+        "text": "Workloads stay on nodes that no longer answer. Before you change it: Nodes that fail are recreated."
+       }
+      },
+      {
+       "id": "gke.auto_upgrade_off",
+       "shortDescription": {
+        "text": "Nodes are not updated automatically"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Known flaws stay open."
+       },
+       "help": {
+        "text": "Known flaws stay open. Before you change it: Nodes are recreated from time to time."
+       }
+      },
+      {
+       "id": "gke.control_plane_open",
+       "shortDescription": {
+        "text": "The Kubernetes control plane accepts connections from the whole internet"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "Anyone can try stolen credentials or a new Kubernetes flaw against the API server."
+       },
+       "help": {
+        "text": "Anyone can try stolen credentials or a new Kubernetes flaw against the API server. Before you change it: People and pipelines outside the listed ranges lose access to the cluster API."
+       }
+      },
+      {
+       "id": "gke.insecure_kubelet_port",
+       "shortDescription": {
+        "text": "The kubelet answers without a password on port 10255"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Any pod can list the workloads and settings of its node."
+       },
+       "help": {
+        "text": "Any pod can list the workloads and settings of its node. Before you change it: Old monitoring agents may still use this port."
+       }
+      },
+      {
+       "id": "gke.logs_off",
+       "shortDescription": {
+        "text": "The cluster writes no system logs"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "An attack on the cluster leaves no trace."
+       },
+       "help": {
+        "text": "An attack on the cluster leaves no trace. Before you change it: Storing logs costs money."
+       }
+      },
+      {
+       "id": "gke.no_binary_authorization",
+       "shortDescription": {
+        "text": "The cluster runs images from anywhere"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Nothing checks who built an image."
+       },
+       "help": {
+        "text": "Nothing checks who built an image. Before you change it: Images that the policy does not allow no longer start."
+       }
+      },
+      {
+       "id": "gke.no_network_policy",
+       "shortDescription": {
+        "text": "Pods can talk to each other without limits"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "One broken pod can reach every other one."
+       },
+       "help": {
+        "text": "One broken pod can reach every other one. Before you change it: Nodes are recreated. Dataplane V2 has this built in, but only for new clusters."
+       }
+      },
+      {
+       "id": "gke.no_release_channel",
+       "shortDescription": {
+        "text": "The cluster is in no release channel"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Security updates then depend on somebody remembering them."
+       },
+       "help": {
+        "text": "Security updates then depend on somebody remembering them. Before you change it: Google then updates the cluster in your maintenance window."
+       }
+      },
+      {
+       "id": "gke.no_workload_identity",
+       "shortDescription": {
+        "text": "Workload Identity Federation is off"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "Pods use the identity of the node, so one broken pod gets the rights of all of them."
+       },
+       "help": {
+        "text": "Pods use the identity of the node, so one broken pod gets the rights of all of them. Before you change it: Existing node pools also need --workload-metadata=GKE_METADATA, which recreates nodes."
+       }
+      },
+      {
+       "id": "gke.node_metadata_exposed",
+       "shortDescription": {
+        "text": "Pods can read the metadata of their node"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "The metadata server hands out access tokens of the node's service account."
+       },
+       "help": {
+        "text": "The metadata server hands out access tokens of the node's service account. Before you change it: Nodes are recreated, and pods that used the node's identity need their own."
+       }
+      },
+      {
+       "id": "gke.public_nodes",
+       "shortDescription": {
+        "text": "Kubernetes nodes have public addresses"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Every node can be reached and probed from the internet."
+       },
+       "help": {
+        "text": "Every node can be reached and probed from the internet. Before you change it: Nodes are recreated, and they need Cloud NAT to reach the internet."
+       }
+      },
+      {
+       "id": "gke.secrets_plain",
+       "shortDescription": {
+        "text": "Kubernetes secrets are not encrypted with your own key"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Anyone who reads the cluster database also reads the secrets."
+       },
+       "help": {
+        "text": "Anyone who reads the cluster database also reads the secrets. Before you change it: Do not delete the key later, or the cluster is lost."
+       }
+      },
+      {
+       "id": "gke.secure_boot_off",
+       "shortDescription": {
+        "text": "Nodes start without Secure Boot"
+       },
+       "defaultConfiguration": {
+        "level": "note"
+       },
+       "fullDescription": {
+        "text": "Changed system software is not noticed."
+       },
+       "help": {
+        "text": "Changed system software is not noticed. Before you change it: Unsigned drivers, for example for some graphics cards, no longer load."
+       }
+      },
+      {
+       "id": "gke.shielded_nodes_off",
+       "shortDescription": {
+        "text": "Shielded nodes are off"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "A stolen node identity can be used to join the cluster."
+       },
+       "help": {
+        "text": "A stolen node identity can be used to join the cluster. Before you change it: Nodes are recreated."
+       }
+      },
+      {
+       "id": "identity.basic_role_above_project",
+       "shortDescription": {
+        "text": "A basic role is given on a folder or the organization"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       }
+      },
+      {
+       "id": "identity.cross_project_impersonation",
+       "shortDescription": {
+        "text": "An account can act as accounts of another project"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       }
+      },
+      {
+       "id": "identity.external_member",
+       "shortDescription": {
+        "text": "Someone outside the organization has access"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       }
+      },
+      {
+       "id": "identity.takeover_path",
+       "shortDescription": {
+        "text": "Someone can take over more than they were given"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       }
+      },
+      {
+       "id": "logging.no_org_sink",
+       "shortDescription": {
+        "text": "No sink collects the audit logs of the whole organization"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "An attacker who takes over a project can delete the only copy of its logs."
+       },
+       "help": {
+        "text": "An attacker who takes over a project can delete the only copy of its logs. Before you change it: Storing the logs costs money. Give the new sink's account access to the destination."
+       }
+      },
+      {
+       "id": "network.all_ports_open",
+       "shortDescription": {
+        "text": "A firewall rule opens every port to the internet"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "Everything that listens on these machines can be attacked directly."
+       },
+       "help": {
+        "text": "Everything that listens on these machines can be attacked directly. Before you change it: All traffic that needed this rule stops. Create a narrow rule first."
+       }
+      },
+      {
+       "id": "network.firewall_logs_off",
+       "shortDescription": {
+        "text": "A firewall rule keeps no log"
+       },
+       "defaultConfiguration": {
+        "level": "note"
+       },
+       "fullDescription": {
+        "text": "After an attack nobody can tell who connected."
+       },
+       "help": {
+        "text": "After an attack nobody can tell who connected. Before you change it: Busy rules write many logs, which costs money."
+       }
+      },
+      {
+       "id": "orgpolicy.automatic_grants",
+       "shortDescription": {
+        "text": "Default service accounts become editors automatically"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "Every new project then starts with a shared account that can change everything."
+       },
+       "help": {
+        "text": "Every new project then starts with a shared account that can change everything. Before you change it: It affects new projects only. Existing grants stay until you remove them."
+       }
+      },
+      {
+       "id": "orgpolicy.default_network",
+       "shortDescription": {
+        "text": "New projects get a default network"
+       },
+       "defaultConfiguration": {
+        "level": "note"
+       },
+       "fullDescription": {
+        "text": "That network has open firewall rules from the start."
+       },
+       "help": {
+        "text": "That network has open firewall rules from the start. Before you change it: It affects new projects only."
+       }
+      },
+      {
+       "id": "orgpolicy.external_ips",
+       "shortDescription": {
+        "text": "Machines may get public addresses"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Every new machine can be placed directly on the internet."
+       },
+       "help": {
+        "text": "Every new machine can be placed directly on the internet. Before you change it: Existing addresses stay. Machines need Cloud NAT to reach the internet."
+       }
+      },
+      {
+       "id": "orgpolicy.identity_providers",
+       "shortDescription": {
+        "text": "Any outside identity provider may be trusted"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Someone can connect a provider that they control and sign in through it."
+       },
+       "help": {
+        "text": "Someone can connect a provider that they control and sign in through it. Before you change it: List the providers that you use today first."
+       }
+      },
+      {
+       "id": "orgpolicy.key_creation",
+       "shortDescription": {
+        "text": "Service account keys may be created"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "Keys are copied into code and chats, and they never expire."
+       },
+       "help": {
+        "text": "Keys are copied into code and chats, and they never expire. Before you change it: Programs that still need new keys stop. Existing keys keep working."
+       }
+      },
+      {
+       "id": "orgpolicy.key_upload",
+       "shortDescription": {
+        "text": "Service account keys may be uploaded"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Uploading a key is a quiet way to keep access."
+       },
+       "help": {
+        "text": "Uploading a key is a quiet way to keep access. Before you change it: Existing uploaded keys keep working."
+       }
+      },
+      {
+       "id": "orgpolicy.locations",
+       "shortDescription": {
+        "text": "Resources may be created in every country"
+       },
+       "defaultConfiguration": {
+        "level": "note"
+       },
+       "fullDescription": {
+        "text": "Data can end up where your rules do not allow it."
+       },
+       "help": {
+        "text": "Data can end up where your rules do not allow it. Before you change it: New resources elsewhere fail. Existing ones stay."
+       }
+      },
+      {
+       "id": "orgpolicy.member_domains",
+       "shortDescription": {
+        "text": "Access may be given to any Google account"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "Private accounts and other companies can be added to your projects."
+       },
+       "help": {
+        "text": "Private accounts and other companies can be added to your projects. Before you change it: Public websites and partners need an exception."
+       }
+      },
+      {
+       "id": "orgpolicy.os_login",
+       "shortDescription": {
+        "text": "Machines may use their own SSH keys"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "People who leave can keep their access."
+       },
+       "help": {
+        "text": "People who leave can keep their access. Before you change it: It affects new projects and machines. Old SSH keys stop working there."
+       }
+      },
+      {
+       "id": "orgpolicy.public_buckets",
+       "shortDescription": {
+        "text": "Buckets may be made public"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "One wrong grant can publish data in any project."
+       },
+       "help": {
+        "text": "One wrong grant can publish data in any project. Before you change it: Existing public buckets stop being public."
+       }
+      },
+      {
+       "id": "orgpolicy.run_ingress",
+       "shortDescription": {
+        "text": "Cloud Run services may be opened to the internet"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Any developer can publish a service without a load balancer."
+       },
+       "help": {
+        "text": "Any developer can publish a service without a load balancer. Before you change it: New deployments with public ingress fail."
+       }
+      },
+      {
+       "id": "orgpolicy.serial_port",
+       "shortDescription": {
+        "text": "The serial console of machines may be opened"
+       },
+       "defaultConfiguration": {
+        "level": "note"
+       },
+       "fullDescription": {
+        "text": "It can be reached without a firewall rule."
+       },
+       "help": {
+        "text": "It can be reached without a firewall rule. Before you change it: Repairs through the serial console need an exception."
+       }
+      },
+      {
+       "id": "orgpolicy.shielded_vm",
+       "shortDescription": {
+        "text": "Machines may start without Shielded VM"
+       },
+       "defaultConfiguration": {
+        "level": "note"
+       },
+       "fullDescription": {
+        "text": "Changed system software is not noticed."
+       },
+       "help": {
+        "text": "Changed system software is not noticed. Before you change it: Very old images no longer start."
+       }
+      },
+      {
+       "id": "orgpolicy.sql_networks",
+       "shortDescription": {
+        "text": "Cloud SQL databases may accept any network"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "A database can be opened to every address."
+       },
+       "help": {
+        "text": "A database can be opened to every address. Before you change it: Existing entries stay until you remove them."
+       }
+      },
+      {
+       "id": "orgpolicy.sql_public_ip",
+       "shortDescription": {
+        "text": "Cloud SQL databases may get public addresses"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "A database can be put on the internet with one click."
+       },
+       "help": {
+        "text": "A database can be put on the internet with one click. Before you change it: Existing public addresses stay until you remove them."
+       }
+      },
+      {
+       "id": "orgpolicy.tls_versions",
+       "shortDescription": {
+        "text": "Google APIs accept old encryption"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "TLS 1.0 and 1.1 can be broken on the way."
+       },
+       "help": {
+        "text": "TLS 1.0 and 1.1 can be broken on the way. Before you change it: Very old programs can no longer call Google APIs."
+       }
+      },
+      {
+       "id": "orgpolicy.uniform_access",
+       "shortDescription": {
+        "text": "Buckets may use access lists on single files"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Access lists are easy to miss and can publish single files."
+       },
+       "help": {
+        "text": "Access lists are easy to miss and can publish single files. Before you change it: It affects new buckets only."
+       }
+      },
+      {
+       "id": "redis.no_auth",
+       "shortDescription": {
+        "text": "The Redis instance asks for no password"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Everything in the network can read and change the data."
+       },
+       "help": {
+        "text": "Everything in the network can read and change the data. Before you change it: Clients that do not send the password lose access at once."
+       }
+      },
+      {
+       "id": "redis.plain_connections",
+       "shortDescription": {
+        "text": "Redis traffic is not encrypted"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Data and passwords can be read inside the network."
+       },
+       "help": {
+        "text": "Data and passwords can be read inside the network. Before you change it: This can only be chosen when an instance is created."
+       }
+      },
+      {
+       "id": "run.public_ingress",
+       "shortDescription": {
+        "text": "The Cloud Run service accepts traffic from the whole internet"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "Requests can skip a load balancer and its Cloud Armor rules."
+       },
+       "help": {
+        "text": "Requests can skip a load balancer and its Cloud Armor rules. Before you change it: Direct calls to the run.app address stop working."
+       }
+      },
+      {
+       "id": "run.secret_in_variables",
+       "shortDescription": {
+        "text": "A secret is stored in an environment variable of a Cloud Run service"
+       },
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "fullDescription": {
+        "text": "Everyone who may view the service can read it, and old revisions keep it."
+       },
+       "help": {
+        "text": "Everyone who may view the service can read it, and old revisions keep it. Before you change it: Change the secret itself too. It has been readable until now."
+       }
+      },
+      {
+       "id": "storage.public_prevention_off",
+       "shortDescription": {
+        "text": "Nothing prevents this bucket from becoming public"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "fullDescription": {
+        "text": "One wrong grant is enough to publish everything in it."
+       },
+       "help": {
+        "text": "One wrong grant is enough to publish everything in it. Before you change it: Existing public access stops, including public websites."
+       }
+      }
+     ]
+    }
+   },
+   "invocations": [
+    {
+     "executionSuccessful": true
+    }
+   ],
+   "results": [
+    {
+     "ruleId": "identity.takeover_path",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "serviceAccount:build@id-501.iam.gserviceaccount.com can take over organizations/100200300 in 1 step: serviceAccount:build@id-501.iam.gserviceaccount.com creates an access token for deploy@id-502.iam.gserviceaccount.com"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "ddcc42e937e3405f54cc3d92"
+     }
+    },
+    {
+     "ruleId": "identity.takeover_path",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "user:contractor@outside.test can take over organizations/100200300 in 2 steps: user:contractor@outside.test creates an access token for build@id-501.iam.gserviceaccount.com; then serviceAccount:build@id-501.iam.gserviceaccount.com creates an access token for deploy@id-502.iam.gserviceaccount.com"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "3741191cfc88e1c5d0e49769"
+     }
+    },
+    {
+     "ruleId": "network.all_ports_open",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "open to the internet: all tcp ports, all udp ports"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/compute.googleapis.com/projects/id-501/global/firewalls/%5B%40click%3Dapp.quit%5Dx%5B/%5D%20%3Dcmd%7C%27%20/C%20calc%27%21A0%20%3Cscript%3Ealert%281%29%3C/script%3E"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 <script>alert(1)</script>",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "02dbae62302d425fbe28fbf9"
+     }
+    },
+    {
+     "ruleId": "network.all_ports_open",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "open to the internet: all tcp ports, all udp ports"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/compute.googleapis.com/projects/id-501/global/firewalls/allow-all"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//compute.googleapis.com/projects/id-501/global/firewalls/allow-all",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "bc34332d799eb906dc0ef3f0"
+     }
+    },
+    {
+     "ruleId": "network.all_ports_open",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "open to the internet: all tcp ports, all udp ports"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "84ae32fbd8ccb82199e7c4e8"
+     }
+    },
+    {
+     "ruleId": "network.all_ports_open",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "open to the internet: all tcp ports, all udp ports"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/compute.googleapis.com/projects/id-501/global/firewalls/%D9%85%D8%B4%D8%B1%D9%88%D8%B9-%D8%A7%D9%84%D8%A5%D9%86%D8%AA%D8%A7%D8%AC"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "e9f54da7146e6cb4ea40d393"
+     }
+    },
+    {
+     "ruleId": "gke.control_plane_open",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "public address without authorized networks"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "9083e0ebad5b302e603ecb97"
+     }
+    },
+    {
+     "ruleId": "gke.no_workload_identity",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "workloadIdentityConfig.workloadPool is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "5183d346db5ce7d87235e87f"
+     }
+    },
+    {
+     "ruleId": "gke.node_metadata_exposed",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "nodePools[].config.workloadMetadataConfig.mode is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "4382d56a45a3445d31f1ec99"
+     }
+    },
+    {
+     "ruleId": "identity.basic_role_above_project",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "group:platform@example.test has roles/owner on folders/12, and on everything below it"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/folders/12"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/folders/12",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "064870c99b26180d143eec25"
+     }
+    },
+    {
+     "ruleId": "logging.no_org_sink",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "no sink collects them for all projects"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "bbc62d75449236987c21958c"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.automatic_grants",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "iam.managed.preventPrivilegedBasicRolesForDefaultServiceAccounts or iam.automaticIamGrantsForDefaultServiceAccounts is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "11872081d4b36a3baa1d1dc4"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.key_creation",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "iam.managed.disableServiceAccountKeyCreation or iam.disableServiceAccountKeyCreation is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "d0a11173b0452a7ae0b94671"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.member_domains",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "iam.managed.allowedPolicyMembers or iam.allowedPolicyMemberDomains is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "68a3d35c7d684b1d990c5696"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.public_buckets",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "storage.publicAccessPrevention is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "8f4ad2a52b22d11427389702"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.sql_networks",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "sql.managed.restrictAuthorizedNetworks or sql.restrictAuthorizedNetworks is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "49edad915d9378cc74fc40a8"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.sql_public_ip",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "sql.managed.restrictPublicIp or sql.restrictPublicIp is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "7145270d8bce19b5189780d7"
+     }
+    },
+    {
+     "ruleId": "run.secret_in_variables",
+     "kind": "fail",
+     "level": "error",
+     "message": {
+      "text": "value of a variable named like a secret at template.containers[0].env[DB_PASSWORD]"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "d0386fdec1841cfeb51a5fe0"
+     }
+    },
+    {
+     "ruleId": "gke.auto_upgrade_off",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "nodePools[].management.autoUpgrade is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "dc155b705f5b8258c58725d3"
+     }
+    },
+    {
+     "ruleId": "gke.no_binary_authorization",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "binaryAuthorization.evaluationMode is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "c903f5c83856e68d3502ad89"
+     }
+    },
+    {
+     "ruleId": "gke.no_network_policy",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "every pod can talk to every other pod"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "730987657a5101e4f16f9970"
+     }
+    },
+    {
+     "ruleId": "gke.no_release_channel",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "releaseChannel.channel is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "2dae32a7872faed77258a914"
+     }
+    },
+    {
+     "ruleId": "gke.public_nodes",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "node pools: main"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "12490bf3a081bfb3ad17a85a"
+     }
+    },
+    {
+     "ruleId": "gke.secrets_plain",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "secrets are not encrypted with a key of your own"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "c13c506a3031454ccb1d6628"
+     }
+    },
+    {
+     "ruleId": "gke.shielded_nodes_off",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "shieldedNodes.enabled is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "869bd6e166c84884348ce9d5"
+     }
+    },
+    {
+     "ruleId": "identity.cross_project_impersonation",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "an account of projects/501 can act as accounts of projects/502: serviceAccount:build@id-501.iam.gserviceaccount.com has roles/iam.serviceAccountTokenCreator on projects/502"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/projects/502"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/projects/502",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "ab4f23b43f8689097bcb2d2f"
+     }
+    },
+    {
+     "ruleId": "identity.external_member",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "user:contractor@outside.test is not part of example.test and has access in 1 place(s), first: user:contractor@outside.test has roles/iam.serviceAccountTokenCreator on projects/501"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/projects/501"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/projects/501",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "909e59abc1a42a67da8d0d94"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.external_ips",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "compute.managed.vmExternalIpAccess or compute.vmExternalIpAccess is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "45ce5d7a9afd58fb0b16d949"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.identity_providers",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "iam.managed.workloadIdentityPoolProviders or iam.workloadIdentityPoolProviders is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "cc1e4ac5b1b898359e1fa06e"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.key_upload",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "iam.managed.disableServiceAccountKeyUpload or iam.disableServiceAccountKeyUpload is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "c99577961aa48791a762fc6b"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.os_login",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "compute.managed.requireOsLogin or compute.requireOsLogin is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "dc85fc02ba6ea17e71c48647"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.run_ingress",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "run.allowedIngress is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "591bb2d062f445c8d7728116"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.tls_versions",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "gcp.restrictTLSVersion is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "bb89389021fae6026757d22a"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.uniform_access",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "storage.uniformBucketLevelAccess is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "50b906aec93651e0981cf450"
+     }
+    },
+    {
+     "ruleId": "redis.no_auth",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "authEnabled is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/redis.googleapis.com/projects/id-502/locations/europe-west1/instances/cache"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//redis.googleapis.com/projects/id-502/locations/europe-west1/instances/cache",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "bd91cf704a8a535f9d2257eb"
+     }
+    },
+    {
+     "ruleId": "redis.plain_connections",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "transitEncryptionMode is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/redis.googleapis.com/projects/id-502/locations/europe-west1/instances/cache"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//redis.googleapis.com/projects/id-502/locations/europe-west1/instances/cache",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "8b6b1fea018c74fd2cf25cd8"
+     }
+    },
+    {
+     "ruleId": "run.public_ingress",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "reachable from the whole internet"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "12f3de721479d2370f28bec0"
+     }
+    },
+    {
+     "ruleId": "storage.public_prevention_off",
+     "kind": "fail",
+     "level": "warning",
+     "message": {
+      "text": "neither the bucket nor an organization policy enforces it"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/storage.googleapis.com/customer-exports"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//storage.googleapis.com/customer-exports",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "e29bc1137b5c0018029cd137"
+     }
+    },
+    {
+     "ruleId": "gke.auto_repair_off",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "nodePools[].management.autoRepair is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "456c4172a4a872a0bb1390f8"
+     }
+    },
+    {
+     "ruleId": "gke.secure_boot_off",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "nodePools[].config.shieldedInstanceConfig.enableSecureBoot is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "f4f2ec13686147110610b36f"
+     }
+    },
+    {
+     "ruleId": "network.firewall_logs_off",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "logConfig.enable is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/compute.googleapis.com/projects/id-501/global/firewalls/%5B%40click%3Dapp.quit%5Dx%5B/%5D%20%3Dcmd%7C%27%20/C%20calc%27%21A0%20%3Cscript%3Ealert%281%29%3C/script%3E"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 <script>alert(1)</script>",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "3ce3167da860878a8daa868e"
+     }
+    },
+    {
+     "ruleId": "network.firewall_logs_off",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "logConfig.enable is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/compute.googleapis.com/projects/id-501/global/firewalls/allow-all"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//compute.googleapis.com/projects/id-501/global/firewalls/allow-all",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "7c7e875e8bf2cbd77ef9a8a3"
+     }
+    },
+    {
+     "ruleId": "network.firewall_logs_off",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "logConfig.enable is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "4355ad2500e339634364c66b"
+     }
+    },
+    {
+     "ruleId": "network.firewall_logs_off",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "logConfig.enable is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/compute.googleapis.com/projects/id-501/global/firewalls/%D9%85%D8%B4%D8%B1%D9%88%D8%B9-%D8%A7%D9%84%D8%A5%D9%86%D8%AA%D8%A7%D8%AC"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "c555209cca544b1fd9a10814"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.default_network",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "compute.skipDefaultNetworkCreation is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "04f2eda9574abd234bad8427"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.locations",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "gcp.resourceLocations is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "692367b657d16036840762a6"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.serial_port",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "compute.managed.disableSerialPortAccess or compute.disableSerialPortAccess is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "cc01ae0b6e581f471b6c1374"
+     }
+    },
+    {
+     "ruleId": "orgpolicy.shielded_vm",
+     "kind": "fail",
+     "level": "note",
+     "message": {
+      "text": "compute.requireShieldedVm is not enforced"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "b243b53917c540823d695f10"
+     }
+    },
+    {
+     "ruleId": "identity.takeover_path",
+     "kind": "open",
+     "level": "none",
+     "message": {
+      "text": "Could not be checked. Missing: user:night@example.test has roles/iam.serviceAccountTokenCreator on projects/502, but only under a condition: request.time.getHours() < 6"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/cloudresourcemanager.googleapis.com/organizations/100200300"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "1476eed0742558a944a73630"
+     }
+    },
+    {
+     "ruleId": "gke.logs_off",
+     "kind": "open",
+     "level": "none",
+     "message": {
+      "text": "Could not be checked. Missing: the cluster does not report its log settings"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "625060d4617b78f002205447"
+     }
+    },
+    {
+     "ruleId": "gke.insecure_kubelet_port",
+     "kind": "open",
+     "level": "none",
+     "message": {
+      "text": "Could not be checked. Missing: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "gcp/container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop"
+        }
+       },
+       "logicalLocations": [
+        {
+         "fullyQualifiedName": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+         "kind": "resource"
+        }
+       ]
+      }
+     ],
+     "partialFingerprints": {
+      "gcpguardKey/v1": "331ed7d3bb1d57f7d5039a28"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -136,6 +136,9 @@ def test_mistakes_are_one_sentence_and_exit_code_3(desk: Desk, tmp_path: Path) -
     rules.write_text("rules:\n  - nam: x\n", encoding="utf-8")
     text = desk.scan("--rules", str(rules), code=3)
     assert "line 2" in text and "Traceback" not in text
+    logo = tmp_path / "logo.png"
+    logo.write_bytes(b"II*\x00 a TIFF with another name")
+    assert "not a PNG" in desk.scan("--logo", str(logo), code=3)
     assert "35" in desk("since", "90d", code=3)
     assert "no scan called" in desk("eval", "--scan", "20200101-000000", code=3)
     assert "not the name" in desk("eval", "--scan", "../../etc", code=3)

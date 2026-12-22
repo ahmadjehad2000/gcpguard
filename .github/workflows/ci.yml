@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
 permissions:
   contents: read
 concurrency:
@@ -16,7 +18,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.12", "3.13"]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       PYTHONWARNDEFAULTENCODING: "1"
       UV_PYTHON: ${{ matrix.python }}
@@ -26,8 +28,14 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --locked
-      - run: uv run --locked gcpguard --version
       - run: uv run --locked pytest -n auto
+      - name: Install the built package in a clean place and start it
+        shell: bash
+        run: |
+          uv build --wheel --out-dir built
+          uv tool install --python ${{ matrix.python }} built/*.whl
+          "$(uv tool dir --bin)/gcpguard" --version
+          "$(uv tool dir --bin)/gcpguard" scan --help
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -40,3 +48,25 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy
+      - run: uv run --locked python tools/verify_schema.py
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Known flaws in dependencies
+        run: |
+          uv export --locked --no-dev --no-emit-project --quiet > requirements.txt
+          # CVE-2026-137940: no fix exists (2026-12-22). It needs ImageMath, which nothing here uses.
+          # Remove this exception as soon as a fixed Pillow is out.
+          uv tool run pip-audit==2.10.1 --require-hashes --disable-pip \
+            --ignore-vuln CVE-2026-137940 -r requirements.txt
+      - name: Secrets in the history
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"

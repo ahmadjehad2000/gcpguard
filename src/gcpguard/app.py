@@ -68,6 +68,11 @@ def connect(options: Options) -> tuple[Caller, SignIn]:
 
 def read_settings(options: Options) -> Settings:
     """Read rules and exceptions before the scan, so that a mistake is found at once."""
+    if options.logo is not None:
+        with options.logo.open("rb") as file:
+            # Other picture formats have readers with a long history of flaws.
+            if file.read(8) != b"\x89PNG\r\n\x1a\n":
+                raise ValueError(f"{options.logo} is not a PNG file")
     exceptions = ExceptionFile(options.exceptions or config_file("exceptions.yaml"))
     return Settings(
         own_domains=options.own_domains,

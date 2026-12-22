@@ -1,0 +1,32 @@
+# Known limits
+
+**Not proven yet**
+
+- The benchmark has not been run. Nobody knows yet how gcpguard compares with other tools.
+- Only one small real project has been scanned, with an account that could not use Asset Inventory. Field names are checked against Google's API descriptions, but not against real answers of Asset Inventory.
+- Prowler was tried on Windows with one project. How long 20 projects take is not known. If they need more than 20 minutes, the batch is split, which costs time.
+- The two checks of Kubernetes roles are not verified against a schema, because Google does not publish one for them.
+
+**Takeover paths**
+
+- Paths have up to 4 steps and use these ways: creating tokens or keys, signing, delegation, changing a policy, changing a custom role that is already held, and actAs together with creating a machine, a function, a Cloud Run service or job, or a build.
+- Not followed: changing existing functions, services or machines, deployment tools, creating identity providers, Kubernetes accounts, and actAs across projects.
+- Conditions are not evaluated. A path that depends on one is UNKNOWN.
+- A scan of one project or folder cannot see who controls accounts of other projects. It says so.
+
+**Without Asset Inventory**
+
+- 23 of the 63 data types have a direct route. The others are UNKNOWN.
+- Grants on single resources are then read only for service accounts and buckets.
+
+**Settings**
+
+- A listing from Asset Inventory can be some minutes old.
+- Support dates of runtimes and databases are part of gcpguard and were read on 2026-12-22. `tools/update_support.py` renews the runtimes.
+- Dangling names are found for buckets, Cloud Run and functions. The target is never contacted.
+- `since` cannot show changes on a folder itself, only below an organization or in projects.
+
+**Reports**
+
+- Text copied from the PDF can have Arabic letters in their printed form. The data files hold the exact text.
+- Languages that IBM Plex does not have, such as Chinese and Japanese, appear as boxes in the PDF. The HTML report shows them.

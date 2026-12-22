@@ -1,0 +1,740 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="gcpguard" tests="159" failures="48" errors="3" skipped="95">
+  <testsuite name="alloydb.no_backups" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="alloydb.no_backups" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="alloydb.plain_connections" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="alloydb.plain_connections" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="alloydb.public_ip" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="alloydb.public_ip" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="appengine.default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="appengine.default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="appengine.plain_http" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="appengine.plain_http" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="appengine.secret_in_variables" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="appengine.secret_in_variables" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="artifact.mutable_tags" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="artifact.mutable_tags" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="artifact.scanning_off" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="artifact.scanning_off" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="balancing.certificate_ends" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="balancing.certificate_ends" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="balancing.no_armor" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="balancing.no_armor" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="balancing.no_redirect" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="balancing.no_redirect" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="balancing.old_tls" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="balancing.old_tls" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="bigquery.outside_sharing" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="bigquery.outside_sharing" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="bigtable.no_backups" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="bigtable.no_backups" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="bigtable.no_delete_protection" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="bigtable.no_delete_protection" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="binauthz.allows_all" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="binauthz.allows_all" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="build.default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="build.default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="build.outside_pull_requests" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="build.outside_pull_requests" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="build.public_workers" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="build.public_workers" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="build.secret_in_variables" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="build.secret_in_variables" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="certificates.certificate_ends" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="certificates.certificate_ends" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="composer.default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="composer.default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="composer.open_airflow" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="composer.open_airflow" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="composer.public_ip" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="composer.public_ip" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="composer.secret_in_variables" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="composer.secret_in_variables" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="compute.secret_in_metadata" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="compute.secret_in_metadata" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="compute.secret_in_project_metadata" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="compute.secret_in_project_metadata" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="compute.secret_in_template" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="compute.secret_in_template" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="compute.template_default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="compute.template_default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="compute.template_public_ip" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="compute.template_public_ip" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="dataflow.default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="dataflow.default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="dataflow.public_ip" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="dataflow.public_ip" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="dataflow.secret_in_options" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="dataflow.secret_in_options" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="dataproc.default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="dataproc.default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="dataproc.public_ip" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="dataproc.public_ip" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="dataproc.secret_in_settings" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="dataproc.secret_in_settings" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="dns.dangling" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="dns.dangling" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="filestore.root_access" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="filestore.root_access" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="firebase.open_rules" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="firebase.open_rules" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="firestore.no_delete_protection" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="firestore.no_delete_protection" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="firestore.no_recovery" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="firestore.no_recovery" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="functions.default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="functions.default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="functions.old_runtime" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="functions.old_runtime" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="functions.plain_http" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="functions.plain_http" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="functions.public_ingress" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="functions.public_ingress" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="functions.secret_in_variables" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="functions.secret_in_variables" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.alpha_cluster" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="gke.alpha_cluster" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop" />
+  </testsuite>
+  <testsuite name="gke.anonymous_roles" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="gke.anonymous_roles" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.auto_repair_off" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.auto_repair_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="low" message="Broken nodes are not repaired automatically. nodePools[].management.autoRepair is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.auto_upgrade_off" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.auto_upgrade_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="medium" message="Nodes are not updated automatically. nodePools[].management.autoUpgrade is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.client_certificate" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="gke.client_certificate" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop" />
+  </testsuite>
+  <testsuite name="gke.cluster_admin" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="gke.cluster_admin" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.control_plane_any_ip" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="gke.control_plane_any_ip" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop" />
+  </testsuite>
+  <testsuite name="gke.control_plane_open" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.control_plane_open" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="high" message="The Kubernetes control plane accepts connections from the whole internet. public address without authorized networks" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.default_account" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="gke.default_account" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop [main]" />
+  </testsuite>
+  <testsuite name="gke.insecure_kubelet_port" tests="1" failures="0" errors="1" skipped="0">
+    <testcase classname="gke.insecure_kubelet_port" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <error type="unknown" message="Could not see: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.legacy_abac" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="gke.legacy_abac" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop" />
+  </testsuite>
+  <testsuite name="gke.logs_off" tests="1" failures="0" errors="1" skipped="0">
+    <testcase classname="gke.logs_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <error type="unknown" message="Could not see: the cluster does not report its log settings" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.no_binary_authorization" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.no_binary_authorization" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="medium" message="The cluster runs images from anywhere. binaryAuthorization.evaluationMode is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.no_network_policy" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.no_network_policy" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="medium" message="Pods can talk to each other without limits. every pod can talk to every other pod" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.no_release_channel" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.no_release_channel" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="medium" message="The cluster is in no release channel. releaseChannel.channel is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.no_workload_identity" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.no_workload_identity" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="high" message="Workload Identity Federation is off. workloadIdentityConfig.workloadPool is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.node_metadata_exposed" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.node_metadata_exposed" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="high" message="Pods can read the metadata of their node. nodePools[].config.workloadMetadataConfig.mode is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.public_nodes" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.public_nodes" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="medium" message="Kubernetes nodes have public addresses. node pools: main" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.secrets_plain" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.secrets_plain" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="medium" message="Kubernetes secrets are not encrypted with your own key. secrets are not encrypted with a key of your own" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.secure_boot_off" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.secure_boot_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="low" message="Nodes start without Secure Boot. nodePools[].config.shieldedInstanceConfig.enableSecureBoot is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="gke.shielded_nodes_off" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="gke.shielded_nodes_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
+      <failure type="medium" message="Shielded nodes are off. shieldedNodes.enabled is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="iam.uploaded_key" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="iam.uploaded_key" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="identity.basic_role_above_project" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="identity.basic_role_above_project" name="//cloudresourcemanager.googleapis.com/folders/12 [group:platform@example.test|roles/owner]">
+      <failure type="high" message="A basic role is given on a folder or the organization. group:platform@example.test has roles/owner on folders/12, and on everything below it" />
+    </testcase>
+  </testsuite>
+  <testsuite name="identity.cross_project_impersonation" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="identity.cross_project_impersonation" name="//cloudresourcemanager.googleapis.com/projects/502 [serviceAccount:build@id-501.iam.gserviceaccount.com|roles/iam.serviceAccountTokenCreator]">
+      <failure type="medium" message="An account can act as accounts of another project. an account of projects/501 can act as accounts of projects/502: serviceAccount:build@id-501.iam.gserviceaccount.com has roles/iam.serviceAccountTokenCreator on projects/502" />
+    </testcase>
+  </testsuite>
+  <testsuite name="identity.deleted_member" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="identity.deleted_member" name="//cloudresourcemanager.googleapis.com/organizations/100200300" />
+  </testsuite>
+  <testsuite name="identity.external_member" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="identity.external_member" name="//cloudresourcemanager.googleapis.com/projects/501 [user:contractor@outside.test]">
+      <failure type="medium" message="Someone outside the organization has access. user:contractor@outside.test is not part of example.test and has access in 1 place(s), first: user:contractor@outside.test has roles/iam.serviceAccountTokenCreator on projects/501" />
+    </testcase>
+  </testsuite>
+  <testsuite name="identity.public_access" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="identity.public_access" name="//cloudresourcemanager.googleapis.com/organizations/100200300" />
+  </testsuite>
+  <testsuite name="identity.takeover_path" tests="3" failures="2" errors="1" skipped="0">
+    <testcase classname="identity.takeover_path" name="//cloudresourcemanager.googleapis.com/organizations/100200300 [serviceAccount:build@id-501.iam.gserviceaccount.com|organizations]">
+      <failure type="critical" message="Someone can take over more than they were given. serviceAccount:build@id-501.iam.gserviceaccount.com can take over organizations/100200300 in 1 step: serviceAccount:build@id-501.iam.gserviceaccount.com creates an access token for deploy@id-502.iam.gserviceaccount.com" />
+    </testcase>
+    <testcase classname="identity.takeover_path" name="//cloudresourcemanager.googleapis.com/organizations/100200300 [user:contractor@outside.test|organizations]">
+      <failure type="critical" message="Someone can take over more than they were given. user:contractor@outside.test can take over organizations/100200300 in 2 steps: user:contractor@outside.test creates an access token for build@id-501.iam.gserviceaccount.com; then serviceAccount:build@id-501.iam.gserviceaccount.com creates an access token for deploy@id-502.iam.gserviceaccount.com" />
+    </testcase>
+    <testcase classname="identity.takeover_path" name="//cloudresourcemanager.googleapis.com/organizations/100200300 [user:night@example.test|organizations]">
+      <error type="unknown" message="Could not see: user:night@example.test has roles/iam.serviceAccountTokenCreator on projects/502, but only under a condition: request.time.getHours() &lt; 6" />
+    </testcase>
+  </testsuite>
+  <testsuite name="identity.whole_identity_pool" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="identity.whole_identity_pool" name="//cloudresourcemanager.googleapis.com/organizations/100200300" />
+  </testsuite>
+  <testsuite name="kms.short_destroy_delay" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="kms.short_destroy_delay" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="logging.audit_excluded" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="logging.audit_excluded" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="logging.no_org_sink" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="logging.no_org_sink" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="high" message="No sink collects the audit logs of the whole organization. no sink collects them for all projects" />
+    </testcase>
+  </testsuite>
+  <testsuite name="logging.short_retention" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="logging.short_retention" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="logging.sink_disabled" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="logging.sink_disabled" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="logging.sink_outside" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="logging.sink_outside" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="looker.public_ip" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="looker.public_ip" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="network.admin_ports_open" tests="4" failures="0" errors="0" skipped="4">
+    <testcase classname="network.admin_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 &lt;script&gt;alert(1)&lt;/script&gt;">
+      <skipped message="counted once, as a rule that opens every port" />
+    </testcase>
+    <testcase classname="network.admin_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/allow-all">
+      <skipped message="counted once, as a rule that opens every port" />
+    </testcase>
+    <testcase classname="network.admin_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-">
+      <skipped message="counted once, as a rule that opens every port" />
+    </testcase>
+    <testcase classname="network.admin_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج">
+      <skipped message="counted once, as a rule that opens every port" />
+    </testcase>
+  </testsuite>
+  <testsuite name="network.all_ports_open" tests="4" failures="4" errors="0" skipped="0">
+    <testcase classname="network.all_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 &lt;script&gt;alert(1)&lt;/script&gt;">
+      <failure type="critical" message="A firewall rule opens every port to the internet. open to the internet: all tcp ports, all udp ports" />
+    </testcase>
+    <testcase classname="network.all_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/allow-all">
+      <failure type="critical" message="A firewall rule opens every port to the internet. open to the internet: all tcp ports, all udp ports" />
+    </testcase>
+    <testcase classname="network.all_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-">
+      <failure type="critical" message="A firewall rule opens every port to the internet. open to the internet: all tcp ports, all udp ports" />
+    </testcase>
+    <testcase classname="network.all_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج">
+      <failure type="critical" message="A firewall rule opens every port to the internet. open to the internet: all tcp ports, all udp ports" />
+    </testcase>
+  </testsuite>
+  <testsuite name="network.database_ports_open" tests="4" failures="0" errors="0" skipped="4">
+    <testcase classname="network.database_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 &lt;script&gt;alert(1)&lt;/script&gt;">
+      <skipped message="counted once, as a rule that opens every port" />
+    </testcase>
+    <testcase classname="network.database_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/allow-all">
+      <skipped message="counted once, as a rule that opens every port" />
+    </testcase>
+    <testcase classname="network.database_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-">
+      <skipped message="counted once, as a rule that opens every port" />
+    </testcase>
+    <testcase classname="network.database_ports_open" name="//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج">
+      <skipped message="counted once, as a rule that opens every port" />
+    </testcase>
+  </testsuite>
+  <testsuite name="network.firewall_logs_off" tests="4" failures="4" errors="0" skipped="0">
+    <testcase classname="network.firewall_logs_off" name="//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 &lt;script&gt;alert(1)&lt;/script&gt;">
+      <failure type="low" message="A firewall rule keeps no log. logConfig.enable is not set" />
+    </testcase>
+    <testcase classname="network.firewall_logs_off" name="//compute.googleapis.com/projects/id-501/global/firewalls/allow-all">
+      <failure type="low" message="A firewall rule keeps no log. logConfig.enable is not set" />
+    </testcase>
+    <testcase classname="network.firewall_logs_off" name="//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-">
+      <failure type="low" message="A firewall rule keeps no log. logConfig.enable is not set" />
+    </testcase>
+    <testcase classname="network.firewall_logs_off" name="//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج">
+      <failure type="low" message="A firewall rule keeps no log. logConfig.enable is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="network.google_access_off" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="network.google_access_off" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="network.nat_logs_off" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="network.nat_logs_off" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="network.old_vpn" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="network.old_vpn" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="network.packet_mirroring" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="network.packet_mirroring" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="network.policy_open" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="network.policy_open" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.automatic_grants" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.automatic_grants" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="high" message="Default service accounts become editors automatically. iam.managed.preventPrivilegedBasicRolesForDefaultServiceAccounts or iam.automaticIamGrantsForDefaultServiceAccounts is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.default_network" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.default_network" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="low" message="New projects get a default network. compute.skipDefaultNetworkCreation is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.external_ips" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.external_ips" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="medium" message="Machines may get public addresses. compute.managed.vmExternalIpAccess or compute.vmExternalIpAccess is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.identity_providers" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.identity_providers" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="medium" message="Any outside identity provider may be trusted. iam.managed.workloadIdentityPoolProviders or iam.workloadIdentityPoolProviders is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.key_creation" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.key_creation" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="high" message="Service account keys may be created. iam.managed.disableServiceAccountKeyCreation or iam.disableServiceAccountKeyCreation is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.key_upload" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.key_upload" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="medium" message="Service account keys may be uploaded. iam.managed.disableServiceAccountKeyUpload or iam.disableServiceAccountKeyUpload is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.locations" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.locations" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="low" message="Resources may be created in every country. gcp.resourceLocations is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.member_domains" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.member_domains" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="high" message="Access may be given to any Google account. iam.managed.allowedPolicyMembers or iam.allowedPolicyMemberDomains is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.os_login" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.os_login" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="medium" message="Machines may use their own SSH keys. compute.managed.requireOsLogin or compute.requireOsLogin is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.public_buckets" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.public_buckets" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="high" message="Buckets may be made public. storage.publicAccessPrevention is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.run_ingress" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.run_ingress" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="medium" message="Cloud Run services may be opened to the internet. run.allowedIngress is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.serial_port" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.serial_port" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="low" message="The serial console of machines may be opened. compute.managed.disableSerialPortAccess or compute.disableSerialPortAccess is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.shielded_vm" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.shielded_vm" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="low" message="Machines may start without Shielded VM. compute.requireShieldedVm is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.sql_networks" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.sql_networks" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="high" message="Cloud SQL databases may accept any network. sql.managed.restrictAuthorizedNetworks or sql.restrictAuthorizedNetworks is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.sql_public_ip" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.sql_public_ip" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="high" message="Cloud SQL databases may get public addresses. sql.managed.restrictPublicIp or sql.restrictPublicIp is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.tls_versions" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.tls_versions" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="medium" message="Google APIs accept old encryption. gcp.restrictTLSVersion is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="orgpolicy.uniform_access" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="orgpolicy.uniform_access" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <failure type="medium" message="Buckets may use access lists on single files. storage.uniformBucketLevelAccess is not enforced" />
+    </testcase>
+  </testsuite>
+  <testsuite name="privateca.no_limits" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="privateca.no_limits" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="pubsub.plain_http" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="pubsub.plain_http" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="pubsub.push_without_identity" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="pubsub.push_without_identity" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="redis.no_auth" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="redis.no_auth" name="//redis.googleapis.com/projects/id-502/locations/europe-west1/instances/cache">
+      <failure type="medium" message="The Redis instance asks for no password. authEnabled is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="redis.plain_connections" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="redis.plain_connections" name="//redis.googleapis.com/projects/id-502/locations/europe-west1/instances/cache">
+      <failure type="medium" message="Redis traffic is not encrypted. transitEncryptionMode is not set" />
+    </testcase>
+  </testsuite>
+  <testsuite name="redis_cluster.no_auth" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="redis_cluster.no_auth" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="redis_cluster.plain_connections" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="redis_cluster.plain_connections" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="run.default_account" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="run.default_account" name="//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api" />
+  </testsuite>
+  <testsuite name="run.invoker_check_off" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="run.invoker_check_off" name="//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api" />
+  </testsuite>
+  <testsuite name="run.public_ingress" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="run.public_ingress" name="//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api">
+      <failure type="medium" message="The Cloud Run service accepts traffic from the whole internet. reachable from the whole internet" />
+    </testcase>
+  </testsuite>
+  <testsuite name="run.secret_in_variables" tests="1" failures="1" errors="0" skipped="0">
+    <testcase classname="run.secret_in_variables" name="//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api [template.containers[0].env[DB_PASSWORD]]">
+      <failure type="high" message="A secret is stored in an environment variable of a Cloud Run service. value of a variable named like a secret at template.containers[0].env[DB_PASSWORD]" />
+    </testcase>
+  </testsuite>
+  <testsuite name="run_job.default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="run_job.default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="run_job.secret_in_variables" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="run_job.secret_in_variables" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="scheduler.no_identity" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="scheduler.no_identity" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="scheduler.plain_http" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="scheduler.plain_http" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="spanner.no_backups" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="spanner.no_backups" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="spanner.no_drop_protection" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="spanner.no_drop_protection" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="sql.no_password_policy" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="sql.no_password_policy" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="sql.no_recovery" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="sql.no_recovery" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="sql.old_version" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="sql.old_version" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="sql.root_from_anywhere" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="sql.root_from_anywhere" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="storage.old_hmac_key" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="storage.old_hmac_key" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="storage.open_cors" tests="2" failures="0" errors="0" skipped="0">
+    <testcase classname="storage.open_cors" name="//storage.googleapis.com/customer-exports" />
+    <testcase classname="storage.open_cors" name="//storage.googleapis.com/kept-private" />
+  </testsuite>
+  <testsuite name="storage.public_prevention_off" tests="2" failures="1" errors="0" skipped="0">
+    <testcase classname="storage.public_prevention_off" name="//storage.googleapis.com/customer-exports">
+      <failure type="medium" message="Nothing prevents this bucket from becoming public. neither the bucket nor an organization policy enforces it" />
+    </testcase>
+    <testcase classname="storage.public_prevention_off" name="//storage.googleapis.com/kept-private" />
+  </testsuite>
+  <testsuite name="valkey.no_auth" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="valkey.no_auth" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="valkey.plain_connections" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="valkey.plain_connections" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="vertex.notebook_default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="vertex.notebook_default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="vertex.notebook_internet" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="vertex.notebook_internet" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="vertex.shell_in_training" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="vertex.shell_in_training" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="vpcsc.access_level_open" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="vpcsc.access_level_open" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="vpcsc.any_identity" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="vpcsc.any_identity" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="vpcsc.dry_run_only" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="vpcsc.dry_run_only" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="vpcsc.nothing_protected" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="vpcsc.nothing_protected" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="workstations.default_account" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="workstations.default_account" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+  <testsuite name="workstations.public_ip" tests="1" failures="0" errors="0" skipped="1">
+    <testcase classname="workstations.public_ip" name="//cloudresourcemanager.googleapis.com/organizations/100200300">
+      <skipped message="nothing of this kind exists here" />
+    </testcase>
+  </testsuite>
+</testsuites>

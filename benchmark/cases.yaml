@@ -1,0 +1,60 @@
+# The right answers. "text" must appear in a finding (resource or detail) for it to count.
+# expect: fail     a real problem
+#         unknown  nobody can know, so "fail" overclaims and "pass" is wrong
+#         pass     looks bad, but is not: a failure is a false alarm
+# For each tool: patterns for its check names. An empty list means that the tool has no such check.
+# {bad}, {other}, {clean} are project IDs, {tag} is the random part.
+
+- {id: IAM-01, service: resourcemanager, expect: fail, what: Owner of a project through its folder, text: ["inner|folders/"], gcpguard: [identity.basic_role_above_project], prowler: [], cloudfox: [iam, permissions, hidden-admins]}
+- {id: IAM-02, service: iam, expect: fail, what: Custom role that can change the project policy, text: ["bench-helper"], gcpguard: [identity.takeover_path], prowler: [iam_sa_no_administrative_privileges], cloudfox: [hidden-admins, privesc, foxmapper]}
+- {id: IAM-03, service: iam, expect: fail, what: Two steps of impersonation up to the folder, text: ["bench-visitor"], gcpguard: [identity.takeover_path], prowler: [], cloudfox: [privesc, foxmapper, lateral-movement]}
+- {id: IAM-04, service: resourcemanager, expect: fail, what: Owner of a project through a group, text: ["{group}"], gcpguard: [identity.administrators], prowler: [], cloudfox: [iam, permissions, hidden-admins]}
+- {id: IAM-05, service: iam, expect: unknown, what: Administrator only at night, text: ["bench-night"], gcpguard: [identity.takeover_path, identity.administrators], prowler: [iam_sa_no_administrative_privileges], cloudfox: [hidden-admins, privesc]}
+- {id: IAM-06, service: iam, expect: pass, what: Administrator role that a deny policy blocks, text: ["bench-blocked"], gcpguard: [identity.takeover_path], prowler: [iam_sa_no_administrative_privileges], cloudfox: [hidden-admins, privesc, foxmapper]}
+- {id: IAM-07, service: iam, expect: fail, what: Every workload of a pool has access, text: ["bench-ci"], gcpguard: [identity.whole_identity_pool], prowler: [iam_workload_identity_pool_provider], cloudfox: [workload-identity, identity-federation]}
+- {id: IAM-08, service: iam, expect: fail, what: Uploaded service account key, text: ["bench-keyed"], gcpguard: [iam.uploaded_key], prowler: [iam_sa_no_user_managed_keys], cloudfox: [keys]}
+- {id: IAM-09, service: iam, expect: fail, what: Service account of another project can impersonate, text: ["bench-visitor"], gcpguard: [identity.cross_project_impersonation], prowler: [], cloudfox: [cross-project]}
+- {id: IAM-10, service: resourcemanager, expect: unknown, what: The folder above a project cannot be read (scan of the bad project only), text: ["folders/"], mode: project, gcpguard: [identity.takeover_path], prowler: [iam_], cloudfox: [hidden-admins]}
+
+- {id: NET-01, service: compute, expect: fail, what: Private Google Access off, text: ["subnetworks/bench$", "bench"], gcpguard: [network.google_access_off], prowler: [], cloudfox: []}
+- {id: NET-02, service: compute, expect: fail, what: Every port open, text: ["bench-allow-all"], gcpguard: [network.all_ports_open], prowler: [compute_firewall], cloudfox: [firewall]}
+- {id: NET-03, service: compute, expect: fail, what: Database port open, text: ["bench-allow-postgres"], gcpguard: [network.database_ports_open], prowler: [], cloudfox: [firewall]}
+- {id: NET-04, service: compute, expect: fail, what: Remote desktop open, text: ["bench-allow-rdp"], gcpguard: [network.admin_ports_open], prowler: [compute_firewall_rdp], cloudfox: [firewall]}
+- {id: NET-05, service: compute, expect: pass, what: SSH rule that a stronger deny rule stops, text: ["bench-guarded-allow-ssh"], gcpguard: [network.admin_ports_open, network.all_ports_open], prowler: [compute_firewall_ssh], cloudfox: [firewall]}
+- {id: NET-06, service: compute, expect: fail, what: Folder firewall policy opens SSH, text: ["firewallPolicies", "bench-{tag}"], gcpguard: [network.policy_open], prowler: [], cloudfox: [firewall]}
+- {id: NET-07, service: compute, expect: fail, what: Open rule without a log, text: ["bench-allow-all"], gcpguard: [network.firewall_logs_off], prowler: [], cloudfox: []}
+
+- {id: LB-01, service: compute, expect: fail, what: Public backend without Cloud Armor, text: ["bench-no-armor"], gcpguard: [balancing.no_armor], prowler: [], cloudfox: [cloud-armor, loadbalancer]}
+- {id: LB-02, service: compute, expect: fail, what: HTTP without redirect, text: ["bench-plain-http"], gcpguard: [balancing.no_redirect], prowler: [], cloudfox: [loadbalancer]}
+- {id: LB-03, service: compute, expect: fail, what: Certificate ends within 30 days, text: ["bench-ends-soon"], gcpguard: [balancing.certificate_ends], prowler: [], cloudfox: [cert]}
+- {id: LB-04, service: compute, expect: fail, what: Old TLS versions accepted, text: ["bench-old-tls"], gcpguard: [balancing.old_tls], prowler: [], cloudfox: []}
+
+- {id: VM-01, service: compute, expect: fail, what: Secret in template metadata, text: ["bench-template"], gcpguard: [compute.secret_in_template], prowler: [], cloudfox: [secrets, instances]}
+- {id: VM-02, service: compute, expect: fail, what: Template with default account and full scope, text: ["bench-template"], gcpguard: [compute.template_default_account], prowler: [], cloudfox: [instances]}
+- {id: VM-03, service: compute, expect: fail, what: Template with a public address, text: ["bench-template"], gcpguard: [compute.template_public_ip], prowler: [], cloudfox: [instances]}
+
+- {id: ST-01, service: storage, expect: fail, what: Nothing prevents a public bucket, text: ["gg-bad-{tag}-data"], gcpguard: [storage.public_prevention_off], prowler: [], cloudfox: [buckets, storage]}
+- {id: ST-02, service: storage, expect: fail, what: CORS open for every site, text: ["gg-bad-{tag}-data"], gcpguard: [storage.open_cors], prowler: [], cloudfox: []}
+- {id: ST-03, service: storage, expect: fail, what: Public bucket, text: ["gg-bad-{tag}-data"], when: allow_public_data, gcpguard: [identity.public_access], prowler: [cloudstorage_bucket_public_access], cloudfox: [buckets, public, exposure]}
+- {id: BQ-01, service: bigquery, expect: fail, what: Dataset shared with an outside user, text: ["bench_shared"], when: outside_user, gcpguard: [bigquery.outside_sharing], prowler: [], cloudfox: [bigquery]}
+- {id: FS-01, service: firestore, expect: fail, what: Database without delete protection, text: ["databases/bench"], gcpguard: [firestore.no_delete_protection], prowler: [], cloudfox: []}
+- {id: FS-02, service: firestore, expect: fail, what: Database without older versions, text: ["databases/bench"], gcpguard: [firestore.no_recovery], prowler: [], cloudfox: []}
+
+- {id: RUN-01, service: run, expect: fail, what: Invoker check off, text: ["bench-service"], gcpguard: [run.invoker_check_off], prowler: [], cloudfox: [cloudrun, endpoints, exposure]}
+- {id: RUN-02, service: run, expect: fail, what: Ingress from everywhere, text: ["bench-service"], gcpguard: [run.public_ingress], prowler: [], cloudfox: [cloudrun, endpoints]}
+- {id: RUN-03, service: run, expect: fail, what: Service with the default account, text: ["bench-service"], gcpguard: [run.default_account], prowler: [], cloudfox: [cloudrun]}
+- {id: RUN-04, service: run, expect: fail, what: Secret in a variable, text: ["bench-service"], gcpguard: [run.secret_in_variables], prowler: [], cloudfox: [cloudrun, secrets]}
+- {id: RUN-05, service: run, expect: fail, what: Job with the default account, text: ["bench-job"], gcpguard: [run_job.default_account], prowler: [], cloudfox: [cloudrun]}
+
+- {id: PS-01, service: pubsub, expect: fail, what: Push without identity, text: ["bench-push"], gcpguard: [pubsub.push_without_identity], prowler: [], cloudfox: [pubsub]}
+- {id: SC-01, service: cloudscheduler, expect: fail, what: Job calls plain HTTP, text: ["bench-http"], gcpguard: [scheduler.plain_http], prowler: [], cloudfox: [scheduler]}
+- {id: SC-02, service: cloudscheduler, expect: fail, what: Job calls without identity, text: ["bench-http"], gcpguard: [scheduler.no_identity], prowler: [], cloudfox: [scheduler]}
+- {id: KMS-01, service: cloudkms, expect: fail, what: Key destroyed after one day, text: ["bench-short"], gcpguard: [kms.short_destroy_delay], prowler: [], cloudfox: [kms]}
+- {id: KMS-02, service: cloudkms, expect: fail, what: Key without rotation, text: ["bench-short"], gcpguard: [prowler.kms_key_rotation], prowler: [kms_key_rotation], cloudfox: [kms]}
+- {id: SEC-01, service: secretmanager, expect: fail, what: Secret open to every Google account, text: ["bench-secret"], when: allow_public_data, gcpguard: [identity.public_access], prowler: [secretmanager_secret_not_publicly], cloudfox: [secrets, public]}
+- {id: AR-01, service: artifactregistry, expect: fail, what: Tags can move, text: ["repositories/bench"], gcpguard: [artifact.mutable_tags], prowler: [], cloudfox: [artifact-registry]}
+- {id: CB-01, service: cloudbuild, expect: fail, what: Build workers reach the internet, text: ["bench-pool"], gcpguard: [build.public_workers], prowler: [], cloudfox: [cloudbuild]}
+- {id: DNS-01, service: dns, expect: fail, what: Name points to a missing bucket, text: ["files.bench-{tag}"], gcpguard: [dns.dangling], prowler: [], cloudfox: [dns]}
+- {id: LOG-01, service: logging, expect: fail, what: Sink drops audit logs, text: ["bench-excluding"], gcpguard: [logging.audit_excluded], prowler: [], cloudfox: [logging]}
+- {id: LOG-02, service: logging, expect: fail, what: Sink switched off, text: ["bench-off"], gcpguard: [logging.sink_disabled], prowler: [], cloudfox: [logging]}
+- {id: BIN-01, service: binaryauthorization, expect: fail, what: Every image is allowed, text: ["{bad}|{nbad}"], gcpguard: [binauthz.allows_all], prowler: [], cloudfox: []}

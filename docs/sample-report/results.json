@@ -1,0 +1,4124 @@
+{
+ "format": 1,
+ "tool": {
+  "name": "gcpguard",
+  "version": "0.1.0.dev0"
+ },
+ "scope": "organizations/100200300",
+ "scope_name": "example.test",
+ "label": "Example Company",
+ "started": "2027-01-09T09:05:00+00:00",
+ "verdict": "The whole organization can be taken over in 2 ways.",
+ "proven": "20% proven safe, up to 25% if the unknowns clear",
+ "score": {
+  "low": 20,
+  "high": 25,
+  "total": 64
+ },
+ "counts": {
+  "PASS": 13,
+  "FAIL": 48,
+  "UNKNOWN": 3,
+  "NOT_APPLICABLE": 95,
+  "EXCEPTED": 0
+ },
+ "complete": true,
+ "exit_code": 1,
+ "results": [
+  {
+   "key": "ddcc42e937e3405f54cc3d92",
+   "check": "identity.takeover_path",
+   "status": "FAIL",
+   "severity": "critical",
+   "source": "identity",
+   "title": "Someone can take over more than they were given",
+   "detail": "serviceAccount:build@id-501.iam.gserviceaccount.com can take over organizations/100200300 in 1 step: serviceAccount:build@id-501.iam.gserviceaccount.com creates an access token for deploy@id-502.iam.gserviceaccount.com",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "serviceAccount:build@id-501.iam.gserviceaccount.com|organizations",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "3741191cfc88e1c5d0e49769",
+   "check": "identity.takeover_path",
+   "status": "FAIL",
+   "severity": "critical",
+   "source": "identity",
+   "title": "Someone can take over more than they were given",
+   "detail": "user:contractor@outside.test can take over organizations/100200300 in 2 steps: user:contractor@outside.test creates an access token for build@id-501.iam.gserviceaccount.com; then serviceAccount:build@id-501.iam.gserviceaccount.com creates an access token for deploy@id-502.iam.gserviceaccount.com",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "user:contractor@outside.test|organizations",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "02dbae62302d425fbe28fbf9",
+   "check": "network.all_ports_open",
+   "status": "FAIL",
+   "severity": "critical",
+   "source": "native",
+   "title": "A firewall rule opens every port to the internet",
+   "detail": "open to the internet: all tcp ports, all udp ports",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 <script>alert(1)</script>",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "bc34332d799eb906dc0ef3f0",
+   "check": "network.all_ports_open",
+   "status": "FAIL",
+   "severity": "critical",
+   "source": "native",
+   "title": "A firewall rule opens every port to the internet",
+   "detail": "open to the internet: all tcp ports, all udp ports",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/allow-all",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "84ae32fbd8ccb82199e7c4e8",
+   "check": "network.all_ports_open",
+   "status": "FAIL",
+   "severity": "critical",
+   "source": "native",
+   "title": "A firewall rule opens every port to the internet",
+   "detail": "open to the internet: all tcp ports, all udp ports",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "e9f54da7146e6cb4ea40d393",
+   "check": "network.all_ports_open",
+   "status": "FAIL",
+   "severity": "critical",
+   "source": "native",
+   "title": "A firewall rule opens every port to the internet",
+   "detail": "open to the internet: all tcp ports, all udp ports",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "9083e0ebad5b302e603ecb97",
+   "check": "gke.control_plane_open",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "The Kubernetes control plane accepts connections from the whole internet",
+   "detail": "public address without authorized networks",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5183d346db5ce7d87235e87f",
+   "check": "gke.no_workload_identity",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "Workload Identity Federation is off",
+   "detail": "workloadIdentityConfig.workloadPool is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "4382d56a45a3445d31f1ec99",
+   "check": "gke.node_metadata_exposed",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "Pods can read the metadata of their node",
+   "detail": "nodePools[].config.workloadMetadataConfig.mode is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "064870c99b26180d143eec25",
+   "check": "identity.basic_role_above_project",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "identity",
+   "title": "A basic role is given on a folder or the organization",
+   "detail": "group:platform@example.test has roles/owner on folders/12, and on everything below it",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/folders/12",
+    "type": "cloudresourcemanager.googleapis.com/Folder",
+    "project": "",
+    "location": ""
+   },
+   "part": "group:platform@example.test|roles/owner",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "bbc62d75449236987c21958c",
+   "check": "logging.no_org_sink",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "No sink collects the audit logs of the whole organization",
+   "detail": "no sink collects them for all projects",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "2.2",
+   "verified": true
+  },
+  {
+   "key": "11872081d4b36a3baa1d1dc4",
+   "check": "orgpolicy.automatic_grants",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "Default service accounts become editors automatically",
+   "detail": "iam.managed.preventPrivilegedBasicRolesForDefaultServiceAccounts or iam.automaticIamGrantsForDefaultServiceAccounts is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "d0a11173b0452a7ae0b94671",
+   "check": "orgpolicy.key_creation",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "Service account keys may be created",
+   "detail": "iam.managed.disableServiceAccountKeyCreation or iam.disableServiceAccountKeyCreation is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "68a3d35c7d684b1d990c5696",
+   "check": "orgpolicy.member_domains",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "Access may be given to any Google account",
+   "detail": "iam.managed.allowedPolicyMembers or iam.allowedPolicyMemberDomains is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "8f4ad2a52b22d11427389702",
+   "check": "orgpolicy.public_buckets",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "Buckets may be made public",
+   "detail": "storage.publicAccessPrevention is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "49edad915d9378cc74fc40a8",
+   "check": "orgpolicy.sql_networks",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "Cloud SQL databases may accept any network",
+   "detail": "sql.managed.restrictAuthorizedNetworks or sql.restrictAuthorizedNetworks is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "7145270d8bce19b5189780d7",
+   "check": "orgpolicy.sql_public_ip",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "Cloud SQL databases may get public addresses",
+   "detail": "sql.managed.restrictPublicIp or sql.restrictPublicIp is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "d0386fdec1841cfeb51a5fe0",
+   "check": "run.secret_in_variables",
+   "status": "FAIL",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in an environment variable of a Cloud Run service",
+   "detail": "value of a variable named like a secret at template.containers[0].env[DB_PASSWORD]",
+   "resource": {
+    "name": "//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api",
+    "type": "run.googleapis.com/Service",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "template.containers[0].env[DB_PASSWORD]",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "dc155b705f5b8258c58725d3",
+   "check": "gke.auto_upgrade_off",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Nodes are not updated automatically",
+   "detail": "nodePools[].management.autoUpgrade is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "c903f5c83856e68d3502ad89",
+   "check": "gke.no_binary_authorization",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "The cluster runs images from anywhere",
+   "detail": "binaryAuthorization.evaluationMode is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "730987657a5101e4f16f9970",
+   "check": "gke.no_network_policy",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Pods can talk to each other without limits",
+   "detail": "every pod can talk to every other pod",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "2dae32a7872faed77258a914",
+   "check": "gke.no_release_channel",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "The cluster is in no release channel",
+   "detail": "releaseChannel.channel is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "12490bf3a081bfb3ad17a85a",
+   "check": "gke.public_nodes",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Kubernetes nodes have public addresses",
+   "detail": "node pools: main",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "c13c506a3031454ccb1d6628",
+   "check": "gke.secrets_plain",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Kubernetes secrets are not encrypted with your own key",
+   "detail": "secrets are not encrypted with a key of your own",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "869bd6e166c84884348ce9d5",
+   "check": "gke.shielded_nodes_off",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Shielded nodes are off",
+   "detail": "shieldedNodes.enabled is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "ab4f23b43f8689097bcb2d2f",
+   "check": "identity.cross_project_impersonation",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "identity",
+   "title": "An account can act as accounts of another project",
+   "detail": "an account of projects/501 can act as accounts of projects/502: serviceAccount:build@id-501.iam.gserviceaccount.com has roles/iam.serviceAccountTokenCreator on projects/502",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/projects/502",
+    "type": "cloudresourcemanager.googleapis.com/Project",
+    "project": "projects/502",
+    "location": ""
+   },
+   "part": "serviceAccount:build@id-501.iam.gserviceaccount.com|roles/iam.serviceAccountTokenCreator",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "909e59abc1a42a67da8d0d94",
+   "check": "identity.external_member",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "identity",
+   "title": "Someone outside the organization has access",
+   "detail": "user:contractor@outside.test is not part of example.test and has access in 1 place(s), first: user:contractor@outside.test has roles/iam.serviceAccountTokenCreator on projects/501",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/projects/501",
+    "type": "cloudresourcemanager.googleapis.com/Project",
+    "project": "projects/501",
+    "location": ""
+   },
+   "part": "user:contractor@outside.test",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "45ce5d7a9afd58fb0b16d949",
+   "check": "orgpolicy.external_ips",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Machines may get public addresses",
+   "detail": "compute.managed.vmExternalIpAccess or compute.vmExternalIpAccess is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "cc1e4ac5b1b898359e1fa06e",
+   "check": "orgpolicy.identity_providers",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Any outside identity provider may be trusted",
+   "detail": "iam.managed.workloadIdentityPoolProviders or iam.workloadIdentityPoolProviders is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "c99577961aa48791a762fc6b",
+   "check": "orgpolicy.key_upload",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Service account keys may be uploaded",
+   "detail": "iam.managed.disableServiceAccountKeyUpload or iam.disableServiceAccountKeyUpload is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "dc85fc02ba6ea17e71c48647",
+   "check": "orgpolicy.os_login",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Machines may use their own SSH keys",
+   "detail": "compute.managed.requireOsLogin or compute.requireOsLogin is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "591bb2d062f445c8d7728116",
+   "check": "orgpolicy.run_ingress",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Cloud Run services may be opened to the internet",
+   "detail": "run.allowedIngress is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "bb89389021fae6026757d22a",
+   "check": "orgpolicy.tls_versions",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Google APIs accept old encryption",
+   "detail": "gcp.restrictTLSVersion is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "50b906aec93651e0981cf450",
+   "check": "orgpolicy.uniform_access",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Buckets may use access lists on single files",
+   "detail": "storage.uniformBucketLevelAccess is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "bd91cf704a8a535f9d2257eb",
+   "check": "redis.no_auth",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "The Redis instance asks for no password",
+   "detail": "authEnabled is not set",
+   "resource": {
+    "name": "//redis.googleapis.com/projects/id-502/locations/europe-west1/instances/cache",
+    "type": "redis.googleapis.com/Instance",
+    "project": "projects/502",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "8b6b1fea018c74fd2cf25cd8",
+   "check": "redis.plain_connections",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Redis traffic is not encrypted",
+   "detail": "transitEncryptionMode is not set",
+   "resource": {
+    "name": "//redis.googleapis.com/projects/id-502/locations/europe-west1/instances/cache",
+    "type": "redis.googleapis.com/Instance",
+    "project": "projects/502",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "12f3de721479d2370f28bec0",
+   "check": "run.public_ingress",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "The Cloud Run service accepts traffic from the whole internet",
+   "detail": "reachable from the whole internet",
+   "resource": {
+    "name": "//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api",
+    "type": "run.googleapis.com/Service",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "e29bc1137b5c0018029cd137",
+   "check": "storage.public_prevention_off",
+   "status": "FAIL",
+   "severity": "medium",
+   "source": "native",
+   "title": "Nothing prevents this bucket from becoming public",
+   "detail": "neither the bucket nor an organization policy enforces it",
+   "resource": {
+    "name": "//storage.googleapis.com/customer-exports",
+    "type": "storage.googleapis.com/Bucket",
+    "project": "projects/502",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "5.1",
+   "verified": true
+  },
+  {
+   "key": "456c4172a4a872a0bb1390f8",
+   "check": "gke.auto_repair_off",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "Broken nodes are not repaired automatically",
+   "detail": "nodePools[].management.autoRepair is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "f4f2ec13686147110610b36f",
+   "check": "gke.secure_boot_off",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "Nodes start without Secure Boot",
+   "detail": "nodePools[].config.shieldedInstanceConfig.enableSecureBoot is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "3ce3167da860878a8daa868e",
+   "check": "network.firewall_logs_off",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "A firewall rule keeps no log",
+   "detail": "logConfig.enable is not set",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 <script>alert(1)</script>",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "7c7e875e8bf2cbd77ef9a8a3",
+   "check": "network.firewall_logs_off",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "A firewall rule keeps no log",
+   "detail": "logConfig.enable is not set",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/allow-all",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "4355ad2500e339634364c66b",
+   "check": "network.firewall_logs_off",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "A firewall rule keeps no log",
+   "detail": "logConfig.enable is not set",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "c555209cca544b1fd9a10814",
+   "check": "network.firewall_logs_off",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "A firewall rule keeps no log",
+   "detail": "logConfig.enable is not set",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "04f2eda9574abd234bad8427",
+   "check": "orgpolicy.default_network",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "New projects get a default network",
+   "detail": "compute.skipDefaultNetworkCreation is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "692367b657d16036840762a6",
+   "check": "orgpolicy.locations",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "Resources may be created in every country",
+   "detail": "gcp.resourceLocations is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "cc01ae0b6e581f471b6c1374",
+   "check": "orgpolicy.serial_port",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "The serial console of machines may be opened",
+   "detail": "compute.managed.disableSerialPortAccess or compute.disableSerialPortAccess is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "b243b53917c540823d695f10",
+   "check": "orgpolicy.shielded_vm",
+   "status": "FAIL",
+   "severity": "low",
+   "source": "native",
+   "title": "Machines may start without Shielded VM",
+   "detail": "compute.requireShieldedVm is not enforced",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "1476eed0742558a944a73630",
+   "check": "identity.takeover_path",
+   "status": "UNKNOWN",
+   "severity": "critical",
+   "source": "identity",
+   "title": "Someone can take over more than they were given",
+   "detail": "user:night@example.test can take over organizations/100200300 in 1 step: user:night@example.test creates an access token for deploy@id-502.iam.gserviceaccount.com",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "user:night@example.test|organizations",
+   "gaps": [
+    {
+     "missing": "user:night@example.test has roles/iam.serviceAccountTokenCreator on projects/502, but only under a condition: request.time.getHours() < 6",
+     "how_to_clear": "read the condition or the unreadable part and decide by hand"
+    }
+   ],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "625060d4617b78f002205447",
+   "check": "gke.logs_off",
+   "status": "UNKNOWN",
+   "severity": "high",
+   "source": "native",
+   "title": "The cluster writes no system logs",
+   "detail": "the cluster does not report its log settings",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [
+    {
+     "missing": "the cluster does not report its log settings",
+     "how_to_clear": "check this setting in the Google Cloud console"
+    }
+   ],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "331ed7d3bb1d57f7d5039a28",
+   "check": "gke.insecure_kubelet_port",
+   "status": "UNKNOWN",
+   "severity": "medium",
+   "source": "native",
+   "title": "The kubelet answers without a password on port 10255",
+   "detail": "nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [
+    {
+     "missing": "nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set",
+     "how_to_clear": "check this setting in the Google Cloud console"
+    }
+   ],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "0a85f12cb71bc888d314f598",
+   "check": "gke.alpha_cluster",
+   "status": "PASS",
+   "severity": "high",
+   "source": "native",
+   "title": "This is an alpha cluster",
+   "detail": "enableKubernetesAlpha is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5bd61fd620d502208b7673e6",
+   "check": "gke.control_plane_any_ip",
+   "status": "PASS",
+   "severity": "high",
+   "source": "native",
+   "title": "The authorized networks of the control plane include every address",
+   "detail": "",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "2f48e5f7d7d4bd33f05a45dc",
+   "check": "gke.default_account",
+   "status": "PASS",
+   "severity": "high",
+   "source": "native",
+   "title": "Nodes run as the default account with full scope",
+   "detail": "node pool main runs as the default account with full scope",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "main",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "3c272621e4da224ddcee647e",
+   "check": "gke.legacy_abac",
+   "status": "PASS",
+   "severity": "high",
+   "source": "native",
+   "title": "Legacy authorization (ABAC) is on",
+   "detail": "legacyAbac.enabled is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "e157a4c61a74bbeb7bb8047a",
+   "check": "identity.deleted_member",
+   "status": "PASS",
+   "severity": "high",
+   "source": "identity",
+   "title": "A deleted identity still has access",
+   "detail": "",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "abb3984da59245e8ffec05f5",
+   "check": "identity.public_access",
+   "status": "PASS",
+   "severity": "high",
+   "source": "identity",
+   "title": "Anyone on the internet has access",
+   "detail": "",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "52af871319f5311bd9666591",
+   "check": "identity.whole_identity_pool",
+   "status": "PASS",
+   "severity": "high",
+   "source": "identity",
+   "title": "Every identity of a workload pool has access",
+   "detail": "",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "d886e1aa48d43f86d5ca8657",
+   "check": "run.invoker_check_off",
+   "status": "PASS",
+   "severity": "high",
+   "source": "native",
+   "title": "Anyone can call this Cloud Run service, because the invoker check is off",
+   "detail": "",
+   "resource": {
+    "name": "//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api",
+    "type": "run.googleapis.com/Service",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "d00f938c86fd2a527c0a8f0b",
+   "check": "gke.client_certificate",
+   "status": "PASS",
+   "severity": "medium",
+   "source": "native",
+   "title": "The cluster issues client certificates",
+   "detail": "masterAuth.clientCertificateConfig.issueClientCertificate is not set",
+   "resource": {
+    "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
+    "type": "container.googleapis.com/Cluster",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "2181d2b30f44c9de23233406",
+   "check": "run.default_account",
+   "status": "PASS",
+   "severity": "medium",
+   "source": "native",
+   "title": "The Cloud Run service runs as a default account",
+   "detail": "runs as api@id-501.iam.gserviceaccount.com",
+   "resource": {
+    "name": "//run.googleapis.com/projects/id-501/locations/europe-west1/services/shop-api",
+    "type": "run.googleapis.com/Service",
+    "project": "projects/501",
+    "location": "europe-west1"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "64a3ac3b3d0002e07efc41bf",
+   "check": "storage.public_prevention_off",
+   "status": "PASS",
+   "severity": "medium",
+   "source": "native",
+   "title": "Nothing prevents this bucket from becoming public",
+   "detail": "",
+   "resource": {
+    "name": "//storage.googleapis.com/kept-private",
+    "type": "storage.googleapis.com/Bucket",
+    "project": "projects/503",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "5.1",
+   "verified": true
+  },
+  {
+   "key": "5521e51c3abc2a4b5f3c7dc3",
+   "check": "storage.open_cors",
+   "status": "PASS",
+   "severity": "low",
+   "source": "native",
+   "title": "Every website may read this bucket from a browser",
+   "detail": "cors[].origin is not set",
+   "resource": {
+    "name": "//storage.googleapis.com/customer-exports",
+    "type": "storage.googleapis.com/Bucket",
+    "project": "projects/502",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "a9984a73b318bd039998ca7a",
+   "check": "storage.open_cors",
+   "status": "PASS",
+   "severity": "low",
+   "source": "native",
+   "title": "Every website may read this bucket from a browser",
+   "detail": "cors[].origin is not set",
+   "resource": {
+    "name": "//storage.googleapis.com/kept-private",
+    "type": "storage.googleapis.com/Bucket",
+    "project": "projects/503",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5c471d77827fad12289dc087",
+   "check": "firebase.open_rules",
+   "status": "NOT_APPLICABLE",
+   "severity": "critical",
+   "source": "native",
+   "title": "Firebase rules let anyone read or write data",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "972b255a32656fd0f0f1af7c",
+   "check": "gke.anonymous_roles",
+   "status": "NOT_APPLICABLE",
+   "severity": "critical",
+   "source": "native",
+   "title": "Kubernetes roles are given to unauthenticated or to all authenticated users",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": false
+  },
+  {
+   "key": "5ce8447203688d7e377801e4",
+   "check": "network.database_ports_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "critical",
+   "source": "native",
+   "title": "A firewall rule opens database ports to the internet",
+   "detail": "counted once, as a rule that opens every port",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 <script>alert(1)</script>",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "1c832e80c94127aa953975a0",
+   "check": "network.database_ports_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "critical",
+   "source": "native",
+   "title": "A firewall rule opens database ports to the internet",
+   "detail": "counted once, as a rule that opens every port",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/allow-all",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "fbbd1e647eeb6dccb549d550",
+   "check": "network.database_ports_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "critical",
+   "source": "native",
+   "title": "A firewall rule opens database ports to the internet",
+   "detail": "counted once, as a rule that opens every port",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "1e7db65e0471587b3579490e",
+   "check": "network.database_ports_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "critical",
+   "source": "native",
+   "title": "A firewall rule opens database ports to the internet",
+   "detail": "counted once, as a rule that opens every port",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "9656d3867e4385786a1c823e",
+   "check": "alloydb.no_backups",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "AlloyDB makes no automatic backups",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "c1c42bf568e0884f487aacc3",
+   "check": "alloydb.public_ip",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "The AlloyDB instance has a public address",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "348c4641939b5cd4d47c9839",
+   "check": "appengine.secret_in_variables",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in a variable of an App Engine version",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "45f2245334a89f2be662751c",
+   "check": "balancing.certificate_ends",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A certificate ends within 30 days",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "13d4bbe65e920a3dd12bd446",
+   "check": "bigquery.outside_sharing",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A dataset is shared outside of the organization",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "7.1",
+   "verified": true
+  },
+  {
+   "key": "653022d6174971b02e901475",
+   "check": "build.outside_pull_requests",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A pull request from anyone starts a build",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "1aa72db246f3d4343d6ecccb",
+   "check": "build.secret_in_variables",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in the variables of a build trigger",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "b54cd22e63510aff62940faa",
+   "check": "certificates.certificate_ends",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A certificate in Certificate Manager ends within 30 days",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "101ad4302801d2cc7a2faefc",
+   "check": "composer.open_airflow",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "The Airflow page can be opened from every address",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5a33b6ae2e760edf175de570",
+   "check": "composer.secret_in_variables",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in a variable of a Composer environment",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "8875c10ab2e7e5330998b8fb",
+   "check": "compute.secret_in_metadata",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in the metadata or startup script of a machine",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "b4c92ab109b195d59bcc32cc",
+   "check": "compute.secret_in_project_metadata",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in the metadata of the whole project",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5b9a8a24ed0c470047858b3e",
+   "check": "compute.secret_in_template",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in the metadata of an instance template",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "cc3b4f1c5b1eee64408a8ccf",
+   "check": "compute.template_default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "An instance template uses the default account with full scope",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "4.2",
+   "verified": true
+  },
+  {
+   "key": "e35fff9f85cc3f6aa1bcee56",
+   "check": "dataflow.secret_in_options",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in the options of a Dataflow job",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "79c9e7d4924f1abd3e403429",
+   "check": "dataproc.secret_in_settings",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in the settings of a Dataproc cluster",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "f1b92c09148bb68ea7e2a855",
+   "check": "dns.dangling",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A name points to something that is gone",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "4f1981eac3809655641f1032",
+   "check": "functions.secret_in_variables",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in an environment variable of a function",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "3b1eda7e1aff1d4826752778",
+   "check": "gke.cluster_admin",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "The cluster-admin role is given to additional identities",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": false
+  },
+  {
+   "key": "681027a7860a216c54698e58",
+   "check": "iam.uploaded_key",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "Someone uploaded their own key for a service account",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "1.4",
+   "verified": true
+  },
+  {
+   "key": "2b36bedc55d88c569e219295",
+   "check": "logging.audit_excluded",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A sink throws audit logs away",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "101e6b3c9a599d025c9f9ab2",
+   "check": "logging.sink_outside",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A sink sends logs out of the organization",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "d98e41c8439f8f51bd9650c3",
+   "check": "network.admin_ports_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A firewall rule opens administration ports to the internet",
+   "detail": "counted once, as a rule that opens every port",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/[@click=app.quit]x[/] =cmd|' /C calc'!A0 <script>alert(1)</script>",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "3.6, 3.7",
+   "verified": true
+  },
+  {
+   "key": "2ecfb4b5b97221d50b9a381f",
+   "check": "network.admin_ports_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A firewall rule opens administration ports to the internet",
+   "detail": "counted once, as a rule that opens every port",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/allow-all",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "3.6, 3.7",
+   "verified": true
+  },
+  {
+   "key": "66a64a242480cfadbeb1f8b1",
+   "check": "network.admin_ports_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A firewall rule opens administration ports to the internet",
+   "detail": "counted once, as a rule that opens every port",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "3.6, 3.7",
+   "verified": true
+  },
+  {
+   "key": "332b5ee67c1f26cd6d138c01",
+   "check": "network.admin_ports_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A firewall rule opens administration ports to the internet",
+   "detail": "counted once, as a rule that opens every port",
+   "resource": {
+    "name": "//compute.googleapis.com/projects/id-501/global/firewalls/مشروع-الإنتاج",
+    "type": "compute.googleapis.com/Firewall",
+    "project": "projects/501",
+    "location": "global"
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "3.6, 3.7",
+   "verified": true
+  },
+  {
+   "key": "c3bdd11e3d5b7ced47801fb7",
+   "check": "network.policy_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A firewall policy opens risky ports to the internet",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "1040e61d443cbd16b55e1f47",
+   "check": "pubsub.plain_http",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "Pub/Sub sends messages over plain HTTP",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "374a5d266d835e06ec7d916a",
+   "check": "run_job.secret_in_variables",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A secret is stored in an environment variable of a Cloud Run job",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5c92713eaf1248f8534833ea",
+   "check": "scheduler.plain_http",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A scheduled job calls a plain HTTP address",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "88165810e45eafbb1c46a1e3",
+   "check": "sql.root_from_anywhere",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "The database user root may sign in from every address",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5ee93051711529d4abcf8b69",
+   "check": "vertex.notebook_default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A notebook runs as the default account",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "8ee714127280eba19ec6c7ad",
+   "check": "vertex.shell_in_training",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "People can open a shell inside a training job",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "2a93857b82888d502babb6cd",
+   "check": "vpcsc.access_level_open",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "An access level accepts everyone",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "8181d06c504d20a4216b04bd",
+   "check": "vpcsc.any_identity",
+   "status": "NOT_APPLICABLE",
+   "severity": "high",
+   "source": "native",
+   "title": "A perimeter lets any identity in from any place",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "c607083d142b5aa744f21096",
+   "check": "alloydb.plain_connections",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "AlloyDB accepts connections without encryption",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "af9345b7d97e412fbcedb95e",
+   "check": "appengine.default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "App Engine runs as the default account",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "680af13ea53cbc495b5eb0fb",
+   "check": "appengine.plain_http",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "App Engine accepts plain HTTP",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "7a4e587aca472eeb7eaf7847",
+   "check": "artifact.scanning_off",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Images are not scanned for known flaws",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "9b2f7dc8cf52ba96fab91b9e",
+   "check": "balancing.no_armor",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "No Cloud Armor policy protects a public backend",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "f3da08d10f75a1379e146867",
+   "check": "balancing.no_redirect",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A load balancer answers without encryption",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "f12bc8151b9fb83493f19cde",
+   "check": "balancing.old_tls",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A load balancer accepts old encryption",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "3.9",
+   "verified": true
+  },
+  {
+   "key": "7920bdda312fe914814dc5c2",
+   "check": "bigtable.no_backups",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A Bigtable table has no automatic backups",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "0e8b8c3aea050bbc9d0e2e5f",
+   "check": "bigtable.no_delete_protection",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A Bigtable table can be deleted by accident",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "ebc4935f5507dc2a67052b05",
+   "check": "binauthz.allows_all",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The policy for images allows everything",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "b18033479f8112407b54fa3c",
+   "check": "build.default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Builds run as a default account",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5d697180a7ac3995964691d1",
+   "check": "composer.default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Composer runs as the default account",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "f52c6562258930150b92d002",
+   "check": "composer.public_ip",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A Composer environment uses public addresses",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5b3d86d74d3b9048bcc03c36",
+   "check": "compute.template_public_ip",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "An instance template gives machines public addresses",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "4.9",
+   "verified": true
+  },
+  {
+   "key": "626508926ee6701685f0ce32",
+   "check": "dataflow.default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A Dataflow job runs as the default account",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "39d701fa8f0559df78e1addb",
+   "check": "dataflow.public_ip",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Dataflow workers have public addresses",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "93abdf3ed30ed4902ec09bab",
+   "check": "dataproc.default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Dataproc runs as the default account",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "0bc48f88fa1d34af51802441",
+   "check": "dataproc.public_ip",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Dataproc machines have public addresses",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "d5a95a1cc7c53cc665209ecb",
+   "check": "filestore.root_access",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Every machine in the network has root rights on the file share",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "43f0c058a6d4bedfb0419e08",
+   "check": "firestore.no_delete_protection",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A Firestore database can be deleted by accident",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "117f44657d78eb9fd9f1cd5b",
+   "check": "firestore.no_recovery",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Firestore keeps no older versions of data",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "03c255ceee86dde4e9722d01",
+   "check": "functions.default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The function runs as a default account",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "e641e62ecd004f9d24dc8b42",
+   "check": "functions.old_runtime",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The function uses a runtime without support",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "889719b8501175fb9c2b7d73",
+   "check": "functions.plain_http",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The function accepts connections without encryption",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "0cd937bb8ca37e092342a1e8",
+   "check": "functions.public_ingress",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The function accepts traffic from the whole internet",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "9db7e6b86688f04516f3fc8a",
+   "check": "kms.short_destroy_delay",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A key is destroyed after less than 7 days",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "897e51faf1af67f88f20a0e0",
+   "check": "logging.short_retention",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Logs are deleted before a year has passed",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "bb704cf2855a5cecd52563d1",
+   "check": "logging.sink_disabled",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A log sink is switched off",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "ec5b1925b758c226bf7ff625",
+   "check": "looker.public_ip",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Looker has a public address",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "965a9287115e3ca09c509db7",
+   "check": "network.old_vpn",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A VPN tunnel uses IKE version 1",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "ad321d404fa2c51851c9453d",
+   "check": "privateca.no_limits",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The private CA signs any name",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "36873df09302c94d91af78c2",
+   "check": "pubsub.push_without_identity",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Pub/Sub sends messages without proof of who is sending",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "80ca3161ac7558a4779e13c7",
+   "check": "redis_cluster.no_auth",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The Redis cluster accepts everyone in the network",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "6f936f251d3fdebd27c233c6",
+   "check": "redis_cluster.plain_connections",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Redis cluster traffic is not encrypted",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "263257d417c00d4bca9305f5",
+   "check": "run_job.default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The Cloud Run job runs as a default account",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "8d6865c63ff835fdc9f69a5a",
+   "check": "scheduler.no_identity",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A scheduled job calls without proof of who it is",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "54d92a52f1b5ac3b808868f7",
+   "check": "spanner.no_backups",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "New Spanner databases get no backup schedule",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "ad866baf406d96f14f9aaa19",
+   "check": "spanner.no_drop_protection",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A Spanner database can be deleted by accident",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "4c0fa95e9590126eacbe96d1",
+   "check": "sql.no_recovery",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Point-in-time recovery is off",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "5582383c5540227d1c7f88bc",
+   "check": "sql.old_version",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The database version is out of regular support",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "9d243b40d45266dcf0c67ed6",
+   "check": "storage.old_hmac_key",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A storage HMAC key is older than 90 days",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "dafd9f73a07cbb17f375f8bb",
+   "check": "valkey.no_auth",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "The Valkey instance accepts everyone in the network",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "534716f97f6c1c41b8a02aca",
+   "check": "valkey.plain_connections",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Valkey traffic is not encrypted",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "61659864ac20e571fc2cdc45",
+   "check": "vertex.notebook_internet",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Notebooks from this template can reach the internet",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "1d454a097b5e468ad0087c17",
+   "check": "vpcsc.dry_run_only",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A perimeter is only tried out",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "ba36dee83783b0ad11585193",
+   "check": "vpcsc.nothing_protected",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "A perimeter protects no service",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "2356bbf9d2748f2845f968fd",
+   "check": "workstations.public_ip",
+   "status": "NOT_APPLICABLE",
+   "severity": "medium",
+   "source": "native",
+   "title": "Workstations have public addresses",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "e1a0132b266355cee72c7caf",
+   "check": "artifact.mutable_tags",
+   "status": "NOT_APPLICABLE",
+   "severity": "low",
+   "source": "native",
+   "title": "Image tags can be moved",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "1b4095b0fc088ff3d1993660",
+   "check": "build.public_workers",
+   "status": "NOT_APPLICABLE",
+   "severity": "low",
+   "source": "native",
+   "title": "Build workers can reach the whole internet",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "54b5a8389153bb912428fd67",
+   "check": "network.google_access_off",
+   "status": "NOT_APPLICABLE",
+   "severity": "low",
+   "source": "native",
+   "title": "Private Google Access is off",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "daaaa5c7e6247c48b81b6393",
+   "check": "network.nat_logs_off",
+   "status": "NOT_APPLICABLE",
+   "severity": "low",
+   "source": "native",
+   "title": "A NAT gateway keeps no log",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "c79fe7af3a569001775d0439",
+   "check": "network.packet_mirroring",
+   "status": "NOT_APPLICABLE",
+   "severity": "low",
+   "source": "native",
+   "title": "Traffic is copied to a collector",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "143c92cd59261ef6684ad0fb",
+   "check": "sql.no_password_policy",
+   "status": "NOT_APPLICABLE",
+   "severity": "low",
+   "source": "native",
+   "title": "The database accepts weak passwords",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  },
+  {
+   "key": "22a6c73ac7e982dcd59b4b5c",
+   "check": "workstations.default_account",
+   "status": "NOT_APPLICABLE",
+   "severity": "low",
+   "source": "native",
+   "title": "Workstations do not name an account of their own",
+   "detail": "nothing of this kind exists here",
+   "resource": {
+    "name": "//cloudresourcemanager.googleapis.com/organizations/100200300",
+    "type": "cloudresourcemanager.googleapis.com/Organization",
+    "project": "",
+    "location": ""
+   },
+   "part": "",
+   "gaps": [],
+   "other_answer": "",
+   "exception": "",
+   "cis": "",
+   "verified": true
+  }
+ ],
+ "takeover_paths": [
+  {
+   "who": "serviceAccount:build@id-501.iam.gserviceaccount.com",
+   "takes_over": "organizations/100200300",
+   "certain": true,
+   "doubt": "",
+   "cut_closes": 2,
+   "steps": [
+    {
+     "who": "serviceAccount:build@id-501.iam.gserviceaccount.com",
+     "does": "creates an access token for deploy@id-502.iam.gserviceaccount.com",
+     "becomes": "serviceAccount:deploy@id-502.iam.gserviceaccount.com",
+     "permission": "iam.serviceAccounts.getAccessToken",
+     "because": "serviceAccount:build@id-501.iam.gserviceaccount.com has roles/iam.serviceAccountTokenCreator on projects/502",
+     "cut_here": true,
+     "doubt": ""
+    }
+   ]
+  },
+  {
+   "who": "user:contractor@outside.test",
+   "takes_over": "organizations/100200300",
+   "certain": true,
+   "doubt": "",
+   "cut_closes": 2,
+   "steps": [
+    {
+     "who": "user:contractor@outside.test",
+     "does": "creates an access token for build@id-501.iam.gserviceaccount.com",
+     "becomes": "serviceAccount:build@id-501.iam.gserviceaccount.com",
+     "permission": "iam.serviceAccounts.getAccessToken",
+     "because": "user:contractor@outside.test has roles/iam.serviceAccountTokenCreator on projects/501",
+     "cut_here": false,
+     "doubt": ""
+    },
+    {
+     "who": "serviceAccount:build@id-501.iam.gserviceaccount.com",
+     "does": "creates an access token for deploy@id-502.iam.gserviceaccount.com",
+     "becomes": "serviceAccount:deploy@id-502.iam.gserviceaccount.com",
+     "permission": "iam.serviceAccounts.getAccessToken",
+     "because": "serviceAccount:build@id-501.iam.gserviceaccount.com has roles/iam.serviceAccountTokenCreator on projects/502",
+     "cut_here": true,
+     "doubt": ""
+    }
+   ]
+  },
+  {
+   "who": "user:night@example.test",
+   "takes_over": "organizations/100200300",
+   "certain": false,
+   "doubt": "user:night@example.test has roles/iam.serviceAccountTokenCreator on projects/502, but only under a condition: request.time.getHours() < 6",
+   "cut_closes": 1,
+   "steps": [
+    {
+     "who": "user:night@example.test",
+     "does": "creates an access token for deploy@id-502.iam.gserviceaccount.com",
+     "becomes": "serviceAccount:deploy@id-502.iam.gserviceaccount.com",
+     "permission": "iam.serviceAccounts.getAccessToken",
+     "because": "user:night@example.test has roles/iam.serviceAccountTokenCreator on projects/502",
+     "cut_here": true,
+     "doubt": "user:night@example.test has roles/iam.serviceAccountTokenCreator on projects/502, but only under a condition: request.time.getHours() < 6"
+    }
+   ]
+  }
+ ],
+ "administrators": [
+  {
+   "member": "group:platform@example.test",
+   "on": "folders/12",
+   "role": "roles/owner",
+   "people": [
+    "user:mia@example.test",
+    "user:noah@example.test"
+   ],
+   "condition": ""
+  },
+  {
+   "member": "user:lead@example.test",
+   "on": "organizations/100200300",
+   "role": "roles/resourcemanager.organizationAdmin",
+   "people": [],
+   "condition": ""
+  },
+  {
+   "member": "serviceAccount:deploy@id-502.iam.gserviceaccount.com",
+   "on": "organizations/100200300",
+   "role": "roles/resourcemanager.organizationAdmin",
+   "people": [],
+   "condition": ""
+  }
+ ],
+ "plan": [
+  {
+   "title": "Remove roles/iam.serviceAccountTokenCreator from serviceAccount:build@id-501.iam.gserviceaccount.com on projects/502",
+   "severity": "critical",
+   "closes": [
+    "ddcc42e937e3405f54cc3d92",
+    "3741191cfc88e1c5d0e49769",
+    "ab4f23b43f8689097bcb2d2f"
+   ],
+   "bash": "gcloud projects remove-iam-policy-binding 502 --member=serviceAccount:build@id-501.iam.gserviceaccount.com --role=roles/iam.serviceAccountTokenCreator --condition=None",
+   "powershell": "gcloud projects remove-iam-policy-binding 502 --member=serviceAccount:build@id-501.iam.gserviceaccount.com --role=roles/iam.serviceAccountTokenCreator --condition=None",
+   "warning": "This identity loses the access at once. Ask who uses it before you remove it.",
+   "advice": ""
+  },
+  {
+   "title": "A firewall rule opens every port to the internet: allow-all",
+   "severity": "critical",
+   "closes": [
+    "bc34332d799eb906dc0ef3f0"
+   ],
+   "bash": "gcloud compute firewall-rules update allow-all --project=id-501 --disabled",
+   "powershell": "gcloud compute firewall-rules update allow-all --project=id-501 --disabled",
+   "warning": "All traffic that needed this rule stops. Create a narrow rule first.",
+   "advice": "Everything that listens on these machines can be attacked directly."
+  },
+  {
+   "title": "A firewall rule opens every port to the internet: script>",
+   "severity": "critical",
+   "closes": [
+    "02dbae62302d425fbe28fbf9"
+   ],
+   "bash": "gcloud compute firewall-rules update 'script>' --project=id-501 --disabled",
+   "powershell": "gcloud compute firewall-rules update 'script>' --project=id-501 --disabled",
+   "warning": "All traffic that needed this rule stops. Create a narrow rule first.",
+   "advice": "Everything that listens on these machines can be attacked directly."
+  },
+  {
+   "title": "A firewall rule opens every port to the internet: very-long-name-very-long-name-very-long-…ong-name-very-long-name-very-long-name-",
+   "severity": "critical",
+   "closes": [
+    "84ae32fbd8ccb82199e7c4e8"
+   ],
+   "bash": "gcloud compute firewall-rules update very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name- --project=id-501 --disabled",
+   "powershell": "gcloud compute firewall-rules update very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name- --project=id-501 --disabled",
+   "warning": "All traffic that needed this rule stops. Create a narrow rule first.",
+   "advice": "Everything that listens on these machines can be attacked directly."
+  },
+  {
+   "title": "A firewall rule opens every port to the internet: مشروع-الإنتاج",
+   "severity": "critical",
+   "closes": [
+    "e9f54da7146e6cb4ea40d393"
+   ],
+   "bash": "gcloud compute firewall-rules update 'مشروع-الإنتاج' --project=id-501 --disabled",
+   "powershell": "gcloud compute firewall-rules update 'مشروع-الإنتاج' --project=id-501 --disabled",
+   "warning": "All traffic that needed this rule stops. Create a narrow rule first.",
+   "advice": "Everything that listens on these machines can be attacked directly."
+  },
+  {
+   "title": "A secret is stored in an environment variable of a Cloud Run service: shop-api",
+   "severity": "high",
+   "closes": [
+    "d0386fdec1841cfeb51a5fe0"
+   ],
+   "bash": "gcloud run services update shop-api --region=europe-west1 --project=id-501 --update-secrets=YOUR_VARIABLE=YOUR_SECRET:latest",
+   "powershell": "gcloud run services update shop-api --region=europe-west1 --project=id-501 --update-secrets=YOUR_VARIABLE=YOUR_SECRET:latest",
+   "warning": "Change the secret itself too. It has been readable until now.",
+   "advice": "Everyone who may view the service can read it, and old revisions keep it."
+  },
+  {
+   "title": "Access may be given to any Google account",
+   "severity": "high",
+   "closes": [
+    "68a3d35c7d684b1d990c5696"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Public websites and partners need an exception.",
+   "advice": "Private accounts and other companies can be added to your projects."
+  },
+  {
+   "title": "Buckets may be made public",
+   "severity": "high",
+   "closes": [
+    "8f4ad2a52b22d11427389702"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Existing public buckets stop being public.",
+   "advice": "One wrong grant can publish data in any project."
+  },
+  {
+   "title": "Cloud SQL databases may accept any network",
+   "severity": "high",
+   "closes": [
+    "49edad915d9378cc74fc40a8"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Existing entries stay until you remove them.",
+   "advice": "A database can be opened to every address."
+  },
+  {
+   "title": "Cloud SQL databases may get public addresses",
+   "severity": "high",
+   "closes": [
+    "7145270d8bce19b5189780d7"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Existing public addresses stay until you remove them.",
+   "advice": "A database can be put on the internet with one click."
+  },
+  {
+   "title": "Default service accounts become editors automatically",
+   "severity": "high",
+   "closes": [
+    "11872081d4b36a3baa1d1dc4"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "It affects new projects only. Existing grants stay until you remove them.",
+   "advice": "Every new project then starts with a shared account that can change everything."
+  },
+  {
+   "title": "No sink collects the audit logs of the whole organization: organizations/100200300",
+   "severity": "high",
+   "closes": [
+    "bbc62d75449236987c21958c"
+   ],
+   "bash": "gcloud logging sinks create audit-logs YOUR_DESTINATION --include-children --organization=YOUR_ORGANIZATION --log-filter='logName:\"cloudaudit.googleapis.com\"'",
+   "powershell": "gcloud logging sinks create audit-logs YOUR_DESTINATION --include-children --organization=YOUR_ORGANIZATION --log-filter='logName:\"cloudaudit.googleapis.com\"'",
+   "warning": "Storing the logs costs money. Give the new sink's account access to the destination.",
+   "advice": "An attacker who takes over a project can delete the only copy of its logs."
+  },
+  {
+   "title": "Pods can read the metadata of their node: shop",
+   "severity": "high",
+   "closes": [
+    "4382d56a45a3445d31f1ec99"
+   ],
+   "bash": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --workload-metadata=GKE_METADATA",
+   "powershell": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --workload-metadata=GKE_METADATA",
+   "warning": "Nodes are recreated, and pods that used the node's identity need their own.",
+   "advice": "The metadata server hands out access tokens of the node's service account."
+  },
+  {
+   "title": "Remove roles/owner from group:platform@example.test on folders/12",
+   "severity": "high",
+   "closes": [
+    "064870c99b26180d143eec25"
+   ],
+   "bash": "gcloud resource-manager folders remove-iam-policy-binding 12 --member=group:platform@example.test --role=roles/owner --condition=None",
+   "powershell": "gcloud resource-manager folders remove-iam-policy-binding 12 --member=group:platform@example.test --role=roles/owner --condition=None",
+   "warning": "This identity loses the access at once. Ask who uses it before you remove it.",
+   "advice": ""
+  },
+  {
+   "title": "Service account keys may be created",
+   "severity": "high",
+   "closes": [
+    "d0a11173b0452a7ae0b94671"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Programs that still need new keys stop. Existing keys keep working.",
+   "advice": "Keys are copied into code and chats, and they never expire."
+  },
+  {
+   "title": "The Kubernetes control plane accepts connections from the whole internet: shop",
+   "severity": "high",
+   "closes": [
+    "9083e0ebad5b302e603ecb97"
+   ],
+   "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-master-authorized-networks --master-authorized-networks=YOUR_CIDR",
+   "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-master-authorized-networks --master-authorized-networks=YOUR_CIDR",
+   "warning": "People and pipelines outside the listed ranges lose access to the cluster API.",
+   "advice": "Anyone can try stolen credentials or a new Kubernetes flaw against the API server."
+  },
+  {
+   "title": "Workload Identity Federation is off: shop",
+   "severity": "high",
+   "closes": [
+    "5183d346db5ce7d87235e87f"
+   ],
+   "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --workload-pool=id-501.svc.id.goog",
+   "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --workload-pool=id-501.svc.id.goog",
+   "warning": "Existing node pools also need --workload-metadata=GKE_METADATA, which recreates nodes.",
+   "advice": "Pods use the identity of the node, so one broken pod gets the rights of all of them."
+  },
+  {
+   "title": "Any outside identity provider may be trusted",
+   "severity": "medium",
+   "closes": [
+    "cc1e4ac5b1b898359e1fa06e"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "List the providers that you use today first.",
+   "advice": "Someone can connect a provider that they control and sign in through it."
+  },
+  {
+   "title": "Buckets may use access lists on single files",
+   "severity": "medium",
+   "closes": [
+    "50b906aec93651e0981cf450"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "It affects new buckets only.",
+   "advice": "Access lists are easy to miss and can publish single files."
+  },
+  {
+   "title": "Cloud Run services may be opened to the internet",
+   "severity": "medium",
+   "closes": [
+    "591bb2d062f445c8d7728116"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "New deployments with public ingress fail.",
+   "advice": "Any developer can publish a service without a load balancer."
+  },
+  {
+   "title": "Google APIs accept old encryption",
+   "severity": "medium",
+   "closes": [
+    "bb89389021fae6026757d22a"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Very old programs can no longer call Google APIs.",
+   "advice": "TLS 1.0 and 1.1 can be broken on the way."
+  },
+  {
+   "title": "Kubernetes nodes have public addresses: shop",
+   "severity": "medium",
+   "closes": [
+    "12490bf3a081bfb3ad17a85a"
+   ],
+   "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-private-nodes",
+   "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-private-nodes",
+   "warning": "Nodes are recreated, and they need Cloud NAT to reach the internet.",
+   "advice": "Every node can be reached and probed from the internet."
+  },
+  {
+   "title": "Kubernetes secrets are not encrypted with your own key: shop",
+   "severity": "medium",
+   "closes": [
+    "c13c506a3031454ccb1d6628"
+   ],
+   "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --database-encryption-key=YOUR_KEY",
+   "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --database-encryption-key=YOUR_KEY",
+   "warning": "Do not delete the key later, or the cluster is lost.",
+   "advice": "Anyone who reads the cluster database also reads the secrets."
+  },
+  {
+   "title": "Machines may get public addresses",
+   "severity": "medium",
+   "closes": [
+    "45ce5d7a9afd58fb0b16d949"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Existing addresses stay. Machines need Cloud NAT to reach the internet.",
+   "advice": "Every new machine can be placed directly on the internet."
+  },
+  {
+   "title": "Machines may use their own SSH keys",
+   "severity": "medium",
+   "closes": [
+    "dc85fc02ba6ea17e71c48647"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "It affects new projects and machines. Old SSH keys stop working there.",
+   "advice": "People who leave can keep their access."
+  },
+  {
+   "title": "Nodes are not updated automatically: shop",
+   "severity": "medium",
+   "closes": [
+    "dc155b705f5b8258c58725d3"
+   ],
+   "bash": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autoupgrade",
+   "powershell": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autoupgrade",
+   "warning": "Nodes are recreated from time to time.",
+   "advice": "Known flaws stay open."
+  },
+  {
+   "title": "Nothing prevents this bucket from becoming public: customer-exports",
+   "severity": "medium",
+   "closes": [
+    "e29bc1137b5c0018029cd137"
+   ],
+   "bash": "gcloud storage buckets update gs://customer-exports --public-access-prevention",
+   "powershell": "gcloud storage buckets update gs://customer-exports --public-access-prevention",
+   "warning": "Existing public access stops, including public websites.",
+   "advice": "One wrong grant is enough to publish everything in it."
+  },
+  {
+   "title": "Pods can talk to each other without limits: shop",
+   "severity": "medium",
+   "closes": [
+    "730987657a5101e4f16f9970"
+   ],
+   "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-network-policy",
+   "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-network-policy",
+   "warning": "Nodes are recreated. Dataplane V2 has this built in, but only for new clusters.",
+   "advice": "One broken pod can reach every other one."
+  },
+  {
+   "title": "Redis traffic is not encrypted: cache",
+   "severity": "medium",
+   "closes": [
+    "8b6b1fea018c74fd2cf25cd8"
+   ],
+   "bash": "gcloud redis instances create YOUR_NEW_INSTANCE --region=europe-west1 --project=id-502 --transit-encryption-mode=SERVER_AUTHENTICATION",
+   "powershell": "gcloud redis instances create YOUR_NEW_INSTANCE --region=europe-west1 --project=id-502 --transit-encryption-mode=SERVER_AUTHENTICATION",
+   "warning": "This can only be chosen when an instance is created.",
+   "advice": "Data and passwords can be read inside the network."
+  },
+  {
+   "title": "Remove roles/iam.serviceAccountTokenCreator from user:contractor@outside.test on projects/501",
+   "severity": "medium",
+   "closes": [
+    "909e59abc1a42a67da8d0d94"
+   ],
+   "bash": "gcloud projects remove-iam-policy-binding 501 --member=user:contractor@outside.test --role=roles/iam.serviceAccountTokenCreator --condition=None",
+   "powershell": "gcloud projects remove-iam-policy-binding 501 --member=user:contractor@outside.test --role=roles/iam.serviceAccountTokenCreator --condition=None",
+   "warning": "This identity loses the access at once. Ask who uses it before you remove it.",
+   "advice": ""
+  },
+  {
+   "title": "Service account keys may be uploaded",
+   "severity": "medium",
+   "closes": [
+    "c99577961aa48791a762fc6b"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Existing uploaded keys keep working.",
+   "advice": "Uploading a key is a quiet way to keep access."
+  },
+  {
+   "title": "Shielded nodes are off: shop",
+   "severity": "medium",
+   "closes": [
+    "869bd6e166c84884348ce9d5"
+   ],
+   "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-shielded-nodes",
+   "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-shielded-nodes",
+   "warning": "Nodes are recreated.",
+   "advice": "A stolen node identity can be used to join the cluster."
+  },
+  {
+   "title": "The Cloud Run service accepts traffic from the whole internet: shop-api",
+   "severity": "medium",
+   "closes": [
+    "12f3de721479d2370f28bec0"
+   ],
+   "bash": "gcloud run services update shop-api --region=europe-west1 --project=id-501 --ingress=internal-and-cloud-load-balancing",
+   "powershell": "gcloud run services update shop-api --region=europe-west1 --project=id-501 --ingress=internal-and-cloud-load-balancing",
+   "warning": "Direct calls to the run.app address stop working.",
+   "advice": "Requests can skip a load balancer and its Cloud Armor rules."
+  },
+  {
+   "title": "The Redis instance asks for no password: cache",
+   "severity": "medium",
+   "closes": [
+    "bd91cf704a8a535f9d2257eb"
+   ],
+   "bash": "gcloud redis instances update cache --region=europe-west1 --project=id-502 --enable-auth",
+   "powershell": "gcloud redis instances update cache --region=europe-west1 --project=id-502 --enable-auth",
+   "warning": "Clients that do not send the password lose access at once.",
+   "advice": "Everything in the network can read and change the data."
+  },
+  {
+   "title": "The cluster is in no release channel: shop",
+   "severity": "medium",
+   "closes": [
+    "2dae32a7872faed77258a914"
+   ],
+   "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --release-channel=regular",
+   "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --release-channel=regular",
+   "warning": "Google then updates the cluster in your maintenance window.",
+   "advice": "Security updates then depend on somebody remembering them."
+  },
+  {
+   "title": "The cluster runs images from anywhere: shop",
+   "severity": "medium",
+   "closes": [
+    "c903f5c83856e68d3502ad89"
+   ],
+   "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --binauthz-evaluation-mode=PROJECT_SINGLETON_POLICY_ENFORCE",
+   "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --binauthz-evaluation-mode=PROJECT_SINGLETON_POLICY_ENFORCE",
+   "warning": "Images that the policy does not allow no longer start.",
+   "advice": "Nothing checks who built an image."
+  },
+  {
+   "title": "A firewall rule keeps no log: allow-all",
+   "severity": "low",
+   "closes": [
+    "7c7e875e8bf2cbd77ef9a8a3"
+   ],
+   "bash": "gcloud compute firewall-rules update allow-all --project=id-501 --enable-logging",
+   "powershell": "gcloud compute firewall-rules update allow-all --project=id-501 --enable-logging",
+   "warning": "Busy rules write many logs, which costs money.",
+   "advice": "After an attack nobody can tell who connected."
+  },
+  {
+   "title": "A firewall rule keeps no log: script>",
+   "severity": "low",
+   "closes": [
+    "3ce3167da860878a8daa868e"
+   ],
+   "bash": "gcloud compute firewall-rules update 'script>' --project=id-501 --enable-logging",
+   "powershell": "gcloud compute firewall-rules update 'script>' --project=id-501 --enable-logging",
+   "warning": "Busy rules write many logs, which costs money.",
+   "advice": "After an attack nobody can tell who connected."
+  },
+  {
+   "title": "A firewall rule keeps no log: very-long-name-very-long-name-very-long-…ong-name-very-long-name-very-long-name-",
+   "severity": "low",
+   "closes": [
+    "4355ad2500e339634364c66b"
+   ],
+   "bash": "gcloud compute firewall-rules update very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name- --project=id-501 --enable-logging",
+   "powershell": "gcloud compute firewall-rules update very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name- --project=id-501 --enable-logging",
+   "warning": "Busy rules write many logs, which costs money.",
+   "advice": "After an attack nobody can tell who connected."
+  },
+  {
+   "title": "A firewall rule keeps no log: مشروع-الإنتاج",
+   "severity": "low",
+   "closes": [
+    "c555209cca544b1fd9a10814"
+   ],
+   "bash": "gcloud compute firewall-rules update 'مشروع-الإنتاج' --project=id-501 --enable-logging",
+   "powershell": "gcloud compute firewall-rules update 'مشروع-الإنتاج' --project=id-501 --enable-logging",
+   "warning": "Busy rules write many logs, which costs money.",
+   "advice": "After an attack nobody can tell who connected."
+  },
+  {
+   "title": "Broken nodes are not repaired automatically: shop",
+   "severity": "low",
+   "closes": [
+    "456c4172a4a872a0bb1390f8"
+   ],
+   "bash": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autorepair",
+   "powershell": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autorepair",
+   "warning": "Nodes that fail are recreated.",
+   "advice": "Workloads stay on nodes that no longer answer."
+  },
+  {
+   "title": "Machines may start without Shielded VM",
+   "severity": "low",
+   "closes": [
+    "b243b53917c540823d695f10"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Very old images no longer start.",
+   "advice": "Changed system software is not noticed."
+  },
+  {
+   "title": "New projects get a default network",
+   "severity": "low",
+   "closes": [
+    "04f2eda9574abd234bad8427"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "It affects new projects only.",
+   "advice": "That network has open firewall rules from the start."
+  },
+  {
+   "title": "Nodes start without Secure Boot: shop",
+   "severity": "low",
+   "closes": [
+    "f4f2ec13686147110610b36f"
+   ],
+   "bash": "gcloud container node-pools create YOUR_NEW_POOL --cluster=shop --location=europe-west1 --project=id-501 --shielded-secure-boot",
+   "powershell": "gcloud container node-pools create YOUR_NEW_POOL --cluster=shop --location=europe-west1 --project=id-501 --shielded-secure-boot",
+   "warning": "Unsigned drivers, for example for some graphics cards, no longer load.",
+   "advice": "Changed system software is not noticed."
+  },
+  {
+   "title": "Resources may be created in every country",
+   "severity": "low",
+   "closes": [
+    "692367b657d16036840762a6"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "New resources elsewhere fail. Existing ones stay.",
+   "advice": "Data can end up where your rules do not allow it."
+  },
+  {
+   "title": "The serial console of machines may be opened",
+   "severity": "low",
+   "closes": [
+    "cc01ae0b6e581f471b6c1374"
+   ],
+   "bash": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
+   "warning": "Repairs through the serial console need an exception.",
+   "advice": "It can be reached without a firewall rule."
+  }
+ ],
+ "coverage": [
+  {
+   "service": "apigee",
+   "state": "not covered",
+   "resources": 1,
+   "checks": 0,
+   "not_covered": [
+    "apigee.googleapis.com/Instance"
+   ]
+  },
+  {
+   "service": "iam",
+   "state": "partly covered",
+   "resources": 2,
+   "checks": 8,
+   "not_covered": [
+    "iam.googleapis.com/ServiceAccount"
+   ]
+  },
+  {
+   "service": "compute",
+   "state": "covered",
+   "resources": 4,
+   "checks": 18,
+   "not_covered": []
+  },
+  {
+   "service": "container",
+   "state": "covered",
+   "resources": 1,
+   "checks": 21,
+   "not_covered": []
+  },
+  {
+   "service": "redis",
+   "state": "covered",
+   "resources": 1,
+   "checks": 4,
+   "not_covered": []
+  },
+  {
+   "service": "run",
+   "state": "covered",
+   "resources": 1,
+   "checks": 6,
+   "not_covered": []
+  },
+  {
+   "service": "storage",
+   "state": "covered",
+   "resources": 2,
+   "checks": 3,
+   "not_covered": []
+  }
+ ],
+ "could_not_see": [
+  {
+   "missing": "nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set",
+   "how_to_clear": "check this setting in the Google Cloud console",
+   "answers": 1
+  },
+  {
+   "missing": "the cluster does not report its log settings",
+   "how_to_clear": "check this setting in the Google Cloud console",
+   "answers": 1
+  },
+  {
+   "missing": "user:night@example.test has roles/iam.serviceAccountTokenCreator on projects/502, but only under a condition: request.time.getHours() < 6",
+   "how_to_clear": "read the condition or the unreadable part and decide by hand",
+   "answers": 1
+  }
+ ],
+ "changes": {
+  "since": "2027-01-08T09:05:00+00:00",
+  "new": [
+   "ddcc42e937e3405f54cc3d92",
+   "3741191cfc88e1c5d0e49769",
+   "ab4f23b43f8689097bcb2d2f"
+  ],
+  "fixed": [],
+  "lost_from_view": [],
+  "back_in_view": []
+ },
+ "how_it_ran": {
+  "units": {
+   "pending": 0,
+   "running": 0,
+   "complete": 84,
+   "partial": 0,
+   "failed": 0,
+   "blocked": 0,
+   "split": 6
+  },
+  "prowler": "not used: this is an invented organization",
+  "verification": "yes",
+  "events": [
+   {
+    "at": "2026-12-22T20:25:45+00:00",
+    "unit": "sqladmin.googleapis.com/User|RESOURCE|organizations/100200300",
+    "kind": "split",
+    "text": "reading smaller scopes instead"
+   },
+   {
+    "at": "2026-12-22T20:25:45+00:00",
+    "unit": "storage.googleapis.com/HmacKey|RESOURCE|organizations/100200300",
+    "kind": "split",
+    "text": "reading smaller scopes instead"
+   },
+   {
+    "at": "2026-12-22T20:25:45+00:00",
+    "unit": "sqladmin.googleapis.com/User|RESOURCE|folders/11",
+    "kind": "split",
+    "text": "reading smaller scopes instead"
+   },
+   {
+    "at": "2026-12-22T20:25:45+00:00",
+    "unit": "sqladmin.googleapis.com/User|RESOURCE|folders/12",
+    "kind": "split",
+    "text": "reading smaller scopes instead"
+   },
+   {
+    "at": "2026-12-22T20:25:45+00:00",
+    "unit": "storage.googleapis.com/HmacKey|RESOURCE|folders/11",
+    "kind": "split",
+    "text": "reading smaller scopes instead"
+   },
+   {
+    "at": "2026-12-22T20:25:45+00:00",
+    "unit": "storage.googleapis.com/HmacKey|RESOURCE|folders/12",
+    "kind": "split",
+    "text": "reading smaller scopes instead"
+   },
+   {
+    "at": "2026-12-22T20:25:45+00:00",
+    "unit": "verify",
+    "kind": "verified",
+    "text": "6 nodes compared, 0 differ"
+   }
+  ]
+ }
+}

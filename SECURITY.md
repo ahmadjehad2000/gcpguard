@@ -1,0 +1,34 @@
+# Security
+
+## Reporting a problem
+
+Please report security problems in private with “Report a vulnerability” on the Security tab of this repository. Do not open a public issue, and do not include data from a real organization. You will get a first answer within 7 days.
+
+These count as security problems here:
+
+- a way to make gcpguard write to Google Cloud, or go around a policy that refused it
+- a secret value that reaches a file, a log or the screen
+- a name in Google Cloud that becomes code, a button, a formula, a link or a command
+- a report or a scan that other users of the computer can read
+- a PASS about data that was not read
+
+## Supported versions
+
+Nothing has been released yet. After the first release, the newest version gets fixes.
+
+## What protects you
+
+| Risk | Protection |
+|---|---|
+| Changing the cloud | One caller for all requests. It checks each method in Google's API description and refuses everything that is not a read |
+| Secrets in files | Removed in memory before saving. Values of environment variables, scripts and command lines are always removed, whether or not they look secret |
+| Hostile names | No markup is parsed in the terminal or the PDF. HTML is escaped, has no script and a strict content policy. CSV formulas are disarmed. Values in commands are quoted for bash and PowerShell |
+| Other users of the computer | Files and folders belong to your user alone. On Windows inherited rights are removed |
+| Stolen reports | Every page says that the report is confidential. It shows how to take over the organization, so treat it like a password |
+| The supply chain | Locked dependencies, no release younger than 14 days, actions pinned by commit, an SBOM and signed builds for each release |
+
+Prowler runs as a separate program in its own environment, with the same sign-in as gcpguard. Its output is filtered for secrets before it is saved.
+
+## What gcpguard keeps
+
+Scans are stored without encryption in the data folder of your user. `gcpguard purge` deletes them. Use disk encryption on computers that hold them.
