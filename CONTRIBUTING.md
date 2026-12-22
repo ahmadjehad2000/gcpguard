@@ -51,3 +51,7 @@ When one field is not enough, write a function in `src/gcpguard/checks/functions
 ## Pull requests
 
 One topic each, with a test that fails without your change. Say what you ran.
+
+## The logo
+
+Its shape lives in `src/gcpguard/mark.py`, for the reports and for the pictures. After a change, run `uv run --with fonttools python tools/brand.py docs/brand`.

@@ -9,6 +9,7 @@ from typing import Any
 import jinja2
 from markupsafe import Markup
 
+from gcpguard import mark
 from gcpguard.export.words import (
     CONFIDENTIAL,
     SCALE,
@@ -71,6 +72,7 @@ def to_html(report: Report) -> str:
         # Our own file, whose hash the policy names. Nothing from Google Cloud is in it.
         style=Markup(style),  # noqa: S704
         policy=policy,
+        mark=mark,
         bar=bar_parts(report),
         signs=SIGN,
         words=WORD,

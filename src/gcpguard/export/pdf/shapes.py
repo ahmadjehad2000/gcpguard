@@ -8,6 +8,7 @@ from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Flowable
 
+from gcpguard import mark
 from gcpguard.export.pdf.text import (
     CODE,
     LONGEST,
@@ -48,14 +49,32 @@ def hatched(
     canvas.rect(x, y, w, h, stroke=1, fill=0)
 
 
-def draw_mark(canvas: Any, x: float, y: float, size: float, color: str = LIGHT.text) -> None:
-    """Four squares: three parts proven, one unknown."""
-    part = size * 0.45
-    far = size - part
-    canvas.setFillColor(HexColor(color))
-    for dx, dy in ((0, far), (far, far), (0, 0)):
-        canvas.rect(x + dx, y + dy, part, part, stroke=0, fill=1)
-    hatched(canvas, x + far, y, part, part, color, gap=max(1.2, size / 11))
+def draw_mark(canvas: Any, x: float, y: float, size: float) -> None:
+    """The goose. Its lower left corner is at x and y."""
+    scale = size / mark.SIZE
+
+    def shape(outline: str, color: str) -> None:
+        path, words = canvas.beginPath(), iter(outline.split())
+        for word in words:
+            if word == "Z":
+                path.close()
+                continue
+            kind, numbers = word[0], [float(word[1:]), float(next(words))]
+            while kind == "C" and len(numbers) < 6:
+                numbers.append(float(next(words)))
+            # The drawing counts from the top, a PDF from the bottom.
+            at = [
+                x + n * scale if k % 2 == 0 else y + size - n * scale for k, n in enumerate(numbers)
+            ]
+            {"M": path.moveTo, "L": path.lineTo, "C": path.curveTo}[kind](*at)
+        canvas.setFillColor(HexColor(color))
+        canvas.drawPath(path, stroke=0, fill=1)
+
+    shape(f"{mark.BEAK} {mark.WING}", LIGHT.unknown)
+    shape(mark.BODY, LIGHT.text)
+    eye_x, eye_y, radius = mark.EYE
+    canvas.setFillColor(HexColor("#ffffff"))
+    canvas.circle(x + eye_x * scale, y + size - eye_y * scale, radius * scale, stroke=0, fill=1)
 
 
 def draw_sign(canvas: Any, x: float, y: float, size: float, status: Status) -> None:

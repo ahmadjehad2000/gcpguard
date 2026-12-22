@@ -12,7 +12,7 @@
 {% macro sign(status) %}<span class="sign {{ status.value|lower }}" aria-hidden="true">{{ signs[status] }}</span>{% endmacro %}
 {% macro name(text) %}<bdi dir="auto" class="name">{{ text|clean }}</bdi>{% endmacro %}
 <header>
-<svg class="mark" viewBox="0 0 20 20" role="img" aria-label="gcpguard"><defs><pattern id="hatch" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch" width="1" height="2"/></pattern></defs><rect class="solid" x="0" y="0" width="9" height="9"/><rect class="solid" x="11" y="0" width="9" height="9"/><rect class="solid" x="0" y="11" width="9" height="9"/><rect x="11" y="11" width="9" height="9" fill="url(#hatch)" class="edge"/></svg>
+<svg class="mark" viewBox="0 0 {{ mark.SIZE }} {{ mark.SIZE }}" role="img" aria-label="gcpguard"><path class="accent" d="{{ mark.BEAK }} {{ mark.WING }}"/><path class="solid" d="{{ mark.BODY }}"/><circle class="hole" cx="{{ mark.EYE[0] }}" cy="{{ mark.EYE[1] }}" r="{{ mark.EYE[2] }}"/></svg>
 <b>gcpguard</b>
 {% if r.settings.label %}<span dir="auto">{{ r.settings.label|clean }}</span>{% endif %}
 </header>

@@ -12,4 +12,5 @@ First version, not released.
 - Action plan, own rules, accepted risks, comparison of scans, access history
 - Reports as PDF, HTML, JSON, CSV, SARIF and JUnit
 - Terminal interface
+- Logo: a goose in the shape of a G
 - Benchmark, ready but not run

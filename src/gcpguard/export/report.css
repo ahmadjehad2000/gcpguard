@@ -6,7 +6,7 @@ body{margin:0;background:var(--ground);color:var(--text);font:16px/1.55 "IBM Ple
 header,main,footer{max-width:60rem;margin:0 auto;padding:1.5rem 1.25rem}
 header{display:flex;gap:.6rem;align-items:center}
 footer{color:var(--muted);border-top:1px solid var(--line)}
-.mark{width:1.5rem;height:1.5rem}.mark .solid{fill:var(--text)}.edge{stroke:var(--text);stroke-width:.6}.hatch{fill:var(--text)}
+.mark{width:2.5rem;height:2.5rem}.mark .solid{fill:var(--text)}.mark .accent{fill:var(--unknown)}.mark .hole{fill:var(--ground)}.hatch{fill:var(--text)}
 h1{font-size:2rem;line-height:1.2;font-weight:600;margin:.2rem 0 1rem;max-width:30ch;text-wrap:balance}
 h2{font-size:1.35rem;margin:3rem 0 .75rem;padding-top:1rem;border-top:1px solid var(--line)}
 h3{font-size:1rem;margin:0 0 .4rem}

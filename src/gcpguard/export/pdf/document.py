@@ -94,10 +94,10 @@ def _frame(report: Report, *, cover: bool) -> Any:
         load_fonts()
         canvas.saveState()
         top = A4[1] - 14 * mm
-        size = 22 if cover else 11
+        size = 30 if cover else 14
         draw_mark(canvas, MARGIN, top - size, size)
-        name = Style(SANS_BOLD, 15 if cover else 9)
-        draw_line(canvas, MARGIN + size + 7, top - size * 0.72, "gcpguard", name)
+        name = Style(SANS_BOLD, 17 if cover else 9)
+        draw_line(canvas, MARGIN + size + 7, top - size * 0.68, "gcpguard", name)
         label = clean(shorten(report.settings.label, 70))
         logo = report.settings.logo
         if logo and cover:
@@ -106,7 +106,7 @@ def _frame(report: Report, *, cover: bool) -> Any:
             quiet = Style(size=9 if not cover else 11, color=LIGHT.muted)
             line = lay_out(label, quiet, WIDTH * 0.6)[0]
             x = A4[0] - MARGIN - width_of(line, quiet)
-            draw_line(canvas, x, top - size * 0.72, line, quiet)
+            draw_line(canvas, x, top - size * 0.68, line, quiet)
         canvas.setStrokeColor(HexColor(LIGHT.line))
         canvas.setLineWidth(0.4)
         canvas.line(MARGIN, 16 * mm, A4[0] - MARGIN, 16 * mm)

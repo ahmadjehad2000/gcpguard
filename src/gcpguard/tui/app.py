@@ -16,6 +16,7 @@ from textual.worker import Worker, WorkerState
 
 from gcpguard.app import Finished, Options, ScanRun, clock, export, judge, read_settings
 from gcpguard.library import Library, config_file
+from gcpguard.mark import TEXT
 from gcpguard.model import Status
 from gcpguard.report import Report
 from gcpguard.review.exceptions import ExceptionFile
@@ -134,11 +135,10 @@ class GcpguardApp(App[int]):
     # --- the report
 
     def _brand(self) -> None:
-        mark = "[#/]" if self.signs.plain else "▚▒"
         name = self.report.scope_name if self.report else "no scan yet, press s to start one"
         label = f"  {self.options.label}" if self.options.label else ""
         self.query_one("#brand", Say).say(
-            ((f"{mark} ", "focus"), ("gcpguard", "bold"), f"  {name}", (label, "quiet"))
+            ((f"{TEXT} ", "unknown"), ("gcpguard", "bold"), f"  {name}", (label, "quiet"))
         )
 
     def load_scan(self) -> None:

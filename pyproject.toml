@@ -1,13 +1,13 @@
 [project]
 name = "gcpguard"
 version = "0.1.0.dev0"
-description = "Local security posture scanner for Google Cloud that never says PASS about data it could not read"
+description = "See who can take over your Google Cloud, and what your scan could not see. A local, read-only security scanner"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "ahmadjehad2000" }]
-keywords = ["gcp", "google-cloud", "security", "cspm", "iam"]
+keywords = ["gcp", "google-cloud", "cloud-security", "cspm", "iam", "privilege-escalation", "security-audit"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
