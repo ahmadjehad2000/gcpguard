@@ -113,6 +113,8 @@ DIRECT: tuple[Direct, ...] = (
            scopes=("folders",)),
     Direct("*", _CRM, "organizations.getIamPolicy", "resource", "{scope}", "", IAM_POLICY,
            scopes=("organizations",)),
+    Direct("*", "serviceusage.v1", "services.list", "parent", "{scope}", "services", NAMES,
+           "pageSize", name="//{scope}/services/{name}", extra=(("filter", "state:ENABLED"),)),
     Direct("iam.googleapis.com/PolicyV2", "iam.v2", "policies.listPolicies", "parent", _DENY_FORM,
            "policies", page_size="pageSize", scopes=_ANY, get="policies.get",
            name="//iam.googleapis.com/{name}"),
@@ -227,6 +229,8 @@ class DirectRoute:
     def weakness(self, unit: Unit) -> str:
         if self._spec.primary or unit.scope.endswith("#self"):
             return ""  # exactly the data that was asked for
+        if self._spec.content == NAMES:
+            return "only the switched-on services are known, not the resources in them"
         if self._spec.content == IAM_POLICY:
             return "only the project's own policy was read, not policies on single resources"
         return "read from the service itself, which may leave out resources"
@@ -343,7 +347,10 @@ class DirectRoute:
             )
         data = {k: v for k, v in raw.items() if k != "name"} if not spec.items else raw
         project = scope if scope.startswith("projects/") else ""
-        return Asset(name, spec.data_type, project, (scope,), data)
+        kind = spec.data_type
+        if spec.content == NAMES:
+            kind, data = f"{raw.get('config', {}).get('name', '')}/(enabled API)", {}
+        return Asset(name, kind, project, (scope,), data)
 
 
 class AncestryRoute:
