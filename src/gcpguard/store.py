@@ -250,7 +250,9 @@ class Snapshot:
                 (UnitState.RUNNING, route, read_time, unit.id),
             )
 
-    def save_page(self, unit: Unit, assets: Sequence[Asset], *, next_token: str) -> None:
+    def save_page(
+        self, unit: Unit, assets: Sequence[Asset], *, next_token: str, gap: str = ""
+    ) -> None:
         rows = []
         for asset in assets:
             safe = redact(asset.data)
@@ -277,8 +279,11 @@ class Snapshot:
                 "INSERT OR REPLACE INTO assets VALUES (?,?,?,?,?,?,?)", rows
             )
             self.connection.execute(
-                "UPDATE units SET next_token = ?, pages = pages + 1, state = ? WHERE id = ?",
-                (next_token, UnitState.RUNNING if next_token else UnitState.COMPLETE, unit.id),
+                "UPDATE units SET next_token = ?1, pages = pages + 1, "
+                "missing = CASE ?2 WHEN '' THEN missing ELSE ?2 END, "
+                "state = CASE WHEN ?1 != '' THEN 'running' "
+                "WHEN ?2 != '' OR missing != '' THEN 'partial' ELSE 'complete' END WHERE id = ?3",
+                (next_token, gap, unit.id),
             )
 
     def restart(self, unit: Unit) -> None:
@@ -332,6 +337,20 @@ class Snapshot:
             self._log(unit.id, "split", hidden or "reading smaller scopes instead")
 
     # --- reading back
+
+    def unit_assets(self, unit: Unit) -> list[Asset]:
+        rows = self.connection.execute(
+            "SELECT name, asset_type, project, ancestors, data FROM assets "
+            "WHERE unit_id = ? ORDER BY name",
+            (unit.id,),
+        )
+        return [Asset(n, t, p, tuple(json.loads(a)), json.loads(d)) for n, t, p, a, d in rows]
+
+    def has_assets(self, unit: Unit) -> bool:
+        row = self.connection.execute(
+            "SELECT 1 FROM assets WHERE unit_id = ? LIMIT 1", (unit.id,)
+        ).fetchone()
+        return row is not None
 
     def evidence(self, data_type: str, content: str = "RESOURCE") -> tuple[Evidence, ...]:
         rows = self.connection.execute(

@@ -212,7 +212,7 @@ class Engine:
                 self._fail(unit, UnitState.FAILED, failure)
                 return
             try:
-                self._snap.save_page(unit, page.assets, next_token=page.next_token)
+                self._snap.save_page(unit, page.assets, next_token=page.next_token, gap=page.gap)
             except TokenRepeated:
                 self._fail(
                     unit, UnitState.FAILED, Failure(ErrorKind.OTHER, "repeated page position")
@@ -220,6 +220,10 @@ class Engine:
                 return
             if not page.next_token:
                 break
+        if unit.content == "IAM_POLICY" and not self._snap.has_assets(unit):
+            # Every scope has at least one grant, so nothing means that something was hidden.
+            self._fail(unit, UnitState.FAILED, Failure(ErrorKind.OTHER, "empty IAM listing"))
+            return
         if route.weaker:
             self._snap.finish(
                 unit,

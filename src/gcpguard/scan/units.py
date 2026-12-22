@@ -10,6 +10,7 @@ from gcpguard.store import Asset, Unit
 class Page:
     assets: tuple[Asset, ...]
     next_token: str = ""
+    gap: str = ""  # places that did not answer although the call succeeded
 
 
 class Route(Protocol):

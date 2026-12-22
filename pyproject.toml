@@ -22,7 +22,8 @@ dependencies = [
   "google-api-core>=2.20",
   "google-api-python-client>=2.150",
   "google-auth>=2.35",
-  "google-cloud-asset>=4.0",
+  "google-auth-httplib2>=0.2",
+  "googleapis-common-protos>=1.65",
   "httplib2>=0.22",
   "jinja2>=3.1",
   "platformdirs>=4.3",
@@ -90,5 +91,5 @@ packages = ["gcpguard"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["googleapiclient.*", "google.cloud.*", "google.auth.*", "google.oauth2.*", "reportlab.*", "google.rpc.*", "google.api_core.*", "httplib2.*"]
+module = ["googleapiclient.*", "google.cloud.*", "google.auth.*", "google.oauth2.*", "reportlab.*", "google.rpc.*", "google.api_core.*", "httplib2.*", "google_auth_httplib2.*"]
 ignore_missing_imports = true
