@@ -29,7 +29,7 @@ class Welcome(Screen[str]):
 
     DEFAULT_CSS = """
     Welcome { align: center middle; }
-    Welcome > .box { width: 74; max-width: 100%; height: auto; padding: 0 2; }
+    Welcome > .box { width: 80; max-width: 100%; height: auto; padding: 0 2; }
     Welcome Rows { height: 3; margin: 1 0; background: $background; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [

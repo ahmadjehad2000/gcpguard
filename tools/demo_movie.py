@@ -127,7 +127,8 @@ def picture(chrome: str, frame: tuple[Path, str, int]) -> Path:
     page.write_text(
         "<meta charset=utf-8><style>*{margin:0}body{background:#15181b;overflow:hidden}"
         "p{font:600 22px 'IBM Plex Sans','Segoe UI',sans-serif;color:#e8bd4a;height:52px;"
-        "line-height:56px;text-align:center}img{display:block;margin:0 auto;height:584px}</style>"
+        "line-height:56px;text-align:center}img{display:block;margin:0 auto;max-width:1020px;max-height:584px}"
+        "</style>"
         f"<p>{html.escape(words)}</p><img src='{svg.as_uri()}'>",
         encoding="utf-8",
     )
