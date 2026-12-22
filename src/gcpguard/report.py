@@ -181,7 +181,7 @@ def evaluate(
     unfinished = sum(
         number
         for state, number in states.items()
-        if state not in (UnitState.COMPLETE, UnitState.SPLIT)
+        if state not in (UnitState.COMPLETE, UnitState.SPLIT, UnitState.OFF)
     )
     prowler = [u for u in snapshot.units() if u.content == PROWLER_CONTENT]
     changes = None

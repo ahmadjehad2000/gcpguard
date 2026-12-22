@@ -1,0 +1,104 @@
+{
+ "kind": "discovery#restDescription",
+ "id": "memorystore:v1",
+ "name": "memorystore",
+ "version": "v1",
+ "title": "Memorystore API",
+ "description": "Google does not serve this description publicly. Written by hand on 2026-12-23 from docs.cloud.google.com/memorystore/docs/valkey/reference/rest/v1. Only the reading methods that gcpguard uses.",
+ "rootUrl": "https://memorystore.googleapis.com/",
+ "servicePath": "",
+ "baseUrl": "https://memorystore.googleapis.com/",
+ "batchPath": "batch",
+ "protocol": "rest",
+ "parameters": {
+  "alt": {
+   "type": "string",
+   "location": "query",
+   "default": "json"
+  },
+  "prettyPrint": {
+   "type": "boolean",
+   "location": "query",
+   "default": "true"
+  },
+  "fields": {
+   "type": "string",
+   "location": "query"
+  },
+  "key": {
+   "type": "string",
+   "location": "query"
+  }
+ },
+ "schemas": {
+  "ListInstancesResponse": {
+   "id": "ListInstancesResponse",
+   "type": "object",
+   "properties": {
+    "instances": {
+     "type": "array",
+     "items": {
+      "type": "any"
+     }
+    },
+    "nextPageToken": {
+     "type": "string"
+    },
+    "unreachable": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ },
+ "resources": {
+  "projects": {
+   "resources": {
+    "locations": {
+     "resources": {
+      "instances": {
+       "methods": {
+        "list": {
+         "id": "memorystore.projects.locations.instances.list",
+         "path": "v1/{+parent}/instances",
+         "flatPath": "v1/projects/{projectsId}/locations/{locationsId}/instances",
+         "httpMethod": "GET",
+         "description": "Lists Instances in a given project and location. The location - stands for all locations.",
+         "parameterOrder": [
+          "parent"
+         ],
+         "parameters": {
+          "parent": {
+           "description": "Required. Format: projects/{project}/locations/{location}",
+           "location": "path",
+           "pattern": "^projects/[^/]+/locations/[^/]+$",
+           "required": true,
+           "type": "string"
+          },
+          "pageSize": {
+           "location": "query",
+           "type": "integer",
+           "format": "int32"
+          },
+          "pageToken": {
+           "location": "query",
+           "type": "string"
+          }
+         },
+         "response": {
+          "$ref": "ListInstancesResponse"
+         },
+         "scopes": [
+          "https://www.googleapis.com/auth/cloud-platform"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

@@ -13,6 +13,18 @@ class Page:
     gap: str = ""  # places that did not answer although the call succeeded
 
 
+class NotHere(Exception):
+    """Proof that there is nothing to read here, for example a service that is switched off.
+
+    This is not the same as an empty listing: what may be left over was not seen.
+    """
+
+    def __init__(self, reason: str, how_to_clear: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.how_to_clear = how_to_clear
+
+
 class Route(Protocol):
     """One way to read a unit. It may only read, and always with the scanner's own identity."""
 

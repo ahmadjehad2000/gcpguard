@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from gcpguard.checks.engine import Check
 from gcpguard.model import Evidence, Result, Source, Status
-from gcpguard.scan.routes import NAMES
+from gcpguard.scan.table import NAMES
 from gcpguard.store import Snapshot
 
 ENABLED = "(enabled API)"
@@ -59,6 +59,8 @@ def coverage(snapshot: Snapshot, checks: Iterable[Check], results: Sequence[Resu
     tried: dict[str, set[str]] = defaultdict(set)
     for result in results:
         # An answer that is unknown covers nothing.
+        if result.part.startswith("off|"):
+            continue
         known = result.status is not Status.UNKNOWN
         target = answered if known else tried
         if result.source is Source.NATIVE and result.check_id in by_id:

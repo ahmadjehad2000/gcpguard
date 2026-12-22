@@ -5,6 +5,7 @@ import pytest
 from errors_for_tests import http
 from world import FakeClock, direct_call
 
+from gcpguard.scan.direct import GAP_FIELDS
 from gcpguard.scan.engine import Engine
 from gcpguard.scan.google import GoogleCaller, WriteRefused
 from gcpguard.scan.hierarchy import Hierarchy, hierarchy_units
@@ -32,6 +33,8 @@ class FakeGoogle:
             or params.get("bucket")
             or ""
         )
+        if method == "services.list" and (method, main) not in self.answers:
+            raise http(403, "IAM_PERMISSION_DENIED")  # it is not known which services are on
         self.calls.append((method, main, params))
         answer = self.answers[method, main]
         if isinstance(answer, list):
@@ -62,9 +65,10 @@ def test_every_direct_route_exists_in_googles_description_and_only_reads() -> No
         schema = caller.response_fields(spec.api, spec.method)
         assert spec.items in schema or spec.items == "", spec
         for gap in spec.gap_fields:
-            assert gap in schema, spec
-        known = {"unreachable", "unreachables", "missingZones", "warnings"} & set(schema)
-        assert known <= set(spec.gap_fields), f"{spec.method} can hide {known}"
+            assert gap in schema and gap in GAP_FIELDS, spec
+        for field in schema:
+            told = any(word in field.lower() for word in ("unreachable", "missing", "fail", "warn"))
+            assert not told or field in GAP_FIELDS or not spec.items, f"{spec.method}: {field}"
 
 
 def test_inventory_asks_for_one_type_at_one_moment() -> None:

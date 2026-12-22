@@ -17,7 +17,7 @@ from gcpguard.scan.limiter import (
     Limiter,
     RealClock,
 )
-from gcpguard.scan.units import Page, Route, Split
+from gcpguard.scan.units import NotHere, Page, Route, Split
 from gcpguard.store import FINAL, Snapshot, TokenRepeated, Unit, UnitState
 
 log = logging.getLogger(__name__)
@@ -174,6 +174,11 @@ class Engine:
             try:
                 await self._read(unit, route)
                 return
+            except NotHere as proof:
+                self._snap.finish(
+                    unit, UnitState.OFF, missing=proof.reason, how_to_clear=proof.how_to_clear
+                )
+                return
             except _Reroute as reroute:
                 last = reroute.failure
                 following = routes[i + 1].name if i + 1 < len(routes) else "smaller scopes"
@@ -256,6 +261,8 @@ class Engine:
             self._check()
             try:
                 page: Page = await self._call(route.fetch, unit, token, self._snap.read_time(unit))
+            except NotHere:
+                raise
             except Exception as error:
                 failure = classify(error)
                 if failure.kind is ErrorKind.OTHER:

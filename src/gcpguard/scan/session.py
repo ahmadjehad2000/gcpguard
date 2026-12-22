@@ -17,18 +17,8 @@ from gcpguard.scan.hierarchy import (
     hierarchy_units,
     self_scope,
 )
-from gcpguard.scan.routes import (
-    ACCESS_POLICY,
-    GROUP,
-    IAM_POLICY,
-    MEMBERS,
-    NAMES,
-    ORGANIZATION,
-    PREDEFINED,
-    RESOURCE,
-    ROLE,
-    all_routes,
-)
+from gcpguard.scan.routes import GROUP, MEMBERS, ORGANIZATION, PREDEFINED, ROLE, all_routes
+from gcpguard.scan.table import ACCESS_POLICY, IAM_POLICY, NAMES, RESOURCE
 from gcpguard.scan.verify import verify_iam
 from gcpguard.store import FINAL, Snapshot, Unit, UnitState
 

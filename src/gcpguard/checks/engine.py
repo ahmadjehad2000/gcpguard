@@ -339,7 +339,12 @@ def run_check(check: Check, context: Context) -> list[Result]:
             )
             for seen in _many(answer):
                 add(seen, _resource(asset, kind), own)
-        gaps = tuple(item for item in evidence if not item.complete)
+        off = [item for item in evidence if item.off]
+        if off:
+            # The proof is the list of services, which was read. It is no proof of emptiness.
+            add(Seen(False, _off(off), f"off|{kind}", applicable=False), whole,
+                tuple(Evidence(item.unit_id, Completeness.COMPLETE) for item in off))  # fmt: skip
+        gaps = tuple(item for item in evidence if not item.complete and not item.off)
         if gaps:
             # What was read is judged above. What was not read must stay visible.
             add(Seen(False, "not every resource could be read", f"rest|{kind}"), whole, gaps)
@@ -347,6 +352,11 @@ def run_check(check: Check, context: Context) -> list[Result]:
         proof = tuple(e for kind in check.types for e in context.assets(kind, check.content)[1])
         add(Seen(False, "nothing of this kind exists here", applicable=False), whole, proof)
     return results
+
+
+def _off(gaps: Sequence[Evidence]) -> str:
+    more = f", and the same in {len(gaps) - 1} more places" if len(gaps) > 1 else ""
+    return f"{gaps[0].missing}{more}"
 
 
 def _many(answer: Answer) -> Iterable[Seen]:

@@ -14,7 +14,8 @@ from urllib.parse import unquote
 from gcpguard.identity.permissions import RELEVANT
 from gcpguard.model import Completeness, Evidence
 from gcpguard.scan.hierarchy import ANCESTRY, HIERARCHY, NODE, Hierarchy
-from gcpguard.scan.routes import IAM_POLICY, MEMBERS, ORGANIZATION, PREDEFINED, ROLE
+from gcpguard.scan.routes import MEMBERS, ORGANIZATION, PREDEFINED, ROLE
+from gcpguard.scan.table import IAM_POLICY
 from gcpguard.store import Snapshot
 
 CRM = "//cloudresourcemanager.googleapis.com/"

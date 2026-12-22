@@ -47,6 +47,7 @@ class Evidence:
     completeness: Completeness
     missing: str = ""
     how_to_clear: str = ""
+    off: bool = False  # there is proof that nothing is active here, but leftovers were not seen
 
     def __post_init__(self) -> None:
         if not self.complete and not (self.missing and self.how_to_clear):

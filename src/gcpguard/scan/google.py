@@ -39,6 +39,11 @@ def _load(api: str) -> dict[str, Any]:
     return loaded
 
 
+def places_of(api: str) -> list[str]:
+    """The regions in which a service has an address of its own."""
+    return [str(entry["location"]) for entry in _load(api).get("endpoints", ())]
+
+
 class GoogleCaller:
     """Calls Google with descriptions bundled in the official client: no discovery requests."""
 
@@ -76,26 +81,36 @@ class GoogleCaller:
         fields: dict[str, Any] = self._document(api)["schemas"][reference]["properties"]
         return fields
 
-    def _service(self, api: str) -> Any:
+    def _service(self, api: str, place: str = "") -> Any:
         # httplib2 is not safe to share between threads.
-        services: dict[str, Any] = self._local.__dict__.setdefault("services", {})
-        if api not in services:
+        services: dict[tuple[str, str], Any] = self._local.__dict__.setdefault("services", {})
+        if (api, place) not in services:
+            document = self._document(api)
+            if place:
+                # Only an address from Google's own list. A name can never choose where we send.
+                address = next(
+                    str(e["endpointUrl"]) for e in document["endpoints"] if e["location"] == place
+                )
+                document = {**document, "rootUrl": address, "baseUrl": address}
             http = google_auth_httplib2.AuthorizedHttp(
                 self._credentials, http=httplib2.Http(timeout=_TIMEOUT_SECONDS)
             )
-            services[api] = build_from_document(self._document(api), http=http)
-        return services[api]
+            services[api, place] = build_from_document(document, http=http)
+        return services[api, place]
 
     def call(self, api: str, method: str, **params: Any) -> dict[str, Any]:
+        """gcp_place asks the service in one region. gcp_payer names who pays for the quota."""
+        place = str(params.pop("gcp_place", ""))
+        payer = str(params.pop("gcp_payer", "")) or self._quota_project
         self.check(api, method)
-        node = self._service(api)
+        node = self._service(api, place)
         *parents, name = method.split(".")
         for parent in parents:
             node = getattr(node, parent)()
         request: HttpRequest = getattr(node, name)(**params)
         request.headers["user-agent"] = f"gcpguard/{gcpguard.__version__}"
-        if self._quota_project:
-            request.headers["x-goog-user-project"] = self._quota_project
+        if payer:
+            request.headers["x-goog-user-project"] = payer
         # No retries here: the engine owns waiting, and must see every error.
         answer: dict[str, Any] = request.execute(num_retries=0)
         return answer

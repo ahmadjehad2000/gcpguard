@@ -7,7 +7,7 @@ from typing import Any
 from gcpguard.scan.errors import ErrorKind, classify
 from gcpguard.scan.google import Caller
 from gcpguard.scan.hierarchy import Hierarchy
-from gcpguard.scan.routes import IAM_POLICY
+from gcpguard.scan.table import IAM_POLICY
 from gcpguard.store import Snapshot, UnitState
 
 SAMPLE = 20

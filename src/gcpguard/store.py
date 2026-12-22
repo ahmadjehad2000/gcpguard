@@ -60,10 +60,19 @@ class UnitState(StrEnum):
     PARTIAL = "partial"
     FAILED = "failed"
     BLOCKED = "blocked"
+    OFF = "off"  # the service is switched off, or the data belongs to another level
     SPLIT = "split"  # replaced by units with smaller scopes
 
 
-FINAL = frozenset({UnitState.COMPLETE, UnitState.PARTIAL, UnitState.FAILED, UnitState.BLOCKED})
+FINAL = frozenset(
+    {
+        UnitState.COMPLETE,
+        UnitState.PARTIAL,
+        UnitState.FAILED,
+        UnitState.BLOCKED,
+        UnitState.OFF,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -456,6 +465,7 @@ class Snapshot:
             level,
             missing or f"{data_type} in {scope} was not fully read",
             how or "run gcpguard scan --resume",
+            off=state == UnitState.OFF,
         )
 
     def assets(

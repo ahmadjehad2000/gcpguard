@@ -35,6 +35,15 @@ ABOVE_PROJECTS = frozenset(
 )
 
 
+# These exist once per organization. Asking every project for them would make no sense.
+ORGANIZATION_ONLY = frozenset(
+    {
+        "identity.accesscontextmanager.googleapis.com/AccessLevel",
+        "identity.accesscontextmanager.googleapis.com/ServicePerimeter",
+    }
+)
+
+
 def hierarchy_units(scope: str) -> list[Unit]:
     if scope.startswith("projects/"):
         return []
@@ -106,6 +115,8 @@ class Hierarchy:
         scope = unit.scope
         if unit.content not in _LISTINGS or "#" in scope or scope.startswith("projects/"):
             return None
+        if unit.data_type in ORGANIZATION_ONLY:
+            return Split((Unit(unit.data_type, unit.content, self_scope(scope)),))
         parts, gaps = [], []
         for kind, words in ((FOLDER, "folders"), (PROJECT, "projects")):
             level = Unit(kind, HIERARCHY, scope)
