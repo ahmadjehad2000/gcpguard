@@ -27,10 +27,27 @@ from gcpguard.scan.discover import Place, Visible, whoami
 from gcpguard.scan.errors import classify
 from gcpguard.scan.readiness import INVENTORY, REVIEWER, VIEWER, Kind, Readiness, readiness
 from gcpguard.scan.session import resolve_scope
+from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import Line, Say
 from gcpguard.tui.rows import Heading, Rows
 
-STEPS = ("Sign in", "Scope", "Access", "Options")
+STEPS = ("Sign in", "Scope", "Access", "Start")
+# What each way means for the person, shown while it is chosen.
+ABOUT = {
+    Way.GCLOUD: "Fastest. You are already signed in, so there is nothing to do. gcpguard asks "
+    "gcloud for a token that ends after an hour.",
+    Way.BROWSER: "Opens Google's sign-in page in your browser. gcpguard gets a sign-in of its "
+    "own, and your gcloud stays as it is.",
+    Way.DEFAULT: "Uses the sign-in that Google's libraries find on this computer, for example "
+    "from gcloud auth application-default login.",
+    Way.OAUTH_APP: "For companies that block Google's standard sign-in app. You need the client "
+    "file of a desktop app from the Google Cloud console.",
+    Way.KEY_FILE: "Works without a person, but also for everybody who copies the file, and it "
+    "does not end. gcpguard remembers only where the file is. Better: sign in as yourself and "
+    "fill in “Act as” below.",
+    Way.WORKLOAD: "For build systems and other clouds. The file holds no secret, only how to "
+    "sign in.",
+}
 KEY_WARNING = (
     "A key file works for everybody who copies it, and it does not end. "
     "gcpguard remembers only where the file is."
@@ -121,15 +138,22 @@ class Setup(Screen[tuple[Connection, bool] | None]):
     Setup Rows { height: 1fr; min-height: 4; margin-bottom: 1; }
     Setup .hidden { display: none; }
     Setup #mistake { height: auto; min-height: 1; max-height: 3; }
-    Setup .buttons { height: 1; }
+    Setup .buttons { height: 1; margin-bottom: 1; }
+    Setup #about { height: 3; margin-bottom: 0; }
+    Setup .more { height: auto; }
     Setup Button { height: 1; min-width: 8; margin-right: 2; border: none; padding: 0 1;
                    background: $line; color: $foreground; }
-    Setup Button:focus { background: $primary; color: $background; text-style: bold; }
+    Setup Button:focus { background: $primary !important; color: $background !important;
+                         text-style: bold !important; background-tint: $primary 0%; }
     Setup Button:disabled { color: $quiet; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "back", "Back"),
         Binding("ctrl+n", "next", "Next"),
+        Binding("up", "app.focus_previous", "Up", show=False),
+        Binding("down", "app.focus_next", "Down", show=False),
+        Binding("left", "app.focus_previous", "Left", show=False),
+        Binding("right", "app.focus_next", "Right", show=False),
     ]
 
     def __init__(
@@ -167,7 +191,8 @@ class Setup(Screen[tuple[Connection, bool] | None]):
                     (("How do you want to sign in?", "bold"),),
                     (("gcpguard only reads, and it never sees a password.", "quiet"),),
                 )
-                yield Rows(self._draw_choice, id="ways", click_opens=False)
+                yield Rows(self._draw_choice, id="ways", click_opens=False, leave_at_ends=True)
+                yield Say(id="about")
                 with Horizontal(classes="field hidden", id="file-field"):
                     yield Say(("File",))
                     yield Input(str(draft.file or ""), id="file", placeholder="path to the file")
@@ -199,6 +224,7 @@ class Setup(Screen[tuple[Connection, bool] | None]):
                 yield Rows(
                     self._draw_place,
                     id="places",
+                    leave_at_ends=True,
                     click_opens=False,
                     empty="Looking for your projects ...",
                 )
@@ -215,12 +241,14 @@ class Setup(Screen[tuple[Connection, bool] | None]):
             yield Button("Copy text for an admin", compact=True, id="letter", classes="hidden")
             yield Button("Save only", compact=True, id="save", classes="hidden")
             yield Button("Cancel", compact=True, id="cancel")
+        yield KeyBar()
 
     def _fields(self) -> ComposeResult:
         draft = self.draft
+        yield Say(id="ready")
         limit = f"{draft.max_minutes:g}" if draft.max_minutes else ""
         for name, words, value, hint in (
-            ("name", "Name of this connection", draft.name, ""),
+            ("name", "Save these settings as", draft.name, ""),
             ("label", "Client name in the report", draft.label, "optional"),
             ("domains", "Your own domains", ", ".join(draft.own_domains),
              "optional, example.com, example.org"),
@@ -231,10 +259,14 @@ class Setup(Screen[tuple[Connection, bool] | None]):
             ("rules", "Your rules file", str(draft.rules or ""), "optional"),
             ("exceptions", "Your accepted risks", str(draft.exceptions or ""), "optional"),
         ):  # fmt: skip
-            with Horizontal(classes="field"):
+            hidden = "" if name == "name" else " more-field hidden"
+            with Horizontal(classes=f"field{hidden}"):
                 yield Say((words,))
                 yield Input(value, id=name, placeholder=hint)
-        yield Tick("Run Prowler too (takes longer)", draft.prowler, id="prowler")
+            if name == "name":
+                yield Tick("Also run Prowler, a second scanner. Adds some minutes per project",
+                           draft.prowler and not self._is_new, id="prowler")  # fmt: skip
+                yield Tick("Show more options", id="more")
 
     def on_mount(self) -> None:
         self.set_class(self.app.signs.plain, "ascii")  # type: ignore[attr-defined]
@@ -244,7 +276,7 @@ class Setup(Screen[tuple[Connection, bool] | None]):
 
     def _show_step(self) -> None:
         self.query_one(ContentSwitcher).current = f"step{self._step}"
-        parts: list[tuple[str, str] | str] = [("gcpguard  ", "bold")]
+        parts: list[tuple[str, str] | str] = [("(o> ", "unknown"), ("gcpguard   ", "bold")]
         for number, words in enumerate(STEPS):
             sign = "+" if self.app.signs.plain else "✓"  # type: ignore[attr-defined]
             done = f"{sign} " if number < self._step else ""
@@ -252,11 +284,18 @@ class Setup(Screen[tuple[Connection, bool] | None]):
             parts.append((f"{done}{number + 1} {words}   ", role))
         self.query_one("#steps", Say).say(tuple(parts))
         last = self._step == len(STEPS) - 1
-        self.query_one("#next", Button).label = "Save and scan" if last else "Next"
+        forward = self.query_one("#next", Button)
+        forward.label = "Save and scan" if last else "Next"
+        forward.refresh(layout=True)  # or it keeps the width of the old text
         self.query_one("#save").set_class(not last, "hidden")
         self.query_one("#back").set_class(self._step == 0, "hidden")
         self.query_one("#letter").set_class(self._step != 2, "hidden")
-        first = ("#ways", "#scope", "#next", "#name")[self._step]
+        self.query_one(KeyBar).show(
+            [Hint("↑↓", "Move", weight=9), Hint("Enter", "Choose", weight=9),
+             Hint("Ctrl+N", "Start the scan" if last else "Next step", "screen.next", 8),
+             Hint("Esc", "Back" if self._step else "Cancel", "screen.back", 8)]
+        )  # fmt: skip
+        first = ("#ways", "#scope", "#next", "#next")[self._step]
         self.query_one(first).focus()
 
     def _say(self, text: str, role: str = "fail") -> None:
@@ -352,7 +391,7 @@ class Setup(Screen[tuple[Connection, bool] | None]):
 
     def _draw_choice(self, item: Choice, width: int) -> Line:
         if item.way is Way.GCLOUD:
-            return (item.account, (f"  {WORDS[Way.GCLOUD]}", "quiet"))
+            return (item.account, (f"  {WORDS[Way.GCLOUD]}, recommended", "quiet"))
         return ({
             Way.DEFAULT: "The default sign-in of this computer",
             Way.BROWSER: "Your Google account, in the browser",
@@ -367,7 +406,14 @@ class Setup(Screen[tuple[Connection, bool] | None]):
         way = event.item.way if event.item else None
         self.query_one("#file-field").set_class(way not in NEEDS_FILE, "hidden")
         self.query_one("#key").set_class(way is not Way.KEY_FILE, "hidden")
-        self._say(KEY_WARNING if way is Way.KEY_FILE else "", "unknown")
+        self.query_one("#about", Say).say((ABOUT[way] if way else "",))
+        self._say("")
+
+    @on(Checkbox.Changed, "#more")
+    def _more(self, event: Checkbox.Changed) -> None:
+        event.stop()
+        for field in self.query(".more-field"):
+            field.set_class(not event.value, "hidden")
 
     @on(Rows.Chosen)
     def _row_chosen(self, event: Rows.Chosen) -> None:
@@ -522,7 +568,34 @@ class Setup(Screen[tuple[Connection, bool] | None]):
             self.query_one("#name", Input).value = self._scope_title
         if self.draft.pays and not self._value("pays"):
             self.query_one("#pays", Input).value = self.draft.pays
+        self._show_ready()
         self._show_step()
+
+    def _show_ready(self) -> None:
+        """One look at everything before it starts."""
+        draft, ready = self.draft, self._ready
+        who = f"{draft.impersonate}, through {self._who}" if draft.impersonate else self._who
+        projects = [p for p in self._places if p.name.startswith("projects/")]
+        whole = not draft.scope.startswith("projects/")
+        time = "about 3 minutes for each project" if whole else "about 3 minutes"
+        lines: list[Line] = [
+            (("Ready to scan", "bold"),), (),
+            (("What     ", "quiet"), f"{self._scope_title or draft.scope}",
+             (f"  {draft.scope}", "quiet")),
+            (("As       ", "quiet"), who),
+            (("Time     ", "quiet"), time),
+            (("Changes  ", "quiet"), "none. gcpguard only reads."),
+        ]  # fmt: skip
+        if whole and len(projects) > 1:
+            note = "This includes every project that you can see there, also production."
+            lines.append((("Note     ", "quiet"), (note, "unknown")))
+        if ready is not None and ready.refused:
+            number = len(ready.refused)
+            some = (
+                f"{number} kind{'' if number == 1 else 's'} of data that your account may not read"
+            )
+            lines.append((("Unknown  ", "quiet"), some))
+        self.query_one("#ready", Say).say(*lines, ())
 
     # --- 4: options
 
@@ -572,12 +645,16 @@ class Setup(Screen[tuple[Connection, bool] | None]):
             self._go_on()
         if state is WorkerState.ERROR:
             self._refused = group == "connect"
-            if group != "accounts":  # without gcloud the other ways still work
+            if group == "accounts":  # without gcloud the other ways still work
+                self._say(f"{event.worker.error} The other ways still work.", "quiet")
+            else:
                 self._say(self._words(event.worker.error))
         elif state is WorkerState.SUCCESS:
             result: Any = event.worker.result
             if group == "accounts":
                 self._show_ways(result)
+                if not result and self._step == 0:
+                    self._say("Nobody is signed in to gcloud. Choose a way below.", "quiet")
             elif group == "connect":
                 self._who, self._places = result
                 if not self.draft.account and "@" in self._who and not self.draft.impersonate:

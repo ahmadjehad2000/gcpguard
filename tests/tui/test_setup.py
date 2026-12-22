@@ -22,6 +22,7 @@ from gcpguard.tui.app import GcpguardApp
 from gcpguard.tui.look import Say
 from gcpguard.tui.rows import Rows
 from gcpguard.tui.setup import Setup
+from gcpguard.tui.welcome import Welcome
 from gcpguard.tui.windows import Connections, LiveScan, ReportSaved, Stopped
 
 Make = Callable[..., GcpguardApp]
@@ -112,10 +113,16 @@ async def test_the_whole_way_by_keyboard(make_app: Make, desk: Desk) -> None:
     assert made["Connection"] == saved.name and "ann@x.test" in made["Signed in as"]
 
 
-async def test_the_first_start_opens_the_setup(make_app: Make, desk: Desk, tmp_path: Path) -> None:
+async def test_the_first_start_welcomes_and_leads_to_the_setup(
+    make_app: Make, desk: Desk, tmp_path: Path
+) -> None:
     shutil.rmtree(tmp_path / "home" / "scans")
     app = make_app()
     async with app.run_test(size=(80, 24)) as pilot:
+        await until(pilot, lambda: isinstance(app.screen, Welcome) and bool(app.focused))
+        text = " ".join(screen_text(app).split())
+        assert "cannot change anything" in text and "Look at an example first" in text
+        await pilot.press("enter")
         await until(pilot, lambda: isinstance(app.screen, Setup))
         await until(pilot, lambda: "How do you want to sign in?" in screen_text(app))
         await pilot.press("escape")
@@ -132,11 +139,13 @@ async def test_every_step_fits_on_every_screen(
     app = make_app(plain=plain)
     async with app.run_test(size=size) as pilot:
         setup = await open_setup(app, pilot)
-        for number, words in enumerate(("sign in", "scan?", "can read", "Name of this")):
+        for number, words in enumerate(("sign in", "scan?", "can read", "Ready to scan")):
             await step(setup, pilot, number)
+            await until(pilot, lambda w=words: w in screen_text(app))
+            await until(
+                pilot, lambda: any(w in screen_text(app) for w in (" Next ", "Save and scan"))
+            )
             text = screen_text(app)
-            assert words in text, (number, text)
-            assert "Next" in text or "Save and scan" in text
             assert all(b.region.bottom <= size[1] for b in setup.query(Button) if b.display)
             if plain:
                 assert all(ord(c) < 127 for c in text if not "\u0600" <= c <= "\u06ff"), number

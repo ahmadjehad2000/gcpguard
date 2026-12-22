@@ -12,6 +12,7 @@ First version, not released.
 - Action plan, own rules, accepted risks, comparison of scans, access history
 - Reports as PDF, HTML, JSON, CSV, SARIF and JUnit
 - Terminal interface, with a setup for signing in, choosing a scope and checking access
+- Navigation with the arrow keys, Enter and Esc, links from every gap and control to its answers, and an example to look at before signing in
 - Six ways to sign in, and saved connections that hold no secret
 - 61 of 63 kinds of data without Asset Inventory, and organization scans without rights on the organization
 - Logo: a goose in the shape of a G

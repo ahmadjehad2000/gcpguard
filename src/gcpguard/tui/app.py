@@ -14,7 +14,7 @@ from textual.containers import Horizontal
 from textual.events import Click, Resize
 from textual.screen import Screen
 from textual.scrollbar import ScrollBar
-from textual.widgets import ContentSwitcher, Footer, Input
+from textual.widgets import ContentSwitcher, Input
 from textual.worker import Worker, WorkerState
 
 from gcpguard import gcloud
@@ -30,10 +30,11 @@ from gcpguard.safetext import clean
 from gcpguard.scan.auth import Way
 from gcpguard.scan.engine import Outcome
 from gcpguard.store import Snapshot
+from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import THEMES, PlainScrollBar, Say, Signs
-from gcpguard.tui.pages import PAGES, AllResults, Count, Page
-from gcpguard.tui.rows import Rows
+from gcpguard.tui.pages import PAGES, AllResults, Count, Detail, Lead, Page
 from gcpguard.tui.setup import Setup, in_terminal, sign_in_again
+from gcpguard.tui.welcome import Welcome, example_library, forget_example
 from gcpguard.tui.windows import (
     AcceptRisk,
     Connections,
@@ -46,6 +47,33 @@ from gcpguard.tui.windows import (
 )
 
 WIDE = 110
+
+
+class Sidebar(Horizontal, can_focus=True):
+    """The list of pages. Moving in it already shows the page."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("up,k", "turn(-1)", "Up", show=False),
+        Binding("down,j", "turn(1)", "Down", show=False),
+        Binding("left,h", "across(-1)", "Left", show=False),
+        Binding("right,l", "across(1)", "Right", show=False),
+        Binding("enter", "app.pane(1)", "Open", show=False),
+    ]
+
+    def action_turn(self, by: int) -> None:
+        app: Any = self.app
+        if app.narrow:  # the pages stand side by side, and the list is below
+            if by > 0:
+                app.action_pane(1)
+            return
+        app.turn_page(by)
+
+    def action_across(self, by: int) -> None:
+        app: Any = self.app
+        if app.narrow:
+            app.turn_page(by)
+        elif by > 0:
+            app.action_pane(1)
 
 
 class Tab(Say):
@@ -64,6 +92,7 @@ class Tab(Say):
         role = "bold" if chosen else "quiet"
         name = self.page.label if chosen or not narrow else ""
         pointer = self.app.signs.pointer if chosen else " "  # type: ignore[attr-defined]
+        self.set_class(chosen, "chosen")
         self.say(((pointer, "focus"), (f"{self.page.number} {name}".rstrip(), role)))
 
     def on_click(self, event: Click) -> None:
@@ -78,26 +107,34 @@ class GcpguardApp(App[int]):
     #top { height: 1; padding: 0 1; }
     #brand { width: 1fr; }
     #body { height: 1fr; }
+    #tabs:focus Tab.chosen { background: $line; }
     #tabs { width: 21; height: 1fr; layout: vertical; padding-top: 1; }
     .narrow #body { layout: vertical; }
     .narrow #tabs { width: 1fr; height: 1; layout: horizontal; padding: 0 1; }
     .narrow Tab { width: auto; padding: 0 1 0 0; }
     .narrow Page .split { layout: vertical; }
-    .narrow Page .detail { height: 45%; margin: 0; border-left: none; border-top: solid $line; }
-    .narrow Overview .columns { layout: vertical; }
-    .narrow Overview .columns > Say { margin-bottom: 1; }
+    .narrow Page .split > Rows { width: 1fr; }
+    .narrow Page .detail { width: 1fr; height: 40%; margin: 0; border-left: none;
+                           border-top: solid $line; }
+    .narrow Page .detail:focus { height: 1fr; border-left: none; border-top: solid $primary; }
+    .narrow Page.reading .split > Rows { display: none; }
+    .short Overview .columns { display: none; }
+    .tiny Overview #verdict { margin-bottom: 0; }
+    .tiny Overview .counts { margin: 0; }
     .ascii Page .detail { border-left: ascii $line; }
     .ascii.narrow Page .detail { border-left: none; border-top: ascii $line; }
     ContentSwitcher { width: 1fr; height: 1fr; }
-    Footer { background: $surface; }
-    Footer FooterKey { margin-right: 1; }
     Window.ascii > .box { border: ascii $line; }
     Window.ascii Button, Window.ascii Button:focus { border: ascii $line; }
     """
     ENABLE_COMMAND_PALETTE = True
     BINDINGS: ClassVar[list[BindingType]] = [
         *(Binding(str(p.number), f"page({p.number})", p.label, show=False) for p in PAGES),
-        Binding("slash", "filter", "Filter", key_display="/"),
+        Binding("escape", "step_back", "Back"),
+        Binding("shift+down", "read(1)", "Scroll the details", show=False),
+        Binding("shift+up", "read(-1)", "Scroll the details", show=False),
+        Binding("slash", "filter", "Search", key_display="/"),
+        Binding("f", "status", "Status"),
         Binding("g", "group", "Group"),
         Binding("c", "copy", "Copy"),
         Binding("x", "accept", "Accept"),
@@ -120,6 +157,9 @@ class GcpguardApp(App[int]):
         self.scan_id = scan_id
         self.report: Report | None = None
         self._engine_options = engine_options or {}
+        self._trail: list[tuple[int, Any]] = []  # pages and rows that a link came from
+        self._example: Library | None = None  # invented data, for somebody who only looks
+        self._real: Library | None = None
         self._run: ScanRun | None = None
         self._live: LiveScan | None = None
         if plain:
@@ -132,15 +172,16 @@ class GcpguardApp(App[int]):
         with Horizontal(id="top"):
             yield Say(id="brand")
         with Horizontal(id="body"):
-            with Horizontal(id="tabs"):
+            with Sidebar(id="tabs"):
                 for page in PAGES:
                     yield Tab(page)
             with ContentSwitcher(initial="page1"):
                 for page in PAGES:
                     yield page()
-        yield Footer(show_command_palette=False, compact=True)
+        yield KeyBar()
 
     def on_mount(self) -> None:
+        self.screen.bindings_updated_signal.subscribe(self, lambda _: self._show_keys())
         self._fit()
         self.action_page(1)
         if not self.scan_id and (newest := self.library.latest()):
@@ -149,8 +190,30 @@ class GcpguardApp(App[int]):
         if self.scan_id:
             self.load_scan()
         elif not config_file("connections.yaml").exists():
-            self.call_after_refresh(self._set_up, None)
+            self.call_after_refresh(self.push_screen, Welcome(), self._welcomed)
         self.run_worker(self._end_forgotten_sign_ins, thread=True, exit_on_error=False)
+
+    def _welcomed(self, answer: str | None) -> None:
+        if answer == "scan":
+            self._set_up(None)
+        elif answer == "example":
+            self._example, self._real = example_library(), self.library
+            self.library = self._example
+            newest = self.library.latest()
+            assert newest is not None  # noqa: S101 - it is part of the package
+            self.scan_id = newest.id
+            self.load_scan()
+        elif answer == "quit":
+            self.exit(0)
+
+    def _end_example(self) -> None:
+        if self._example is not None and self._real is not None:
+            self.library = self._real
+            forget_example(self._example)
+            self._example = None
+
+    def on_unmount(self) -> None:
+        self._end_example()
 
     @staticmethod
     def _end_forgotten_sign_ins() -> None:
@@ -170,6 +233,8 @@ class GcpguardApp(App[int]):
     def _brand(self) -> None:
         name = self.report.scope_name if self.report else "no scan yet, press s to start one"
         label = f"  {self.options.label}" if self.options.label else ""
+        if self._example is not None:
+            label = "  Example with invented data. Press s to scan yours"
         self.query_one("#brand", Say).say(
             ((f"{TEXT} ", "unknown"), ("gcpguard", "bold"), f"  {name}", (label, "quiet"))
         )
@@ -214,6 +279,8 @@ class GcpguardApp(App[int]):
     def _fit(self) -> None:
         screen = self.screen_stack[0]
         screen.set_class(self.narrow, "narrow")
+        screen.set_class(self.size.height < 34, "short")
+        screen.set_class(self.size.height < 28, "tiny")
         screen.set_class(self.signs.plain, "ascii")
         self._tabs()
 
@@ -228,16 +295,129 @@ class GcpguardApp(App[int]):
         return switcher.query_one(f"#{switcher.current}", Page)
 
     def action_page(self, number: int) -> None:
+        """Chosen by the person, so there is no way back to remember."""
+        self._trail.clear()
+        self._open_page(number)
+        self.page.rows.focus()
+
+    def _open_page(self, number: int) -> None:
+        self.page.remove_class("reading")
         self.screen_stack[0].query_one(ContentSwitcher).current = f"page{number}"
         self._tabs()
-        target = self.page.query(Count) if number == 1 else self.page.query(Rows)
-        if target:
-            target.first().focus()
         self.refresh_bindings()
+
+    def turn_page(self, by: int) -> None:
+        """The page before or after, while the focus stays in the list of pages."""
+        self._trail.clear()
+        self._open_page((self.page.number - 1 + by) % len(PAGES) + 1)
+
+    # --- panes: pages, list, details
+
+    def action_pane(self, by: int) -> None:
+        """Left and Right go from the pages to the list and to the details."""
+        if len(self.screen_stack) > 1:
+            if by > 0:
+                self.screen.focus_next()
+            else:
+                self.screen.focus_previous()
+            return
+        side, page = self.query_one(Sidebar), self.page
+        details = [d for d in page.query(Detail) if not page.has_class("nothing")]
+        if side.has_focus:
+            if by > 0:
+                page.rows.focus()
+        elif details and details[0].has_focus:
+            if by < 0:
+                self._leave_details()
+        elif by < 0:
+            side.focus()
+        elif details and page.rows.current is not None:
+            page.set_class(self.narrow, "reading")
+            details[0].focus()
+
+    def _leave_details(self) -> None:
+        self.page.remove_class("reading")
+        # The list may just have come back to the screen. It can take the focus after that.
+        self.call_after_refresh(self.page.rows.focus)
+
+    def action_open(self) -> None:
+        """Enter goes one step deeper: to the page behind a row, or into its details."""
+        lead = self.page.leads_to(self.page.rows.current) if self.page.rows.current else None
+        if lead is not None:
+            self.follow(lead)
+        elif self.page.query(Detail) and not self.page.query_one(Detail).has_focus:
+            self.action_pane(1)
+
+    def follow(self, lead: Lead) -> None:
+        trail = [*self._trail, (self.page.number, self.page.rows.current)]
+        self._open_page(lead.page)
+        self._trail = trail
+        page = self.page
+        if lead.only and isinstance(page, AllResults):
+            page.show_only(lead.only, lead.about)
+        if lead.item is not None:
+            page.rows.select(lead.item)
+        page.rows.focus()
+
+    def action_step_back(self) -> None:
+        """Esc undoes the last step: a search, the details, a link, and then the list."""
+        page = self.page
+        if isinstance(self.focused, Input):
+            page.rows.focus()
+        elif page.query(Detail) and page.query_one(Detail).has_focus:
+            self._leave_details()
+        elif self._trail:
+            number, item = self._trail.pop()
+            if isinstance(page, AllResults) and page.only is not None:
+                page.set_filter("")
+            self._open_page(number)
+            self.page.rows.select(item)
+            self.page.rows.focus()
+        elif not self.query_one(Sidebar).has_focus:
+            self.query_one(Sidebar).focus()
+
+    def action_read(self, by: int) -> None:
+        for detail in self.page.query(Detail):
+            detail.scroll_relative(y=by * 3, animate=False)
+
+    # --- the bottom line
+
+    def _show_keys(self) -> None:
+        if len(self.screen_stack) == 1 and self.query(KeyBar):
+            self.query_one(KeyBar).show(self._hints())
+
+    def _hints(self) -> list[Hint]:
+        if isinstance(self.focused, Input):
+            return [
+                Hint("Enter", "Go to the results", "step_back", 9),
+                Hint("Esc", "Done", "step_back", 8),
+            ]
+        side = self.query_one(Sidebar).has_focus
+        hints = [
+            Hint("↑↓", "Pages" if side and not self.narrow else "Move", weight=9),
+            Hint("←→", "Pages" if side and self.narrow else "Panes", weight=8),
+        ]
+        item = None if self.report is None else self.page.rows.current
+        if item is not None and not side:
+            lead = self.page.leads_to(item)
+            read = self.page.query(Detail) and not self.page.query_one(Detail).has_focus
+            if lead or read:
+                hints.append(Hint("Enter", lead.words if lead else "Read", "open", 9))
+        if not side:
+            hints.append(Hint("Esc", "Back", "step_back", 7))
+        for key, words, action, weight in (
+            ("/", "Search", "filter", 6), ("f", "Status", "status", 6), ("g", "Group", "group", 3),
+            ("c", "Copy fix", "copy", 7), ("x", "Accept", "accept", 4), ("s", "Scan", "scan", 6),
+            ("e", "Report", "export", 3), ("m", "Menu", "menu", 1), ("?", "Help", "help", 8),
+            ("q", "Quit", "quit", 8),
+        ):  # fmt: skip
+            if self.check_action(action, ()):
+                hints.append(Hint(key, words, action, weight))
+        return hints
 
     @on(Count.Opened)
     def _count(self, event: Count.Opened) -> None:
-        self.action_page(4)
+        self.follow(Lead(4, ""))
         page = self.page
         assert isinstance(page, AllResults)  # noqa: S101 - for the type checker
         words = {Status.EXCEPTED: "accepted", Status.NOT_APPLICABLE: "na"}
@@ -247,25 +427,46 @@ class GcpguardApp(App[int]):
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """The footer shows a key only where it does something."""
-        if action in ("page", "filter", "group", "copy", "accept", "export", "scan", "menu") and (
-            len(self.screen_stack) > 1
-        ):
+        if action in (
+            "page",
+            "filter",
+            "status",
+            "group",
+            "copy",
+            "accept",
+            "export",
+            "scan",
+            "menu",
+            "back",
+            "read",
+        ) and (len(self.screen_stack) > 1):
             return False
-        if action in ("filter", "group"):
-            return self.report is not None and action in self.page.can
+        if action == "filter":
+            return self.report is not None
+        if action in ("status", "group"):
+            return self.report is not None and "group" in self.page.can
         if action == "copy":
             return self.report is not None and "copy" in self.page.can and bool(self.page.fix())
         if action == "accept":
-            if self.report is None or "accept" not in self.page.can:
+            if self.report is None or self._example is not None or "accept" not in self.page.can:
                 return False
             result = self.page.result()
             return result is not None and result.status is Status.FAIL
         if action == "export":
-            return self.report is not None
+            return self.report is not None and self._example is None
         return True
 
     def action_filter(self) -> None:
+        """Search works from everywhere, and always in all results."""
+        if not isinstance(self.page, AllResults):
+            here = (self.page.number, self.page.rows.current)
+            self._open_page(4)
+            self._trail = [here]
         self.page.query_one(Input).focus()
+
+    def action_status(self) -> None:
+        if isinstance(self.page, AllResults):
+            self.page.next_status()
 
     def action_group(self) -> None:
         page = self.page
@@ -290,7 +491,8 @@ class GcpguardApp(App[int]):
     def _entries(self) -> list[tuple[str, str, str]]:
         entries = [(str(p.number), p.label, f"page({p.number})") for p in PAGES]
         for key, text, action in (
-            ("/", "Filter the results", "filter"), ("g", "Group the results", "group"),
+            ("/", "Search all results", "filter"), ("f", "Next status", "status"),
+            ("g", "Group the results", "group"),
             ("c", "Copy the fix", "copy"), ("x", "Accept this risk", "accept"),
             ("e", "Save a report", "export"), ("s", "Set up or start a scan", "scan"),
             ("t", "Light or dark", "theme"), ("?", "Help", "help"), ("q", "Quit", "quit"),
@@ -365,7 +567,7 @@ class GcpguardApp(App[int]):
 
     def _unfinished(self, known: list[Connection]) -> Unfinished | None:
         """The newest scan, if it never came to its end."""
-        newest = self.library.latest()
+        newest = (self._real if self._example and self._real else self.library).latest()
         if newest is None or newest.judged:
             return None
         with Snapshot.open(newest.path, read_only=True) as snapshot:
@@ -379,7 +581,7 @@ class GcpguardApp(App[int]):
         if resume is not None:
             # Nobody knows any more how this scan was signed in. Never guess it from another one.
             first = Options(scope=resume.scope, prowler=False)
-        elif not first.scope and self.report:
+        elif not first.scope and self.report and self._example is None:
             first = replace(first, scope=self.report.scope)
 
         def done(answer: tuple[Connection, bool] | None) -> None:
@@ -448,6 +650,7 @@ class GcpguardApp(App[int]):
         self.push_screen(Stopped(text, can_sign_in=can), done)
 
     def start_scan(self, options: Options) -> None:
+        self._end_example()
         self.options = options
         live = self._live = LiveScan(options.scope or options.resume)
 

@@ -152,6 +152,11 @@ class Engine:
 
     # --- one unit
 
+    def _tell_progress(self) -> None:
+        total, over = self._snap.progress()
+        self._snap.tell("", "units", str(total))
+        self._snap.tell("", "finished", str(over))
+
     async def _work(self, unit: Unit) -> None:
         try:
             self._check()
@@ -160,6 +165,7 @@ class Engine:
             return
         if self._snap.state(unit) in (UnitState.COMPLETE, UnitState.PARTIAL):
             self._add(self._expand(unit))
+        self._tell_progress()
 
     def _add(self, units: Iterable[Unit], *, queue: bool = True) -> None:
         if not self._known:

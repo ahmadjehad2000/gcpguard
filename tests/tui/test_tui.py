@@ -73,7 +73,8 @@ async def test_every_page_in_every_size(
             text = screen_text(app)
             lines = text.splitlines()
             assert len(lines) == size[1] and page.label in text
-            for word in ("Export", "Scan", "Theme", "Menu", "Help", "Quit"):
+            wide = ("Scan", "Search") if size[0] >= 110 and not plain else ()
+            for word in ("Move", "Panes", "Help", "Quit", *wide):
                 assert word in lines[-1], (page.label, lines[-1])
             if page.number > 1:
                 rows = app.page.query_one(Rows)
@@ -154,11 +155,11 @@ async def test_the_footer_shows_only_keys_that_work(make_app: Make) -> None:
     async with app.run_test(size=(140, 40)) as pilot:
         await ready(pilot)
         overview = await shown(pilot, "1")
-        assert "Export" in overview and "Copy" not in overview and "Filter" not in overview
+        assert "Enter Show the fix" in overview and "Group" not in overview
         plan = await shown(pilot, "2")
-        assert "Copy" in plan and "Group" not in plan
+        assert "Copy fix" in plan and "Enter Read" in plan and "Group" not in plan
         results = await shown(pilot, "4")
-        assert "Filter" in results and "Group" in results
+        assert "Search" in results and "Status" in results and "Group" in results
         app.query_one(AllResults).set_filter("status:pass")
         for _ in range(20):
             await pilot.pause(0.02)
@@ -214,7 +215,7 @@ async def test_exporting_shows_the_folder_and_three_buttons(make_app: Make, tmp_
         assert isinstance(app.screen, ReportSaved)
         await pilot.pause()
         text = screen_text(app)
-        assert all(word in text for word in ("Report saved", "Open PDF", "Open folder", "Close"))
+        assert all(word in text for word in ("report is saved", "Open PDF", "Show results"))
         assert (app.screen.saved.folder / "report.pdf").exists()
         await pilot.click("#close")
         assert len(app.screen_stack) == 1

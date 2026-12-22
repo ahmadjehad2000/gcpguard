@@ -221,9 +221,9 @@ class Snapshot:
     def log(self, unit_id: str, kind: str, text: str) -> None:
         with self._write():
             self._log(unit_id, kind, text)
-        self._tell(unit_id, kind, text)
+        self.tell(unit_id, kind, text)
 
-    def _tell(self, unit_id: str, kind: str, text: str) -> None:
+    def tell(self, unit_id: str, kind: str, text: str) -> None:
         """Let a progress display know. It must not be able to disturb the scan."""
         for listener in self.listeners:
             listener(unit_id, kind, text)
@@ -255,6 +255,13 @@ class Snapshot:
             "SELECT data_type, content, scope, state FROM units ORDER BY id"
         )
         return [Unit(t, c, s) for t, c, s, state in rows if not states or state in states]
+
+    def progress(self) -> tuple[int, int]:
+        """How many units there are now, and how many of them are over."""
+        rows = self.connection.execute(
+            "SELECT state, COUNT(*) FROM units WHERE state != ? GROUP BY state", (UnitState.SPLIT,)
+        ).fetchall()
+        return sum(n for _, n in rows), sum(n for state, n in rows if state in FINAL)
 
     def _unit(self, unit: Unit, column: str) -> str:
         row = self.connection.execute(
@@ -351,7 +358,7 @@ class Snapshot:
                         unit.id,
                     ),
                 )
-        self._tell(unit.id, "page" if next_token else "done", str(len(rows)))
+        self.tell(unit.id, "page" if next_token else "done", str(len(rows)))
 
     def restart(self, unit: Unit) -> None:
         with self._write():

@@ -56,7 +56,7 @@ def test_a_project_without_inventory_is_counted_kind_by_kind() -> None:
     assert kinds["alloydb.googleapis.com/Cluster"].off
     assert [k.data_type for k in found.refused] == ["redis.googleapis.com/Instance"]
     assert found.roles == ("roles/iam.securityReviewer",)
-    assert "1 are refused" in found.sentence and "switched off" in found.sentence
+    assert "1 is refused" in found.sentence and "switched off" in found.sentence
 
 
 def test_an_organization_is_judged_by_some_of_its_projects() -> None:

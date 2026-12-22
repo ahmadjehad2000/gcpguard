@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from collections import Counter, deque
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -23,6 +24,7 @@ from gcpguard.export.data import title
 from gcpguard.model import Result
 from gcpguard.review.lines import FileMistake
 from gcpguard.scan.auth import WORDS, Way
+from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import Line, Say
 from gcpguard.tui.rows import Rows
 
@@ -53,12 +55,19 @@ class Window(ModalScreen[Any]):
     Window .buttons { height: auto; margin-top: 1; }
     Window Button { margin-right: 2; min-width: 10; height: 3; border: solid $line;
                     background: $background; color: $foreground; }
-    Window Button:focus, Window Button:hover { border: solid $primary; background: $line; }
+    Window Button:focus, Window Button:hover { border: solid $primary; background: $line;
+                                               text-style: bold !important; }
     Window Input { height: 1; border: none; background: $background; margin-bottom: 1;
                    padding: 0 1; }
     Window Input:focus { background: $line; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "close", "Close")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "close", "Close"),
+        Binding("up", "app.focus_previous", "Up", show=False),
+        Binding("down", "app.focus_next", "Down", show=False),
+        Binding("left", "app.focus_previous", "Left", show=False),
+        Binding("right", "app.focus_next", "Right", show=False),
+    ]
 
     def on_mount(self) -> None:
         self.set_class(self.app.signs.plain, "ascii")  # type: ignore[attr-defined]
@@ -73,14 +82,15 @@ class ReportSaved(Window):
         self.saved = saved
 
     def compose(self) -> ComposeResult:
-        lines: list[Line] = [(("Report saved", "bold"),), (), (str(self.saved.folder),)]
+        lines: list[Line] = [(("Done. The report is saved", "bold"),), (),
+                             (str(self.saved.folder),)]  # fmt: skip
         lines += [((f"Problem: {problem}", "unknown"),) for problem in self.saved.problems]
         with Vertical(classes="box"):
             yield Say(*lines)
             with Horizontal(classes="buttons"):
+                yield Button("Show results", id="close")
                 yield Button("Open PDF", id="pdf", disabled="report.pdf" not in self.saved.files)
                 yield Button("Open folder", id="folder")
-                yield Button("Close", id="close")
 
     @on(Button.Pressed)
     def _pressed(self, event: Button.Pressed) -> None:
@@ -169,7 +179,7 @@ class Connections(Window):
     def compose(self) -> ComposeResult:
         with Vertical(classes="box"):
             yield Say((("Scan", "bold"),), ())
-            yield Rows(self._draw, click_opens=False)
+            yield Rows(self._draw, click_opens=False, leave_at_ends=True)
             yield Say(id="mistake")
             with Horizontal(classes="buttons"):
                 yield Button("Start", id="start")
@@ -248,9 +258,12 @@ class Help(Window):
         from gcpguard.tui.look import role_of
 
         keys = (
-            ("1-9", "go to a page"), ("Up, Down, Enter", "choose a row"),
-            ("Tab", "go to the next part"),
-            ("/", "filter results"), ("g", "group results"), ("c", "copy the fix, never run it"),
+            ("Up, Down", "choose a row"), ("Left, Right", "pages, list, details"),
+            ("Enter", "go deeper: to the fix, the answers or the details"),
+            ("Esc", "go back"), ("1-9", "go to a page"),
+            ("Shift+Up, Down", "scroll the details from the list"),
+            ("/", "search all results"), ("f", "failed, unknown, passed, all"),
+            ("g", "group results"), ("c", "copy the fix, never run it"),
             ("x", "accept a risk for some time"), ("e", "save a report"), ("s", "set up a scan"),
             ("t", "light or dark"), ("m", "menu"), ("Ctrl+P", "commands"), ("q", "quit"),
         )  # fmt: skip
@@ -312,6 +325,9 @@ class LiveScan(Screen[None]):
         self._reading: dict[str, None] = {}
         self._log: deque[tuple[str, str, str]] = deque(maxlen=2000)
         self._phase = "Reading"
+        self._total = 0
+        self._over = 0
+        self._began = time.monotonic()
         self._dirty = True
         self.name_of_scan = ""
 
@@ -319,12 +335,12 @@ class LiveScan(Screen[None]):
         yield Say(id="head")
         yield Say(id="units")
         yield Rows(self._draw, empty="Waits, other routes and refusals appear here.", id="log")
-        yield Say(
-            (("Esc stops after the current page. Everything that was read is kept.", "quiet"),)
-        )
+        yield KeyBar()
 
     def on_mount(self) -> None:
         self.set_interval(0.25, self.paint)
+        text = "Stop. Everything that was read is kept"
+        self.query_one(KeyBar).show([Hint("Esc", text, "screen.stop", 9)])
 
     def _draw(self, item: tuple[str, str, str], width: int) -> Line:
         role = "fail" if item[0] in ("failed", "blocked") else "unknown"
@@ -333,7 +349,11 @@ class LiveScan(Screen[None]):
     def note(self, unit: str, kind: str, text: str) -> None:
         """Called for every event of the scan, so it only remembers. Drawing happens later."""
         self._dirty = True
-        if kind == "scan":
+        if kind == "units":
+            self._total = int(text)
+        elif kind == "finished":
+            self._over = int(text)
+        elif kind == "scan":
             self.name_of_scan = text
         elif kind == "prowler":
             self._phase = f"Prowler checks {text}"
@@ -351,14 +371,13 @@ class LiveScan(Screen[None]):
             self._log.append((kind, unit.replace("|", " "), text))
 
     def paint(self) -> None:
-        if not self._dirty:
-            return
         self._dirty = False
         pages = sum(self._pages.values())
         self.query_one("#head", Say).say(
             ((f"{self._phase}: {self._scope}", "bold"),),
-            ((f"{self.name_of_scan}: {len(self._done):,} data sets, {pages:,} pages", "quiet"),),
-        )  # fmt: skip
+            self._bar(),
+            ((f"{pages:,} pages read. New parts are found on the way.", "quiet"),),
+        )
         lines: list[Line] = [()]
         for unit in list(self._reading)[-4:]:
             lines.append((("  reading ", "focus"), f"{unit.replace('|', ' ')}  ",
@@ -368,6 +387,20 @@ class LiveScan(Screen[None]):
         if len(rows.items) != len(self._log):
             rows.show_items(list(self._log))
             rows.action_edge(1)
+
+    def _bar(self) -> Line:
+        """How far the scan is, and for how long it has been running."""
+        signs = self.app.signs  # type: ignore[attr-defined]
+        minutes, seconds = divmod(int(time.monotonic() - self._began), 60)
+        clock = f"  {minutes}:{seconds:02}"
+        if not self._total:
+            return (("Starting", "quiet"), (clock, "quiet"))
+        width = max(10, min(50, self.size.width - 40))
+        full = min(width, width * self._over // self._total)
+        return (
+            (signs.full * full, "focus"), (signs.light * (width - full), "line"),
+            (f"  {self._over:,} of {self._total:,} parts", "bold"), (clock, "quiet"),
+        )  # fmt: skip
 
     def action_stop(self) -> None:
         self._phase, self._dirty = "Stopping", True

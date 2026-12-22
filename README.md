@@ -12,15 +12,29 @@
   <img src="https://img.shields.io/badge/Google%20Cloud-read--only-7a5600" alt="Only reads from Google Cloud">
 </p>
 
+<p align="center"><b>A free security scanner for Google Cloud that runs on your computer.</b><br>
+It shows who can take over your cloud, what to fix first, and what nobody could check.</p>
+
 <p align="center">
-  <a href="#try-it-on-one-project"><b>Try it on one project</b></a> &nbsp;|&nbsp;
-  <a href="docs/sample-report/report.pdf"><b>See a sample report</b></a> &nbsp;|&nbsp;
-  <a href="docs/checks.md"><b>Browse all 136 checks</b></a>
+  <img src="docs/images/demo.gif" width="860" alt="From the first start to the fix: sign in, pick a project, scan, read the answer in one sentence, open the fix, and see a takeover path. All data is invented.">
 </p>
 
-**gcpguard is a free, open-source security scanner for Google Cloud.** It runs on your computer, only reads, and answers three questions in plain words: who can take over your cloud, what to fix first, and what nobody has looked at yet.
+<p align="center"><sub>Real screens, invented company. A real project took about three minutes in our test.</sub></p>
 
-![The overview: “The whole organization can be taken over in 2 ways”, a result bar, and what to do first](docs/images/overview.svg)
+## Start
+
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and, to scan your own cloud, the [gcloud CLI](https://cloud.google.com/sdk/docs/install).
+
+```
+uv tool install git+https://github.com/ahmadjehad2000/gcpguard
+gcpguard ui
+```
+
+**Only curious?** Choose “Look at an example first”. It needs no sign-in and no Google Cloud. Or open the [sample report](docs/sample-report/report.pdf).
+
+- **No administrator needed.** It uses the account you already have, and shows what that account can read before it starts.
+- **It cannot change anything.** It only reads, and it never runs a fix.
+- **Your results stay on your computer.** No sign-up, no server, no telemetry.
 
 ## A green check should mean that somebody looked
 
@@ -28,62 +42,67 @@ A scan that is refused access to half of your projects can still end in a page f
 
 | What happens | What gcpguard tells you |
 |---|---|
-| A project, folder or API could not be read | **UNKNOWN**, with the reason and how to clear it. Never PASS |
-| A contractor may act as a service account that may change the organization | **A takeover path**, step by step, with the one grant to remove |
-| You run a service that has no check | **Not covered**, listed by name |
-| A failure is missing from the next scan because access was lost | **Lost from view**, not “fixed” |
+| A project, a folder or an API could not be read | **Unknown**, with the reason and how to clear it. Never “passed” |
+| A contractor may act as an account that may change the organization | **A takeover path**, step by step, with the one grant to remove |
+| You use a service that has no check | **Not covered**, listed by name |
+| A failure is gone because the access was lost | **Lost from view**, not “fixed” |
 
-So the score is a range that you can defend in front of an auditor: *“94% proven safe, up to 97% if the unknowns clear”*.
+So the score is an honest range: *“22% proven safe, up to 27% if the unknowns clear”*.
 
 ## See the whole way in, and where to cut it
 
-gcpguard follows inherited roles, nested groups, custom roles, conditions, deny policies and service account impersonation for up to 4 steps. Then it marks the best place to cut.
+A list of roles does not tell you who can become an admin. gcpguard follows inherited roles, nested groups, custom roles, conditions, deny policies and impersonation for up to 4 steps, and marks the best place to cut.
 
-![A takeover path in two steps, with the grant to remove marked](docs/images/takeover-path.svg)
+![A contractor becomes the build account, then the deploy account, then the administrator of the organization. One grant is marked: cut here, it closes 2 paths](docs/images/takeover-path.svg)
 
-## Try it on one project
+## From the verdict to the fix with one key
 
-You need [uv](https://docs.astral.sh/uv/) and the [gcloud CLI](https://cloud.google.com/sdk/docs/install). You do not need an administrator.
+![The first page: one sentence, the proven-safe range, what to do first, what changed and what could not be seen](docs/images/overview.svg)
 
-```
-uv tool install git+https://github.com/ahmadjehad2000/gcpguard
-gcpguard ui
-```
+| Key | What it does |
+|---|---|
+| `↑` `↓` | Choose |
+| `←` `→` | Go between pages, list and details |
+| `Enter` | Go deeper: from the verdict to the fix, from a gap to its answers |
+| `Esc` | Go back |
+| `/` | Search everything, from every page |
+| `c` | Copy the fix for bash or PowerShell. It is never run for you |
 
-The interface takes you from the sign-in to the report: choose an account, pick an organization, a folder or a project from the list, see what your account can read, and start. Your settings are saved without any secret.
-
-![Before a scan starts, gcpguard shows which kinds of data the account can read](docs/images/setup-access.svg)
-
-There are six ways to [sign in](docs/permissions.md), from your current gcloud login to a service account without a key. On the command line it is one line:
-
-```
-gcpguard scan --scope projects/my-project --no-prowler
-```
-
-The scan ends with one sentence and a report folder in `~/gcpguard-reports`.
-
-> **This is an alpha version.** It works against a real project, but only a small one has been tried so far. The [benchmark](BENCHMARK.md) against other tools is ready but has not been run, so you will find no claim here that gcpguard beats them. What it cannot do is written down in [known limits](docs/limits.md).
+The bottom line always shows what works right now.
 
 ## What you get
 
-- **136 checks in 36 services**, among them GKE, Cloud Run, IAM, firewalls, Cloud SQL, Redis, VPC Service Controls and organization policies. [See the list](docs/checks.md)
-- **An action plan** that starts with the change that closes the most, with a warning about what it may break and, wherever one command is enough, that command for bash or PowerShell
-- **A report for every reader**: [PDF](docs/sample-report/report.pdf) for the manager, HTML, JSON and CSV for the team, SARIF and JUnit for the build system
-- **A terminal interface** with nine pages, for the keyboard and for screens from 80×24
-- **Comparison of scans**: new, fixed, lost from view, back in view
-- **Prowler next to it**, if you like. Without `--no-prowler`, gcpguard runs [Prowler](https://github.com/prowler-cloud/prowler) 5.55.0 as a separate program and shows both answers. One small project took about six minutes in our test
+- **136 checks in 36 services:** IAM, GKE, Cloud Run, firewalls, Cloud SQL, Redis, BigQuery, organization policies and [more](docs/checks.md)
+- **An action plan** that starts with the change that closes the most, and says what it may break
+- **A report for every reader:** [PDF](docs/sample-report/report.pdf) for the manager, HTML, JSON and CSV for the team, SARIF and JUnit for the build system
+- **What changed since the last scan:** new, fixed, lost from view, back in view
+- **Your own rules**, and accepted risks that end on a date
+- **A second opinion**, if you like: [Prowler](https://github.com/prowler-cloud/prowler) runs as a separate program, and both answers are shown
 
 ## Is it safe to run?
 
-Yes, and you do not have to take our word for it:
+- **It only reads.** One place talks to Google Cloud. It refuses every method that is not a read, and a test proves it for each one.
+- **It respects refusals.** If a security policy blocks a read, gcpguard does not try another way.
+- **It is careful with secrets.** It never sees your password, and it removes secret values that it finds before anything is saved. If you sign in with the browser, Google's own sign-in file stays in a private folder until you delete the connection.
+- **You choose the identity.** There are [six ways to sign in](docs/permissions.md), also as a service account that can do nothing but read.
 
-- **It only reads.** The one place that talks to Google Cloud refuses every method that is not a read, and a test proves it for each one.
-- **It changes nothing.** It never enables an API, grants a role or runs a fix. It shows commands, and you decide.
-- **Your data stays with you.** There is no gcpguard server, no sign-up and no telemetry. Scans and reports are private to your user.
-- **Secrets are not stored.** Known secret values are removed in memory before anything is saved. Only their place and kind are kept.
-- **Key files are refused**, unless you insist with `--allow-key-file`.
+Found a hole? The [security policy](SECURITY.md) says how to report it in private.
 
-## Commands
+## In a build system
+
+```
+gcpguard scan --scope projects/my-project --no-prowler --max-minutes 15
+```
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Everything was read, and nothing failed |
+| 1 | There are failures |
+| 2 | No failures, but something could not be read |
+| 3 | A problem with the tool itself |
+
+<details>
+<summary><b>All commands</b></summary>
 
 | Command | What it does |
 |---|---|
@@ -96,10 +115,10 @@ Yes, and you do not have to take our word for it:
 | `gcpguard export` | Writes the report files again |
 | `gcpguard purge` | Deletes stored scans from this computer |
 
-Exit codes: 0 clean, 1 failures, 2 no failures but incomplete, 3 a problem with the tool itself.
+</details>
 
 <details>
-<summary><b>Write your own rules and accept risks for a limited time</b></summary>
+<summary><b>Your own rules, and risks that you accept for some time</b></summary>
 
 ```yaml
 # rules.yaml
@@ -128,18 +147,22 @@ Give the files with `--rules` and `--exceptions`, or put them into the configura
 
 </details>
 
-## Why a goose?
+## Where it stands
 
-In the Roman legend, the watchdogs stayed silent and the geese raised the alarm. Ours is a G with a striped wing. In every gcpguard report, stripes mark what could not be seen.
+**This is an alpha version.** It has been run against one small real project, and it reads 61 of 63 kinds of data without an administrator. Not proven yet: a real organization, and how it compares with other tools. The [benchmark](BENCHMARK.md) is ready but has not been run, so you will find no claim here that gcpguard beats anybody. Everything else that it cannot do is in the [known limits](docs/limits.md).
 
 ## Help it get better
 
-- **Did it miss something, or call something wrong?** [Open an issue](https://github.com/ahmadjehad2000/gcpguard/issues/new). A wrong PASS is the most serious bug there is here.
-- **Do you want to add a check?** It takes one entry and three test cases. [Contributing](CONTRIBUTING.md) shows how.
-- **Do you find the idea useful?** A star helps others to find it.
+- **Did it miss something, or call something wrong?** [Tell us](https://github.com/ahmadjehad2000/gcpguard/issues/new). A wrong “passed” is the most serious bug there is here.
+- **Do you want to add a check?** It takes one entry and three test cases. [This is how](CONTRIBUTING.md).
+- **Do you like the idea?** A star helps others to find it.
 
-More to read: [architecture](docs/architecture.md), [permissions](docs/permissions.md), [decisions](docs/decisions.md), [security policy](SECURITY.md).
+More to read: [how it works](docs/architecture.md), [sign-in and permissions](docs/permissions.md), [decisions](docs/decisions.md).
 
-## License
+## Why a goose?
+
+In the Roman legend, the watchdogs stayed silent and the geese raised the alarm. Ours is a G with a striped wing. In every report, stripes mark what could not be seen.
+
+---
 
 [Apache 2.0](LICENSE). Parts by others are listed in [THIRD_PARTY.md](THIRD_PARTY.md). gcpguard is not a product of Google and is not supported by Google.

@@ -1,5 +1,6 @@
 """A list that draws only the lines on the screen, so its length does not matter."""
 
+import textwrap
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
@@ -39,6 +40,8 @@ class Rows(ScrollView, can_focus=True):
         Binding("home", "edge(0)", "First", show=False),
         Binding("end", "edge(1)", "Last", show=False),
         Binding("enter", "choose", "Open", show=False),
+        Binding("left,h", "app.pane(-1)", "Left", show=False),
+        Binding("right,l", "app.pane(1)", "Right", show=False),
     ]
     cursor: reactive[int] = reactive(0)
 
@@ -60,9 +63,10 @@ class Rows(ScrollView, can_focus=True):
 
     def __init__(
         self, draw: Callable[[Any, int], Line], *, empty: str = "", id: str | None = None,
-        click_opens: bool = True,
+        click_opens: bool = True, leave_at_ends: bool = False,
     ) -> None:  # fmt: skip
         super().__init__(id=id)
+        self._leave_at_ends = leave_at_ends  # Up on the first row goes to the part above
         self._click_opens = click_opens  # otherwise a click only moves to the row
         self._draw, self._empty = draw, empty
         self._items: Sequence[Any] = ()
@@ -108,7 +112,8 @@ class Rows(ScrollView, can_focus=True):
         ground = Style(bgcolor=colors.panel)
         index = y + self.scroll_offset.y
         if index >= len(self._items):
-            text = clean(self._empty) if not self._items and y == 0 else ""
+            lines = textwrap.wrap(clean(self._empty), max(10, width - 2)) if not self._items else []
+            text = lines[y] if y < len(lines) else ""
             style = Style(color=colors.muted, bgcolor=colors.panel)
             return Strip([Segment(set_cell_size(f" {text}", width), style)], width)
         item, chosen = self._items[index], index == self.cursor
@@ -119,7 +124,8 @@ class Rows(ScrollView, can_focus=True):
             # The chosen row is marked by a sign and by its colors, never by color alone.
             ground = Style(bgcolor=colors.line if self.has_focus else colors.background)
         pointer = self.app.signs.pointer if chosen else " "  # type: ignore[attr-defined]
-        segments = [Segment(pointer, ground + Style(color=colors.focus))]
+        sign = colors.focus if self.has_focus else colors.muted
+        segments = [Segment(pointer, ground + Style(color=sign))]
         left = width - 1
         for part in self._draw(item, left):
             text, role = (part, "") if isinstance(part, str) else part
@@ -142,6 +148,10 @@ class Rows(ScrollView, can_focus=True):
 
     def on_resize(self) -> None:
         self.virtual_size = Size(0, len(self._items))
+        # A smaller list must not lose the chosen row.
+        self.call_after_refresh(
+            self.scroll_to_region, Region(0, self.cursor, 1, 1), animate=False, force=True
+        )
 
     # --- moving
 
@@ -153,7 +163,19 @@ class Rows(ScrollView, can_focus=True):
             self.cursor = index
 
     def action_move(self, by: int) -> None:
+        before = self.cursor
         self._step(self.cursor + by, by)
+        if self._leave_at_ends and (self.cursor == before or not self._items):
+            if by < 0:
+                self.screen.focus_previous()
+            else:
+                self.screen.focus_next()
+
+    def select(self, wanted: Any) -> None:
+        for index, item in enumerate(self._items):
+            if item is wanted or item == wanted:
+                self.cursor = index
+                return
 
     def action_page(self, way: int) -> None:
         self._step(self.cursor + way * max(1, self.size.height - 1), way)

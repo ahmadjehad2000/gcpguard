@@ -72,9 +72,9 @@ class Readiness:
         off = sum(kind.off for kind in self.kinds)
         parts = [f"{ready} of {len(self.kinds)} kinds of data can be read now"]
         if off:
-            parts.append(f"{off} belong to services that are switched off")
-        if self.refused:
-            parts.append(f"{len(self.refused)} are refused and will be unknown")
+            parts.append(f"{off} belong{'s' if off == 1 else ''} to services that are switched off")
+        if number := len(self.refused):
+            parts.append(f"{number} {'is' if number == 1 else 'are'} refused and will be unknown")
         return ", ".join(parts) + "."
 
 

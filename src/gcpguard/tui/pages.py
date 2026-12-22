@@ -4,6 +4,7 @@ import sys
 import textwrap
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from textual import on
@@ -36,6 +37,18 @@ _LETTER = {
 }
 
 
+class Detail(VerticalScroll):
+    """What is known about the chosen row. Left or Esc goes back to the list."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("left,h", "app.pane(-1)", "Left", show=False),
+        Binding("right,l", "app.pane(1)", "Right", show=False),
+        Binding("enter", "app.open", "Open", show=False),
+        Binding("k", "scroll_up", "Up", show=False),
+        Binding("j", "scroll_down", "Down", show=False),
+    ]
+
+
 class Page(Vertical):
     """A title, a list and an explanation of the chosen row."""
 
@@ -43,8 +56,11 @@ class Page(Vertical):
     Page { padding: 0 1; }
     Page > .title { height: auto; margin: 0 0 1 0; }
     Page .split { height: 1fr; }
-    Page .detail { width: 1fr; height: 1fr; padding: 0 1; margin-left: 1;
+    Page .split > Rows { width: 3fr; }
+    Page .detail { width: 2fr; height: 1fr; padding: 0 1; margin-left: 1;
                    border-left: solid $line; }
+    Page .detail:focus { border-left: solid $primary; }
+    Page.nothing .detail { display: none; }
     """
     number: ClassVar[int] = 0
     label: ClassVar[str] = ""
@@ -57,9 +73,12 @@ class Page(Vertical):
 
     def compose(self) -> ComposeResult:
         yield Say(classes="title")
+        yield from self.compose_split()
+
+    def compose_split(self) -> ComposeResult:
         with Horizontal(classes="split"):
             yield Rows(self.draw, empty=self.empty)
-            with VerticalScroll(classes="detail", can_focus=True):
+            with Detail(classes="detail"):
                 yield Say(classes="text")
 
     @property
@@ -73,15 +92,23 @@ class Page(Vertical):
     def load(self, report: Report) -> None:
         self.report = report
         self.query_one(".title", Say).say(*self.intro(report))
-        self.rows.show_items(self.items(report))
+        items = self.items(report)
+        self.set_class(not items, "nothing")
+        self.rows.show_items(items)
 
     @on(Rows.Moved)
     def _explain(self, event: Rows.Moved) -> None:
         event.stop()
         item = event.item
-        self.query_one(".text", Say).say(*(self.explain(item) if item is not None else ()))
-        self.query_one(".detail", VerticalScroll).scroll_home(animate=False)
+        if self.query(".text"):
+            self.query_one(".text", Say).say(*(self.explain(item) if item is not None else ()))
+            self.query_one(".detail", Detail).scroll_home(animate=False)
         self.app.refresh_bindings()  # which keys work depends on the chosen row
+
+    @on(Rows.Chosen)
+    def _chosen(self, event: Rows.Chosen) -> None:
+        event.stop()
+        self.app.action_open()  # type: ignore[attr-defined]
 
     # What a page has to define
 
@@ -97,6 +124,10 @@ class Page(Vertical):
     def explain(self, item: Any) -> Sequence[Line]:
         return ()
 
+    def leads_to(self, item: Any) -> "Lead | None":
+        """Where Enter goes from here. None means: read the details."""
+        return None
+
     # What the keys c and x work with
 
     def fix(self) -> str:
@@ -104,6 +135,25 @@ class Page(Vertical):
 
     def result(self) -> Result | None:
         return None
+
+
+@dataclass(frozen=True, slots=True)
+class Lead:
+    """A way from one row to another page."""
+
+    page: int
+    words: str  # for the key line
+    item: Any = None  # the row to choose there
+    only: tuple[Result, ...] = ()  # show just these results
+    about: str = ""  # why just these
+
+
+def weight(severity: Severity) -> str:
+    """Critical and high stand out. The others are there, but quieter."""
+    return {
+        Severity.CRITICAL: "failbold", Severity.HIGH: "fail", Severity.MEDIUM: "",
+        Severity.LOW: "quiet",
+    }[severity]  # fmt: skip
 
 
 def _project_names(report: Report) -> dict[str, str]:
@@ -176,7 +226,13 @@ class Count(Say, can_focus=True):
     Count { width: 1fr; height: 2; }
     Count:hover, Count:focus { background: $line; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "open", "Show", key_display="Enter")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("enter", "open", "Show", show=False),
+        Binding("left,h", "side(-1)", "Left", show=False),
+        Binding("right,l", "side(1)", "Right", show=False),
+        Binding("down,j", "below", "Down", show=False),
+        Binding("up,k", "app.pane(-1)", "Up", show=False),
+    ]
 
     class Opened(Message):
         def __init__(self, status: Status) -> None:
@@ -190,40 +246,61 @@ class Count(Say, can_focus=True):
     def action_open(self) -> None:
         self.post_message(self.Opened(self.status))
 
+    def action_below(self) -> None:
+        self.app.page.rows.focus()  # type: ignore[attr-defined]
+
+    def action_side(self, by: int) -> None:
+        counts = list(self.parent.query(Count)) if self.parent else [self]
+        at = counts.index(self) + by
+        if at < 0:
+            self.app.action_pane(-1)  # type: ignore[attr-defined]
+        elif at < len(counts):
+            counts[at].focus()
+
     def on_click(self, event: Click) -> None:
         event.stop()
         self.action_open()
 
 
+@dataclass(frozen=True, slots=True)
+class Pointer:
+    """A row of the overview that leads somewhere."""
+
+    parts: Line
+    lead: Lead
+
+
 class Overview(Page):
     number, label = 1, "Overview"
+    can = frozenset({"copy"})
     DEFAULT_CSS = """
+    Overview #verdict { margin-bottom: 1; }
     Overview .counts { height: 2; margin: 1 0; }
-    Overview .columns { height: auto; }
+    Overview .columns { height: auto; margin-bottom: 1; }
     Overview .columns > Say { margin-right: 2; }
+    Overview Rows { height: 1fr; min-height: 5; }
     """
 
     def compose(self) -> ComposeResult:
-        with VerticalScroll():
-            yield Say(id="verdict")
-            yield Say(id="bar")
-            with Horizontal(classes="counts"):
-                for status in SIGN:
-                    yield Count(status)
-            with Horizontal(classes="columns"):
-                yield Say(id="severity")
-                yield Say(id="trend")
-            yield Say(id="first")
-            yield Say(id="gaps")
+        yield Say(id="verdict")
+        yield Say(id="bar")
+        with Horizontal(classes="counts"):
+            for status in SIGN:
+                yield Count(status)
+        with Horizontal(classes="columns"):
+            yield Say(id="severity")
+            yield Say(id="trend")
+        yield Rows(self.draw, leave_at_ends=True)
 
     def load(self, report: Report) -> None:
         self.report = report
         counts = report.score.counts
         verdict_role = "failbold" if counts[Status.FAIL] else "bold"
+        when = report.started[:16].replace("T", " ")
         self.query_one("#verdict", Say).say(
-            ((report.verdict, verdict_role),), ((report.proven, "bold"),),
-            ((f"{report.scope_name}, {report.started[:16].replace('T', ' ')}", "quiet"),),
-        )  # fmt: skip
+            ((report.verdict, verdict_role),),
+            ((report.proven, "bold"), (f"   {when}", "quiet")),
+        )
         for status in SIGN:
             sign = (f"{self.signs.of(status)} ", role_of(status))
             self.query_one(f"#count-{status.value.lower()}", Count).say(
@@ -233,7 +310,8 @@ class Overview(Page):
         rows: list[Line] = [(("Failures by severity", "bold"),)]
         for severity, number in report.by_severity.items():
             bar = self.signs.fail * (0 if not number else max(1, number * 20 // most))
-            rows.append((f"{SCALE[severity.value]:9}", (bar, "fail"), f" {number:,}"))
+            role = "quiet" if severity in (Severity.MEDIUM, Severity.LOW) else "fail"
+            rows.append((f"{SCALE[severity.value]:9}", (bar, role), f" {number:,}"))
         self.query_one("#severity", Say).say(*rows)
         lows = [low for _, low, _ in report.trend]
         words = (
@@ -243,22 +321,54 @@ class Overview(Page):
             (("Proven safe, last 12 scans", "bold"),), ((self.signs.spark(lows), "focus"),),
             ((words, "quiet"),),
         )  # fmt: skip
-        plan: list[Line] = [(), (("What to do first", "bold"),)]
-        plan += [(f"{i}. {action.summary}",) for i, action in enumerate(report.plan[:3], 1)]
-        self.query_one("#first", Say).say(*(plan if report.plan else [*plan, ("Nothing.",)]))
-        unseen: list[Line] = [(), (("What we could not see", "bold"),)]
-        unseen += [
-            ((f"{self.signs.of(Status.UNKNOWN)} ", "unknown"), gap.missing)
-            for gap in report.gaps[:4]
-        ]
-        if len(report.gaps) > 4:
-            unseen += [((f"and {len(report.gaps) - 4} more, on page 5", "quiet"),)]
-        unseen += [((warning, "unknown"),) for warning in report.rule_warnings]
-        if not report.gaps:
-            unseen += [("Everything that the checks needed was read.",)]
-        unseen += [((coverage_words(report), "quiet"),)]
-        self.query_one("#gaps", Say).say(*unseen)
+        self.rows.show_items(self.items(report))
         self._bar()
+
+    def items(self, report: Report) -> Sequence[Any]:
+        rows: list[Any] = [Heading("What to do first")]
+        for action in report.plan[:5]:
+            parts: Line = (
+                (f"{_LETTER[action.severity]} ", weight(action.severity)), action.title,
+                (f"  closes {len(action.closes)}" if len(action.closes) > 1 else "", "quiet"),
+            )  # fmt: skip
+            rows.append(Pointer(parts, Lead(2, "Show the fix", item=action)))
+        if not report.plan:
+            rows.append(
+                Pointer((("Nothing. There is no failure to fix.", "pass"),), Lead(4, "Show"))
+            )
+        if (more := len(report.plan) - 5) and more > 0:
+            text = f"and {more:,} more changes"
+            rows.append(Pointer(((text, "quiet"),), Lead(2, "Show the plan")))
+        if (c := report.changes) is not None:
+            text = f"{len(c.new)} new, {len(c.fixed)} fixed, {len(c.lost)} lost from view"
+            rows += [Heading("Since the last scan"),
+                     Pointer((text,), Lead(6, "Show the changes"))]  # fmt: skip
+        rows.append(Heading("What we could not see"))
+        sign = (f"{self.signs.of(Status.UNKNOWN)} ", "unknown")
+        names = names_behind_gaps(report) if report.gaps else {}
+        for gap in report.gaps[:4]:
+            rows.append(Pointer((sign, *gap_words(gap, names)), Lead(5, "Show why", item=gap)))
+        if len(report.gaps) > 4:
+            text = f"and {len(report.gaps) - 4:,} more gaps"
+            rows.append(Pointer(((text, "quiet"),), Lead(5, "Show the gaps")))
+        for warning in report.rule_warnings:
+            rows.append(Pointer(((warning, "unknown"),), Lead(5, "Show the gaps")))
+        if not report.gaps:
+            text = "Nothing. Everything that the checks needed was read."
+            rows.append(Pointer((text,), Lead(9, "Show how it ran")))
+        rows.append(Pointer(((coverage_words(report), "quiet"),), Lead(9, "Show the coverage")))
+        return rows
+
+    def draw(self, item: Pointer, width: int) -> Line:
+        return item.parts
+
+    def leads_to(self, item: Any) -> Lead | None:
+        return item.lead if isinstance(item, Pointer) else None
+
+    def fix(self) -> str:
+        item = self.rows.current
+        action = item.lead.item if isinstance(item, Pointer) else None
+        return action.command(SHELL) if isinstance(action, Action) else ""
 
     def on_resize(self, _: Resize) -> None:
         self._bar()
@@ -286,6 +396,23 @@ class Overview(Page):
         self.query_one("#bar", Say).say(tuple(parts))
 
 
+def names_behind_gaps(report: Report) -> dict[str, set[str]]:
+    """For each gap, the questions that stay open because of it. Made once for each report."""
+    found: dict[str, set[str]] = {}
+    for result in report.having(Status.UNKNOWN):
+        for gap in result.gaps:
+            found.setdefault(gap.missing, set()).add(title(result))
+    return found
+
+
+def gap_words(gap: Gap, names: dict[str, set[str]]) -> Line:
+    """What stays open because of a gap. The name of a field alone helps nobody."""
+    behind = names.get(gap.missing, set())
+    if len(behind) == 1:
+        return (f"{next(iter(behind))}?", (f"  {gap.missing}", "quiet"))
+    return ((f"{gap.checks:,} answers  ", "bold"), gap.missing)
+
+
 # --- 2
 
 
@@ -294,16 +421,17 @@ class Plan(Page):
     can = frozenset({"copy", "accept"})
 
     def intro(self, report: Report) -> Sequence[Line]:
-        text = "One change per row, most useful first. gcpguard never runs a command."
+        text = f"{len(report.plan):,} changes, most useful first. gcpguard never runs a command."
         return (((self.label, "bold"), (f"  {text}", "quiet")),)
 
     def items(self, report: Report) -> Sequence[Action]:
         return report.plan
 
     def draw(self, item: Action, width: int) -> Line:
+        many = len(item.closes)
         return (
-            (_LETTER[item.severity], "fail"),
-            (f" closes {len(item.closes):<4}", "bold"),
+            (f"{_LETTER[item.severity]} ", weight(item.severity)),
+            (f"closes {many}  " if many > 1 else "", "bold"),
             item.title,
         )
 
@@ -409,20 +537,18 @@ class AllResults(Page):
     DEFAULT_CSS = """
     AllResults Input { height: 1; border: none; background: $surface; padding: 0 1;
                        margin-bottom: 1; }
-    AllResults Input:focus { background: $line; }
+    AllResults Input:focus { background: $line; border: none; }
     """
 
     def compose(self) -> ComposeResult:
         yield Say(classes="title")
-        yield Input(placeholder="Filter: words status:fail sev:high service:gke project:x",
+        yield Input(placeholder="Search: a name, a word, sev:high, service:gke, project:shop",
                     id="filter")  # fmt: skip
-        with Horizontal(classes="split"):
-            yield Rows(self.draw, empty=self.empty)
-            with VerticalScroll(classes="detail", can_focus=True):
-                yield Say(classes="text")
+        yield from self.compose_split()
 
     def on_mount(self) -> None:
         self.grouped = 0
+        self.only: tuple[frozenset[str], str] | None = None
         self.index = ResultIndex(())
         self._actions: dict[str, Action] = {}
 
@@ -444,12 +570,49 @@ class AllResults(Page):
         self.rows.focus()
 
     def set_filter(self, text: str) -> None:
+        self.only = None
         self.query_one(Input).value = text
         self.apply()
+
+    def show_only(self, results: Sequence[Result], about: str) -> None:
+        """Just these, because another page leads here. Any change of the filter ends it."""
+        self.query_one(Input).value = ""
+        self.only = frozenset(r.key for r in results), about
+        self.apply()
+
+    # status words of the filter, in the order in which the key f goes through them
+    SHOWN = (("fail", Status.FAIL), ("unknown", Status.UNKNOWN), ("pass", Status.PASS),
+             ("accepted", Status.EXCEPTED), ("", None))  # fmt: skip
+
+    def _status_word(self) -> str:
+        fields = dict(parse(self.query_one(Input).value).fields)
+        return fields.get("status", "")
+
+    def next_status(self) -> None:
+        words = [word for word, _ in self.SHOWN]
+        now = self._status_word()
+        following = words[(words.index(now) + 1) % len(words)] if now in words else words[0]
+        rest = [p for p in self.query_one(Input).value.split() if not p.startswith("status:")]
+        self.set_filter(" ".join([*([f"status:{following}"] if following else []), *rest]))
+
+    def _chips(self) -> Line:
+        counts = Counter(r.status for r in self.index.results)
+        now, parts = self._status_word(), [("f ", "focus")]
+        for word, status in self.SHOWN:
+            name = WORD[status] if status else "all"
+            number = counts[status] if status else len(self.index.results)
+            chosen = word == now and self.only is None
+            left, right = ("[", "]") if chosen else (" ", " ")
+            parts.append((f"{left}{name} {number:,}{right} ", "focus" if chosen else "quiet"))
+        return tuple(parts)
 
     def apply(self) -> None:
         query = parse(self.query_one(Input).value)
         found = [self.index.results[i] for i in self.index.find(query)]
+        if self.only is not None and query.words + query.fields:
+            self.only = None  # the person searches for something else now
+        if self.only is not None:
+            found = [r for r in found if r.key in self.only[0]]
         group = self.GROUPS[self.grouped]
         parts: list[Any] = [
             (self.label, "bold"),
@@ -457,9 +620,11 @@ class AllResults(Page):
         ]
         if self.grouped:
             parts.append((f", grouped by {group}", "quiet"))
+        if self.only is not None:
+            parts.append((f"  {self.only[1]}", "unknown"))
         if query.unknown:
             parts.append((f"  {query.unknown[0]}: is not known", "unknown"))
-        self.query_one(".title", Say).say(tuple(parts))
+        self.query_one(".title", Say).say(tuple(parts), self._chips())
         self.rows.show_items(self._in_groups(found, group) if self.grouped else found)
 
     def next_group(self) -> None:
@@ -490,7 +655,10 @@ class AllResults(Page):
         room = max(12, width * 2 // 5) if width > 70 else 24
         return (
             (f"{self.signs.of(item.status)} ", role_of(item.status)),
-            (f"{_LETTER[item.severity]} ", "quiet"),
+            (
+                f"{_LETTER[item.severity]} ",
+                weight(item.severity) if item.status is Status.FAIL else "quiet",
+            ),
             f"{name[: room - 1]:{room}}",
             (title(item), "" if item.status is Status.FAIL else "quiet"),
         )
@@ -523,6 +691,7 @@ class Unseen(Page):
         return (((self.label, "bold"), (f"  {text}", "quiet")),)
 
     def items(self, report: Report) -> Sequence[Any]:
+        self._behind = names_behind_gaps(report)
         rows: list[Any] = list(report.gaps)
         bare = [row for row in report.coverage.rows if row.state == "not covered"]
         if bare:
@@ -535,7 +704,7 @@ class Unseen(Page):
     def draw(self, item: Any, width: int) -> Line:
         if isinstance(item, Gap):
             sign = (f"{self.signs.of(Status.UNKNOWN)} ", "unknown")
-            return (sign, (f"{item.checks:>4} answers ", "bold"), item.missing)
+            return (sign, *gap_words(item, self._behind))
         if isinstance(item, str):
             return (("switched off ", "quiet"), item)
         return (
@@ -544,12 +713,21 @@ class Unseen(Page):
             (f"  {item.resources:,} resources", "quiet"),
         )
 
+    def _waiting(self, item: Gap) -> list[Result]:
+        return [
+            r for r in (self.report.results if self.report else ())
+            if any(gap.missing == item.missing for gap in r.gaps)
+        ]  # fmt: skip
+
+    def leads_to(self, item: Any) -> Lead | None:
+        if not isinstance(item, Gap):
+            return None
+        found = tuple(self._waiting(item))
+        return Lead(4, "Show the answers", only=found, about="answers that wait for one gap")
+
     def explain(self, item: Any) -> Sequence[Line]:
         if isinstance(item, Gap):
-            answers = [
-                r for r in (self.report.results if self.report else ())
-                if any(gap.missing == item.missing for gap in r.gaps)
-            ]  # fmt: skip
+            answers = self._waiting(item)
             checks = Counter(title(r) for r in answers)
             lines: list[Line] = [(("Missing", "bold"),), (item.missing,), (),
                                  (("To clear it", "bold"),), (item.how_to_clear,), (),
@@ -660,6 +838,10 @@ class Frameworks(Page):
         bad = sum(r.status is Status.FAIL for r in results)
         return ((f"{self.signs.of(status)} ", role_of(status)), f"{control:12}",
                 (f"{len(results):,} answers, {bad:,} failed", "quiet"))  # fmt: skip
+
+    def leads_to(self, item: Any) -> Lead | None:
+        control, results = item
+        return Lead(4, "Show the answers", only=tuple(results), about=f"control {control}")
 
     def explain(self, item: Any) -> Sequence[Line]:
         control, results = item
