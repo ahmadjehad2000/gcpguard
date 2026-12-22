@@ -29,6 +29,8 @@ def kinds(data: Any) -> set[str]:
         ({"description": f"old key {KEY}"}, "description"),
         ({"note": PEM}, "note"),
         ({"rootPassword": "hunter2!"}, "rootPassword"),
+        ({"masterAuth": {"clientKey": "hunter2!"}}, "masterAuth.clientKey"),
+        ({"sharedSecret": "hunter2!"}, "sharedSecret"),
         ({"uri": "postgres://app:hunter2!@10.0.0.1/db"}, "uri"),
     ],
 )

@@ -1,0 +1,353 @@
+# For every check: what passes, what fails, and what cannot be known.
+# A case is the data of one resource, or a scenario with these keys:
+#   data, name, project   the resource itself
+#   with                  other resources: type, data, name, project
+#   unread                data types that could not be read
+#   domain                false: the organization's own domain is not known
+# A list holds several cases with the same answer.
+
+gke.control_plane_open:
+  pass:
+    - controlPlaneEndpointsConfig: {ipEndpointsConfig: {enablePublicEndpoint: true, authorizedNetworksConfig: {enabled: true}}}
+    - controlPlaneEndpointsConfig: {ipEndpointsConfig: {enabled: true}}
+    - privateClusterConfig: {enablePrivateEndpoint: true}
+    - masterAuthorizedNetworksConfig: {enabled: true}
+  fail:
+    - controlPlaneEndpointsConfig: {ipEndpointsConfig: {enablePublicEndpoint: true}}
+    - controlPlaneEndpointsConfig: {ipEndpointsConfig: {enablePublicEndpoint: true, authorizedNetworksConfig: {}}}
+    - {name: old}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.control_plane_any_ip:
+  pass:
+    controlPlaneEndpointsConfig: {ipEndpointsConfig: {enablePublicEndpoint: true, authorizedNetworksConfig: {enabled: true, cidrBlocks: [{cidrBlock: 10.0.0.0/8}]}}}
+  fail:
+    - controlPlaneEndpointsConfig: {ipEndpointsConfig: {enablePublicEndpoint: true, authorizedNetworksConfig: {enabled: true, cidrBlocks: [{cidrBlock: 10.0.0.0/8}, {cidrBlock: 0.0.0.0/0}]}}}
+    - masterAuthorizedNetworksConfig: {enabled: true, cidrBlocks: [{cidrBlock: 128.0.0.0/1}]}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.public_nodes:
+  pass:
+    - {networkConfig: {defaultEnablePrivateNodes: true}, nodePools: [{name: a}]}
+    - {privateClusterConfig: {enablePrivateNodes: true}, nodePools: [{name: a}]}
+    - {nodePools: [{name: a, networkConfig: {enablePrivateNodes: true}}]}
+  fail:
+    - {nodePools: [{name: a}]}
+    - {networkConfig: {defaultEnablePrivateNodes: true}, nodePools: [{name: a}, {name: b, networkConfig: {enablePrivateNodes: false}}]}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.legacy_abac:
+  pass: [{legacyAbac: {}}, {name: a}]
+  fail: {legacyAbac: {enabled: true}}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.no_workload_identity:
+  pass: {workloadIdentityConfig: {workloadPool: p.svc.id.goog}}
+  fail: [{workloadIdentityConfig: {}}, {name: a}]
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.node_metadata_exposed:
+  pass: {nodePools: [{config: {workloadMetadataConfig: {mode: GKE_METADATA}}}]}
+  fail:
+    - {nodePools: [{config: {workloadMetadataConfig: {mode: GKE_METADATA}}}, {config: {workloadMetadataConfig: {mode: GCE_METADATA}}}]}
+    - {nodePools: [{config: {}}]}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.client_certificate:
+  pass: {masterAuth: {clientCertificateConfig: {}}}
+  fail: {masterAuth: {clientCertificateConfig: {issueClientCertificate: true}}}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.insecure_kubelet_port:
+  pass: {nodePools: [{config: {kubeletConfig: {insecureKubeletReadonlyPortEnabled: false}}}]}
+  fail: {nodePools: [{config: {}}, {config: {kubeletConfig: {insecureKubeletReadonlyPortEnabled: true}}}]}
+  unknown: {nodePools: [{config: {}}]}
+gke.default_account:
+  pass:
+    - {nodePools: [{name: a, config: {serviceAccount: nodes@p.iam.gserviceaccount.com, oauthScopes: ["https://www.googleapis.com/auth/cloud-platform"]}}]}
+    - {nodePools: [{name: a, config: {serviceAccount: default, oauthScopes: ["https://www.googleapis.com/auth/logging.write"]}}]}
+  fail: {nodePools: [{name: a, config: {serviceAccount: default, oauthScopes: ["https://www.googleapis.com/auth/cloud-platform"]}}]}
+  unknown: {unread: [container.googleapis.com/Cluster]}
+gke.anonymous_roles:
+  pass:
+    - {roleRef: {name: "system:discovery"}, subjects: [{kind: Group, name: "system:authenticated"}]}
+    - {roleRef: {name: view}, subjects: [{kind: User, name: ann}]}
+    - {roleRef: {name: view}}
+  fail:
+    - {roleRef: {name: view}, subjects: [{kind: Group, name: "system:authenticated"}]}
+    - {roleRef: {name: edit}, subjects: [{kind: User, name: "system:anonymous"}]}
+  unknown: {unread: [rbac.authorization.k8s.io/ClusterRoleBinding]}
+gke.cluster_admin:
+  pass:
+    - {roleRef: {name: cluster-admin}, subjects: [{kind: Group, name: "system:masters"}]}
+    - {roleRef: {name: view}, subjects: [{kind: User, name: ann}]}
+  fail: {roleRef: {name: cluster-admin}, subjects: [{kind: ServiceAccount, name: tiller}]}
+  unknown: {unread: [rbac.authorization.k8s.io/RoleBinding]}
+
+run.invoker_check_off:
+  pass: [{ingress: INGRESS_TRAFFIC_ALL}, {metadata: {annotations: {}}}]
+  fail:
+    - {invokerIamDisabled: true}
+    - {metadata: {annotations: {run.googleapis.com/invoker-iam-disabled: "true"}}}
+  unknown: {unread: [run.googleapis.com/Service]}
+run.public_ingress:
+  pass:
+    - {ingress: INGRESS_TRAFFIC_INTERNAL_ONLY}
+    - {metadata: {annotations: {run.googleapis.com/ingress: internal}}}
+  fail: [{ingress: INGRESS_TRAFFIC_ALL}, {metadata: {name: a}}]
+  unknown: {template: {}}
+run.default_account:
+  pass:
+    - {template: {serviceAccount: app@p.iam.gserviceaccount.com}}
+    - {spec: {template: {spec: {serviceAccountName: app@p.iam.gserviceaccount.com}}}}
+  fail:
+    - {template: {}}
+    - {template: {serviceAccount: 7-compute@developer.gserviceaccount.com}}
+    - {spec: {template: {spec: {}}}}
+  unknown: {unread: [run.googleapis.com/Service]}
+run.secret_in_variables:
+  pass:
+    - {template: {containers: [{env: [{name: DB_PASSWORD, valueSource: {secretKeyRef: {secret: db}}}]}]}}
+    - {template: {containers: [{env: [{name: COLOR, value: blue}]}]}}
+  fail:
+    - {template: {containers: [{env: [{name: DB_PASSWORD, value: hunter2!}]}]}}
+    - {spec: {template: {spec: {containers: [{env: [{name: API_TOKEN, value: abcdef}]}]}}}}
+  unknown: {unread: [run.googleapis.com/Service]}
+run_job.default_account:
+  pass:
+    - {template: {template: {serviceAccount: job@p.iam.gserviceaccount.com}}}
+    - {spec: {template: {spec: {template: {spec: {serviceAccountName: job@p.iam.gserviceaccount.com}}}}}}
+  fail: [{template: {template: {}}}, {spec: {template: {spec: {template: {spec: {}}}}}}]
+  unknown: {unread: [run.googleapis.com/Job]}
+run_job.secret_in_variables:
+  pass: {template: {template: {containers: [{env: [{name: MODE, value: fast}]}]}}}
+  fail: {template: {template: {containers: [{env: [{name: API_KEY, value: abcdef}]}]}}}
+  unknown: {unread: [run.googleapis.com/Job]}
+functions.secret_in_variables:
+  pass: {serviceConfig: {environmentVariables: {MODE: fast}}}
+  fail:
+    - {serviceConfig: {environmentVariables: {DB_PASSWORD: hunter2!}}}
+    - {buildConfig: {environmentVariables: {NPM_TOKEN: abcdef}}}
+  unknown: {unread: [cloudfunctions.googleapis.com/Function]}
+functions.default_account:
+  pass: {serviceConfig: {serviceAccountEmail: f@p.iam.gserviceaccount.com}}
+  fail: [{serviceConfig: {}}, {serviceConfig: {serviceAccountEmail: p@appspot.gserviceaccount.com}}]
+  unknown: {unread: [cloudfunctions.googleapis.com/Function]}
+functions.public_ingress:
+  pass: {serviceConfig: {ingressSettings: ALLOW_INTERNAL_ONLY}}
+  fail: {serviceConfig: {ingressSettings: ALLOW_ALL}}
+  unknown: {serviceConfig: {}}
+functions.plain_http:
+  pass: {environment: GEN_1, serviceConfig: {securityLevel: SECURE_ALWAYS}}
+  fail: {environment: GEN_1, serviceConfig: {securityLevel: SECURE_OPTIONAL}}
+  unknown: {environment: GEN_1, serviceConfig: {}}
+
+network.all_ports_open:
+  pass:
+    - {sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: tcp, ports: ["443"]}]}
+    - {sourceRanges: [10.0.0.0/8], allowed: [{IPProtocol: all}]}
+    - {sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: all}], disabled: true}
+    - {sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: all}], direction: EGRESS}
+    - {sourceTags: [web], allowed: [{IPProtocol: all}]}
+    - {sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: icmp}]}
+    - data: {network: n, name: open, priority: 1000, sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: all}]}
+      with: [{type: compute.googleapis.com/Firewall, data: {network: n, name: stop, priority: 900, sourceRanges: [0.0.0.0/0], denied: [{IPProtocol: all}]}}]
+  fail:
+    - {sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: all}]}
+    - {sourceRanges: ["::/0"], allowed: [{IPProtocol: tcp, ports: ["0-65535"]}]}
+    - {sourceRanges: [0.0.0.0/1, 128.0.0.0/1], allowed: [{IPProtocol: tcp}]}
+    - {allowed: [{IPProtocol: udp}]}
+    - data: {network: n, name: open, priority: 1000, sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: all}]}
+      with: [{type: compute.googleapis.com/Firewall, data: {network: n, name: late, priority: 1100, sourceRanges: [0.0.0.0/0], denied: [{IPProtocol: all}]}}]
+    - data: {network: n, name: open, priority: 1000, sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: all}]}
+      with: [{type: compute.googleapis.com/Firewall, data: {network: other, name: stop, priority: 900, sourceRanges: [0.0.0.0/0], denied: [{IPProtocol: all}]}}]
+    - data: {network: n, name: open, priority: 1000, sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: all}]}
+      with: [{type: compute.googleapis.com/Firewall, data: {network: n, name: some, priority: 900, sourceRanges: [0.0.0.0/0], denied: [{IPProtocol: all}], targetTags: [db]}}]
+  unknown: {unread: [compute.googleapis.com/Firewall]}
+network.database_ports_open:
+  pass: {sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: tcp, ports: ["80", "443"]}]}
+  fail:
+    - {sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: tcp, ports: ["5432"]}]}
+    - {sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: tcp, ports: ["3000-4000"]}]}
+  unknown: {unread: [compute.googleapis.com/Firewall]}
+network.admin_ports_open:
+  pass: {sourceRanges: [35.235.240.0/20], allowed: [{IPProtocol: tcp, ports: ["22"]}]}
+  fail: {sourceRanges: [0.0.0.0/0], allowed: [{IPProtocol: tcp, ports: ["22"]}]}
+  unknown: {unread: [compute.googleapis.com/Firewall]}
+network.policy_open:
+  pass:
+    - associations: [{attachmentTarget: x}]
+      rules:
+        - {priority: 100, action: deny, direction: INGRESS, match: {srcIpRanges: [0.0.0.0/0], layer4Configs: [{ipProtocol: all}]}}
+        - {priority: 200, action: allow, direction: INGRESS, match: {srcIpRanges: [0.0.0.0/0], layer4Configs: [{ipProtocol: tcp, ports: ["22"]}]}}
+    - associations: [{attachmentTarget: x}]
+      rules: [{priority: 200, action: goto_next, direction: INGRESS, match: {srcIpRanges: [0.0.0.0/0], layer4Configs: [{ipProtocol: all}]}}]
+  fail:
+    associations: [{attachmentTarget: x}]
+    rules:
+      - {priority: 300, action: deny, direction: INGRESS, match: {srcIpRanges: [0.0.0.0/0], layer4Configs: [{ipProtocol: all}]}}
+      - {priority: 200, action: allow, direction: INGRESS, match: {srcIpRanges: [0.0.0.0/0], layer4Configs: [{ipProtocol: tcp, ports: ["22"]}]}}
+  unknown: {unread: [compute.googleapis.com/FirewallPolicy]}
+compute.secret_in_metadata:
+  pass: {metadata: {items: [{key: enable-oslogin, value: "TRUE"}, {key: startup-script, value: apt update}]}}
+  fail: {metadata: {items: [{key: startup-script, value: "export K=FAKE_API_KEY"}]}}
+  unknown: {unread: [compute.googleapis.com/Instance]}
+compute.secret_in_template:
+  pass: {properties: {metadata: {items: [{key: startup-script, value: apt update}]}}}
+  fail: {properties: {metadata: {items: [{key: db_password, value: hunter2!}]}}}
+  unknown: {unread: [compute.googleapis.com/InstanceTemplate]}
+compute.secret_in_project_metadata:
+  pass: {commonInstanceMetadata: {items: [{key: enable-oslogin, value: "TRUE"}]}}
+  fail: {commonInstanceMetadata: {items: [{key: api_token, value: abcdef}]}}
+  unknown: {unread: [compute.googleapis.com/Project]}
+compute.template_default_account:
+  pass: {properties: {serviceAccounts: [{email: app@p.iam.gserviceaccount.com, scopes: ["https://www.googleapis.com/auth/cloud-platform"]}]}}
+  fail: {properties: {serviceAccounts: [{email: default, scopes: ["https://www.googleapis.com/auth/cloud-platform"]}]}}
+  unknown: {unread: [compute.googleapis.com/InstanceTemplate]}
+
+storage.public_prevention_off:
+  pass:
+    - {iamConfiguration: {publicAccessPrevention: enforced}}
+    - data: {iamConfiguration: {publicAccessPrevention: inherited}}
+      with: [{type: orgpolicy.googleapis.com/Policy, data: {name: organizations/1/policies/storage.publicAccessPrevention, spec: {rules: [{enforce: true}]}}}]
+  fail:
+    - {iamConfiguration: {publicAccessPrevention: inherited}}
+    - {name: a}
+    - data: {iamConfiguration: {publicAccessPrevention: inherited}}
+      with:
+        - {type: orgpolicy.googleapis.com/Policy, data: {name: organizations/1/policies/storage.publicAccessPrevention, spec: {rules: [{enforce: true}]}}}
+        - {type: orgpolicy.googleapis.com/Policy, data: {name: projects/3/policies/storage.publicAccessPrevention, spec: {rules: [{enforce: false}]}}}
+  unknown:
+    data: {iamConfiguration: {publicAccessPrevention: inherited}}
+    unread: [orgpolicy.googleapis.com/Policy]
+bigquery.outside_sharing:
+  pass: {access: [{role: READER, userByEmail: ann@x.test}, {role: OWNER, specialGroup: projectOwners}, {role: READER, domain: X.test}]}
+  fail:
+    - {access: [{role: READER, userByEmail: bob@other.test}]}
+    - {access: [{role: READER, domain: other.test}]}
+    - {access: [{role: READER, specialGroup: allAuthenticatedUsers}]}
+    - {access: [{role: READER, iamMember: allUsers}]}
+  unknown: {data: {access: [{role: READER, userByEmail: bob@other.test}]}, domain: false}
+sql.root_from_anywhere:
+  pass: [{name: root, host: 10.0.0.1, instance: i}, {name: app, host: "%", instance: i}]
+  fail: [{name: root, host: "%", instance: i}, {name: root, instance: i}]
+  unknown: {unread: [sqladmin.googleapis.com/User]}
+alloydb.public_ip:
+  pass: [{networkConfig: {}}, {name: a}]
+  fail: {networkConfig: {enablePublicIp: true}}
+  unknown: {unread: [alloydb.googleapis.com/Instance]}
+firebase.open_rules:
+  pass:
+    data: {name: projects/p/rulesets/r, source: {files: [{content: "match /a { allow read: if request.auth != null; } // allow read;"}]}}
+    with: [{type: firebaserules.googleapis.com/Release, data: {name: projects/p/releases/cloud.firestore, rulesetName: projects/p/rulesets/r}}]
+  fail:
+    - data: {name: projects/p/rulesets/r, source: {files: [{content: "match /{a=**} { allow read, write: if true; }"}]}}
+      with: [{type: firebaserules.googleapis.com/Release, data: {rulesetName: projects/p/rulesets/r}}]
+    - data: {name: projects/p/rulesets/r, source: {files: [{content: "match /a { allow read; }"}]}}
+      with: [{type: firebaserules.googleapis.com/Release, data: {rulesetName: projects/p/rulesets/r}}]
+  unknown:
+    - data: {name: projects/p/rulesets/r, source: {files: [{content: "allow read;"}]}}
+      unread: [firebaserules.googleapis.com/Release]
+    - data: {name: projects/p/rulesets/r}
+      with: [{type: firebaserules.googleapis.com/Release, data: {rulesetName: projects/p/rulesets/r}}]
+redis.no_auth:
+  pass: {authEnabled: true}
+  fail: [{authEnabled: false}, {name: a}]
+  unknown: {unread: [redis.googleapis.com/Instance]}
+redis_cluster.no_auth:
+  pass: {authorizationMode: AUTH_MODE_IAM_AUTH}
+  fail: [{authorizationMode: AUTH_MODE_DISABLED}, {name: a}]
+  unknown: {unread: [redis.googleapis.com/Cluster]}
+valkey.no_auth:
+  pass: {authorizationMode: IAM_AUTH}
+  fail: [{authorizationMode: AUTH_DISABLED}, {name: a}]
+  unknown: {unread: [memorystore.googleapis.com/Instance]}
+filestore.root_access:
+  pass:
+    - {fileShares: [{name: s, nfsExportOptions: [{ipRanges: [10.0.0.0/29], squashMode: ROOT_SQUASH}]}]}
+    - {fileShares: [{name: s, nfsExportOptions: [{ipRanges: [10.0.0.4], squashMode: NO_ROOT_SQUASH}]}]}
+  fail:
+    - {fileShares: [{name: s}]}
+    - {fileShares: [{name: s, nfsExportOptions: [{ipRanges: [0.0.0.0/0]}]}]}
+  unknown: {unread: [file.googleapis.com/Instance]}
+pubsub.push_without_identity:
+  pass: {pushConfig: {pushEndpoint: "https://a.test", oidcToken: {serviceAccountEmail: a@p.iam.gserviceaccount.com}}}
+  fail: {pushConfig: {pushEndpoint: "https://a.test"}}
+  unknown: {unread: [pubsub.googleapis.com/Subscription]}
+iam.uploaded_key:
+  pass: {keyOrigin: GOOGLE_PROVIDED}
+  fail: {keyOrigin: USER_PROVIDED}
+  unknown: {name: a}
+build.default_account:
+  pass: {serviceAccount: projects/p/serviceAccounts/build@p.iam.gserviceaccount.com}
+  fail: [{name: a}, {serviceAccount: projects/p/serviceAccounts/7@cloudbuild.gserviceaccount.com}]
+  unknown: {unread: [cloudbuild.googleapis.com/BuildTrigger]}
+build.outside_pull_requests:
+  pass: {github: {pullRequest: {branch: main, commentControl: COMMENTS_ENABLED}}}
+  fail:
+    - {github: {pullRequest: {branch: main}}}
+    - {repositoryEventConfig: {pullRequest: {branch: main, commentControl: COMMENTS_DISABLED}}}
+  unknown: {unread: [cloudbuild.googleapis.com/BuildTrigger]}
+build.secret_in_variables:
+  pass: {substitutions: {_REGION: europe}}
+  fail: [{substitutions: {_API_TOKEN: abcdef}}, {build: {steps: [{env: [NPM_TOKEN=abcdef]}]}}]
+  unknown: {unread: [cloudbuild.googleapis.com/BuildTrigger]}
+
+logging.no_org_sink:
+  pass:
+    - {name: //logging.googleapis.com/organizations/1/sinks/audit, data: {name: audit, includeChildren: true}}
+    - {name: //logging.googleapis.com/organizations/1/sinks/audit, data: {name: audit, includeChildren: true, filter: 'logName:"cloudaudit.googleapis.com"'}}
+  fail:
+    - {name: //logging.googleapis.com/organizations/1/sinks/audit, data: {name: audit}}
+    - {name: //logging.googleapis.com/organizations/1/sinks/audit, data: {name: audit, includeChildren: true, disabled: true}}
+    - {name: //logging.googleapis.com/organizations/1/sinks/audit, data: {name: audit, includeChildren: true, filter: severity>=ERROR}}
+    - {name: //logging.googleapis.com/projects/3/sinks/audit, data: {name: audit, includeChildren: true}}
+  unknown:
+    - {name: //logging.googleapis.com/organizations/1/sinks/audit, data: {name: audit, includeChildren: true, filter: 'NOT logName:"cloudaudit.googleapis.com"'}}
+    - {unread: [logging.googleapis.com/LogSink]}
+logging.audit_excluded:
+  pass: {exclusions: [{name: a, filter: severity<ERROR}, {name: b, filter: "", disabled: true}]}
+  fail: {exclusions: [{name: a, filter: 'logName:"cloudaudit.googleapis.com"'}]}
+  unknown: {exclusions: [{name: a, filter: 'NOT resource.type="gce_instance"'}]}
+logging.sink_disabled:
+  pass: {name: a}
+  fail: {disabled: true}
+  unknown: {unread: [logging.googleapis.com/LogSink]}
+logging.sink_outside:
+  pass:
+    - {destination: bigquery.googleapis.com/projects/id-3/datasets/logs}
+    - data: {destination: storage.googleapis.com/kept}
+      with: [{type: storage.googleapis.com/Bucket, name: //storage.googleapis.com/kept, data: {}}]
+  fail:
+    - {destination: pubsub.googleapis.com/projects/stranger/topics/t}
+    - {destination: storage.googleapis.com/stranger}
+  unknown: {data: {destination: storage.googleapis.com/stranger}, unread: [storage.googleapis.com/Bucket]}
+
+vpcsc.access_level_open:
+  pass:
+    - {basic: {conditions: [{ipSubnetworks: [203.0.113.0/24]}]}}
+    - {basic: {conditions: [{}, {members: ["user:ann@x.test"]}]}}
+    - {basic: {conditions: [{ipSubnetworks: [0.0.0.0/0], regions: [DE]}]}}
+  fail:
+    - {basic: {conditions: [{ipSubnetworks: [0.0.0.0/0]}]}}
+    - {basic: {combiningFunction: OR, conditions: [{members: ["user:ann@x.test"]}, {}]}}
+    - {custom: {expr: {expression: "true"}}}
+  unknown: {custom: {expr: {expression: device.is_corp_owned_device}}}
+vpcsc.any_identity:
+  pass:
+    - {status: {ingressPolicies: [{ingressFrom: {identityType: ANY_IDENTITY, sources: [{accessLevel: accessPolicies/1/accessLevels/office}]}}]}}
+    - {status: {}}
+  fail: {status: {ingressPolicies: [{ingressFrom: {identityType: ANY_IDENTITY, sources: [{accessLevel: "*"}]}}]}}
+  unknown: {unread: [identity.accesscontextmanager.googleapis.com/ServicePerimeter]}
+
+# The same function serves all organization policies; it has its own detailed tests too.
+orgpolicy.key_creation: &boolean
+  pass: {constraint: enforce}
+  fail: {constraint: "off"}
+  unknown: {unread: [orgpolicy.googleapis.com/Policy]}
+orgpolicy.key_upload: *boolean
+orgpolicy.automatic_grants: *boolean
+orgpolicy.member_domains: &list
+  pass: {constraint: allowed}
+  fail: {constraint: allow_all}
+  unknown: {unread: [orgpolicy.googleapis.com/Policy]}
+orgpolicy.identity_providers: *list
+orgpolicy.public_buckets: *boolean
+orgpolicy.uniform_access: *boolean
+orgpolicy.external_ips: *list
+orgpolicy.sql_public_ip: *boolean
+orgpolicy.sql_networks: *boolean
+orgpolicy.run_ingress: *list

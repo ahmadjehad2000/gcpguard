@@ -1,0 +1,17 @@
+{
+  "source": "Google does not serve this description publicly. Copied by hand on 2026-12-22 from docs.cloud.google.com/memorystore/docs/valkey/reference/rest/v1/projects.locations.instances",
+  "schemas": {
+    "Instance": {
+      "properties": {
+        "authorizationMode": {
+          "type": "string",
+          "enum": ["AUTHORIZATION_MODE_UNSPECIFIED", "AUTH_DISABLED", "IAM_AUTH", "TOKEN_AUTH"]
+        },
+        "transitEncryptionMode": {
+          "type": "string",
+          "enum": ["TRANSIT_ENCRYPTION_MODE_UNSPECIFIED", "TRANSIT_ENCRYPTION_DISABLED", "SERVER_AUTHENTICATION"]
+        }
+      }
+    }
+  }
+}

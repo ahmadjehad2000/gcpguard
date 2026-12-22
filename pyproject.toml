@@ -65,7 +65,7 @@ exclude-newer = "14 days"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests", "tests/scan", "tests/identity"]
+pythonpath = ["tests", "tests/scan", "tests/identity", "tests/checks"]
 addopts = "-q --strict-markers --strict-config"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

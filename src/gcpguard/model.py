@@ -86,6 +86,7 @@ class Result:
     part: str = ""  # separates several findings of one check on one resource
     other_answer: str = ""  # what another tool said when it disagrees
     exception: str = ""
+    values: tuple[tuple[str, str], ...] = ()  # names for the fix command
 
     def __post_init__(self) -> None:
         proven = bool(self.evidence) and all(item.complete for item in self.evidence)
@@ -118,6 +119,7 @@ def decide(
     source: Source = Source.NATIVE,
     detail: str = "",
     part: str = "",
+    values: tuple[tuple[str, str], ...] = (),
 ) -> Result:
     """Turn an observation into a result.
 
@@ -145,7 +147,7 @@ def decide(
                 "check this setting in the Google Cloud console",
             ),
         )
-    return Result(check_id, resource, status, used, severity, source, detail, part)
+    return Result(check_id, resource, status, used, severity, source, detail, part, values=values)
 
 
 def accept(result: Result, exception: str) -> Result:

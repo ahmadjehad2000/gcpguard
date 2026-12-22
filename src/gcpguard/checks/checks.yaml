@@ -1,0 +1,876 @@
+# Every check is one entry here plus its pass, fail and unknown cases in tests/checks/cases.yaml.
+# "missing" says what it means when Google leaves the field out: fail, pass or unknown.
+# "schema" lists the fields in Google's API description; tools/verify_schema.py checks them.
+
+# --- Google Kubernetes Engine
+
+- id: gke.control_plane_open
+  tier: 1
+  severity: high
+  type: container.googleapis.com/Cluster
+  function: gke.control_plane_open
+  schema:
+    - container.v1:Cluster.controlPlaneEndpointsConfig.ipEndpointsConfig.enablePublicEndpoint
+    - container.v1:Cluster.controlPlaneEndpointsConfig.ipEndpointsConfig.publicEndpoint
+    - container.v1:Cluster.controlPlaneEndpointsConfig.ipEndpointsConfig.authorizedNetworksConfig.enabled
+    - container.v1:Cluster.privateClusterConfig.enablePrivateEndpoint
+  finding: The Kubernetes control plane accepts connections from the whole internet
+  reason: Anyone can try stolen credentials or a new Kubernetes flaw against the API server.
+  fix: gcloud container clusters update {name} --location={location} --project={project}
+    --enable-master-authorized-networks --master-authorized-networks={your_cidr}
+  warning: People and pipelines outside the listed ranges lose access to the cluster API.
+
+- id: gke.control_plane_any_ip
+  tier: 1
+  severity: high
+  type: container.googleapis.com/Cluster
+  function: gke.control_plane_any_ip
+  schema:
+    - container.v1:Cluster.controlPlaneEndpointsConfig.ipEndpointsConfig.authorizedNetworksConfig.cidrBlocks.cidrBlock
+  finding: The authorized networks of the control plane include every address
+  reason: The protection looks switched on, but it lets everybody through.
+  fix: gcloud container clusters update {name} --location={location} --project={project}
+    --enable-master-authorized-networks --master-authorized-networks={your_cidr}
+  warning: The new list replaces the old one. Include every range that is still needed.
+
+- id: gke.public_nodes
+  tier: 1
+  severity: medium
+  type: container.googleapis.com/Cluster
+  function: gke.public_nodes
+  schema:
+    - container.v1:Cluster.networkConfig.defaultEnablePrivateNodes
+    - container.v1:Cluster.privateClusterConfig.enablePrivateNodes
+    - container.v1:Cluster.nodePools.networkConfig.enablePrivateNodes
+  finding: Kubernetes nodes have public addresses
+  reason: Every node can be reached and probed from the internet.
+  fix: gcloud container clusters update {name} --location={location} --project={project}
+    --enable-private-nodes
+  warning: Nodes are recreated, and they need Cloud NAT to reach the internet.
+
+- id: gke.legacy_abac
+  tier: 1
+  severity: high
+  type: container.googleapis.com/Cluster
+  field: legacyAbac.enabled
+  op: is_true
+  missing: pass
+  schema: ["container.v1:Cluster.legacyAbac.enabled"]
+  finding: Legacy authorization (ABAC) is on
+  reason: It gives broad rights to every service account in the cluster and ignores RBAC.
+  fix: gcloud container clusters update {name} --location={location} --project={project}
+    --no-enable-legacy-authorization
+  warning: Workloads without an RBAC role lose their rights.
+
+- id: gke.no_workload_identity
+  tier: 1
+  severity: high
+  type: container.googleapis.com/Cluster
+  field: workloadIdentityConfig.workloadPool
+  op: is_empty
+  missing: fail
+  schema: ["container.v1:Cluster.workloadIdentityConfig.workloadPool"]
+  finding: Workload Identity Federation is off
+  reason: Pods use the identity of the node, so one broken pod gets the rights of all of them.
+  fix: gcloud container clusters update {name} --location={location} --project={project}
+    --workload-pool={project}.svc.id.goog
+  warning: Existing node pools also need --workload-metadata=GKE_METADATA, which recreates nodes.
+
+- id: gke.node_metadata_exposed
+  tier: 1
+  severity: high
+  type: container.googleapis.com/Cluster
+  field: nodePools[].config.workloadMetadataConfig.mode
+  op: not_equals
+  value: GKE_METADATA
+  missing: fail
+  schema: ["container.v1:Cluster.nodePools.config.workloadMetadataConfig.mode"]
+  finding: Pods can read the metadata of their node
+  reason: The metadata server hands out access tokens of the node's service account.
+  fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location}
+    --project={project} --workload-metadata=GKE_METADATA
+  warning: Nodes are recreated, and pods that used the node's identity need their own.
+
+- id: gke.client_certificate
+  tier: 1
+  severity: medium
+  type: container.googleapis.com/Cluster
+  field: masterAuth.clientCertificateConfig.issueClientCertificate
+  op: is_true
+  missing: pass
+  schema: ["container.v1:Cluster.masterAuth.clientCertificateConfig.issueClientCertificate"]
+  finding: The cluster issues client certificates
+  reason: These certificates cannot be revoked and work until they expire.
+  fix: gcloud container clusters create {your_new_cluster} --location={location}
+    --project={project} --no-issue-client-certificate
+  warning: This can only be chosen when a cluster is created. Move the workloads to a new one.
+
+- id: gke.insecure_kubelet_port
+  tier: 1
+  severity: medium
+  type: container.googleapis.com/Cluster
+  field: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled
+  op: is_true
+  missing: unknown
+  schema: ["container.v1:Cluster.nodePools.config.kubeletConfig.insecureKubeletReadonlyPortEnabled"]
+  finding: The kubelet answers without a password on port 10255
+  reason: Any pod can list the workloads and settings of its node.
+  fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location}
+    --project={project} --no-enable-insecure-kubelet-readonly-port
+  warning: Old monitoring agents may still use this port.
+
+- id: gke.default_account
+  tier: 1
+  severity: high
+  type: container.googleapis.com/Cluster
+  function: gke.default_account
+  schema:
+    - container.v1:Cluster.nodePools.config.serviceAccount
+    - container.v1:Cluster.nodePools.config.oauthScopes
+  finding: Nodes run as the default account with full scope
+  reason: The default account is often an editor, so one broken node can change the project.
+  fix: gcloud container node-pools create {your_new_pool} --cluster={name}
+    --location={location} --project={project} --service-account={your_account}
+  warning: Move the workloads to the new pool before the old one is deleted.
+
+- id: gke.anonymous_roles
+  tier: 1
+  severity: critical
+  type:
+    - rbac.authorization.k8s.io/ClusterRoleBinding
+    - rbac.authorization.k8s.io/RoleBinding
+  function: gke.anonymous_roles
+  verified: false
+  unverified_because: Kubernetes objects are not part of Google's API descriptions
+  finding: Kubernetes roles are given to unauthenticated or to all authenticated users
+  reason: Every Google account counts as authenticated, so this is close to public access.
+  fix: kubectl delete clusterrolebinding {name}
+  warning: Check who uses this binding first. For a RoleBinding use kubectl delete rolebinding.
+
+- id: gke.cluster_admin
+  tier: 1
+  severity: high
+  type:
+    - rbac.authorization.k8s.io/ClusterRoleBinding
+    - rbac.authorization.k8s.io/RoleBinding
+  function: gke.cluster_admin
+  verified: false
+  unverified_because: Kubernetes objects are not part of Google's API descriptions
+  finding: The cluster-admin role is given to additional identities
+  reason: Whoever controls one of them controls every workload and secret in the cluster.
+  fix: kubectl delete clusterrolebinding {name}
+  warning: Give a smaller role first, or the owner of this binding loses access.
+
+# --- Cloud Run and Cloud Functions
+
+- id: run.invoker_check_off
+  tier: 1
+  severity: high
+  type: run.googleapis.com/Service
+  function: run.invoker_check_off
+  schema:
+    - run.v2:GoogleCloudRunV2Service.invokerIamDisabled
+    - run.v1:Service.metadata.annotations
+  finding: Anyone can call this Cloud Run service, because the invoker check is off
+  reason: Google does not ask who is calling, whatever the access policy says.
+  fix: gcloud run services update {name} --region={location} --project={project}
+    --invoker-iam-check
+  warning: Callers then need the role roles/run.invoker.
+
+- id: run.public_ingress
+  tier: 1
+  severity: medium
+  type: run.googleapis.com/Service
+  function: run.public_ingress
+  schema:
+    - run.v2:GoogleCloudRunV2Service.ingress
+    - run.v1:Service.metadata.annotations
+  finding: The Cloud Run service accepts traffic from the whole internet
+  reason: Requests can skip a load balancer and its Cloud Armor rules.
+  fix: gcloud run services update {name} --region={location} --project={project}
+    --ingress=internal-and-cloud-load-balancing
+  warning: Direct calls to the run.app address stop working.
+
+- id: run.default_account
+  tier: 1
+  severity: medium
+  type: run.googleapis.com/Service
+  function: run.default_account
+  schema:
+    - run.v2:GoogleCloudRunV2Service.template.serviceAccount
+    - run.v1:Service.spec.template.spec.serviceAccountName
+  finding: The Cloud Run service runs as a default account
+  reason: The default account is shared and often an editor of the project.
+  fix: gcloud run services update {name} --region={location} --project={project}
+    --service-account={your_account}
+  warning: The new account needs the rights that the service really uses.
+
+- id: run.secret_in_variables
+  tier: 1
+  severity: high
+  type: run.googleapis.com/Service
+  function: secrets_in
+  args: { places: ["env["] }
+  schema:
+    - run.v2:GoogleCloudRunV2Service.template.containers.env.value
+    - run.v1:Service.spec.template.spec.containers.env.value
+  finding: A secret is stored in an environment variable of a Cloud Run service
+  reason: Everyone who may view the service can read it, and old revisions keep it.
+  fix: gcloud run services update {name} --region={location} --project={project}
+    --update-secrets={your_variable}={your_secret}:latest
+  warning: Change the secret itself too. It has been readable until now.
+
+- id: run_job.default_account
+  tier: 1
+  severity: medium
+  type: run.googleapis.com/Job
+  function: run.default_account
+  schema:
+    - run.v2:GoogleCloudRunV2Job.template.template.serviceAccount
+    - run.v1:Job.spec.template.spec.template.spec.serviceAccountName
+  finding: The Cloud Run job runs as a default account
+  reason: The default account is shared and often an editor of the project.
+  fix: gcloud run jobs update {name} --region={location} --project={project}
+    --service-account={your_account}
+  warning: The new account needs the rights that the job really uses.
+
+- id: run_job.secret_in_variables
+  tier: 1
+  severity: high
+  type: run.googleapis.com/Job
+  function: secrets_in
+  args: { places: ["env["] }
+  schema: ["run.v2:GoogleCloudRunV2Job.template.template.containers.env.value"]
+  finding: A secret is stored in an environment variable of a Cloud Run job
+  reason: Everyone who may view the job can read it.
+  fix: gcloud run jobs update {name} --region={location} --project={project}
+    --update-secrets={your_variable}={your_secret}:latest
+  warning: Change the secret itself too. It has been readable until now.
+
+- id: functions.secret_in_variables
+  tier: 1
+  severity: high
+  type: cloudfunctions.googleapis.com/Function
+  function: secrets_in
+  args: { places: ["nvironmentVariables."] }
+  schema:
+    - cloudfunctions.v2:Function.serviceConfig.environmentVariables
+    - cloudfunctions.v2:Function.buildConfig.environmentVariables
+  finding: A secret is stored in an environment variable of a function
+  reason: Everyone who may view the function can read it.
+  fix: gcloud functions deploy {name} --region={location} --project={project}
+    --update-secrets={your_variable}={your_secret}:latest
+  warning: This deploys the function again. Change the secret itself too.
+
+- id: functions.default_account
+  tier: 1
+  severity: medium
+  type: cloudfunctions.googleapis.com/Function
+  function: functions.default_account
+  schema: ["cloudfunctions.v2:Function.serviceConfig.serviceAccountEmail"]
+  finding: The function runs as a default account
+  reason: The default account is shared and often an editor of the project.
+  fix: gcloud functions deploy {name} --region={location} --project={project}
+    --service-account={your_account}
+  warning: This deploys the function again. The new account needs the rights it really uses.
+
+- id: functions.public_ingress
+  tier: 1
+  severity: medium
+  type: cloudfunctions.googleapis.com/Function
+  field: serviceConfig.ingressSettings
+  op: equals
+  value: ALLOW_ALL
+  missing: unknown
+  schema: ["cloudfunctions.v2:Function.serviceConfig.ingressSettings"]
+  finding: The function accepts traffic from the whole internet
+  reason: Requests can skip a load balancer and its Cloud Armor rules.
+  fix: gcloud functions deploy {name} --region={location} --project={project}
+    --ingress-settings=internal-and-gclb
+  warning: This deploys the function again, and direct calls from the internet stop working.
+
+- id: functions.plain_http
+  tier: 1
+  severity: medium
+  type: cloudfunctions.googleapis.com/Function
+  function: functions.plain_http
+  schema:
+    - cloudfunctions.v2:Function.environment
+    - cloudfunctions.v2:Function.eventTrigger
+    - cloudfunctions.v2:Function.serviceConfig.securityLevel
+  finding: The function accepts connections without encryption
+  reason: Tokens and data can be read on the way.
+  fix: gcloud functions deploy {name} --region={location} --project={project}
+    --security-level=secure-always
+  warning: This deploys the function again. Callers that use http:// are redirected.
+
+# --- Network and Compute Engine
+
+- id: network.all_ports_open
+  tier: 1
+  severity: critical
+  type: compute.googleapis.com/Firewall
+  function: network.firewall_open
+  args: { group: all }
+  schema:
+    - compute.v1:Firewall.direction
+    - compute.v1:Firewall.disabled
+    - compute.v1:Firewall.sourceRanges
+    - compute.v1:Firewall.allowed.IPProtocol
+    - compute.v1:Firewall.allowed.ports
+    - compute.v1:Firewall.denied.IPProtocol
+    - compute.v1:Firewall.priority
+    - compute.v1:Firewall.targetTags
+  finding: A firewall rule opens every port to the internet
+  reason: Everything that listens on these machines can be attacked directly.
+  fix: gcloud compute firewall-rules update {name} --project={project} --disabled
+  warning: All traffic that needed this rule stops. Create a narrow rule first.
+
+- id: network.database_ports_open
+  tier: 1
+  severity: critical
+  type: compute.googleapis.com/Firewall
+  function: network.firewall_open
+  args: { group: database }
+  schema: ["compute.v1:Firewall.allowed.ports", "compute.v1:Firewall.sourceRanges"]
+  finding: A firewall rule opens database ports to the internet
+  reason: Databases are found by scanners within minutes and are attacked automatically.
+  fix: gcloud compute firewall-rules update {name} --project={project}
+    --source-ranges={your_cidr}
+  warning: Clients outside the new range lose access.
+
+- id: network.admin_ports_open
+  tier: 1
+  severity: high
+  cis: "3.6, 3.7"
+  type: compute.googleapis.com/Firewall
+  function: network.firewall_open
+  args: { group: admin }
+  schema: ["compute.v1:Firewall.allowed.ports", "compute.v1:Firewall.sourceRanges"]
+  finding: A firewall rule opens administration ports to the internet
+  reason: Remote administration is the usual way in for ransomware.
+  fix: gcloud compute firewall-rules update {name} --project={project}
+    --source-ranges=35.235.240.0/20
+  warning: The new range is Identity-Aware Proxy. People must then connect through IAP.
+
+- id: network.policy_open
+  tier: 1
+  severity: high
+  type: compute.googleapis.com/FirewallPolicy
+  function: network.policy_open
+  schema:
+    - compute.v1:FirewallPolicy.associations.attachmentTarget
+    - compute.v1:FirewallPolicy.rules.action
+    - compute.v1:FirewallPolicy.rules.priority
+    - compute.v1:FirewallPolicy.rules.disabled
+    - compute.v1:FirewallPolicy.rules.match.srcIpRanges
+    - compute.v1:FirewallPolicy.rules.match.layer4Configs.ipProtocol
+    - compute.v1:FirewallPolicy.rules.match.layer4Configs.ports
+  finding: A firewall policy opens risky ports to the internet
+  reason: A policy applies before the rules of the network, and often to many projects.
+  fix: gcloud compute firewall-policies rules update {priority} --firewall-policy={name}
+    --organization={your_organization} --src-ip-ranges={your_cidr}
+  warning: This can affect every project below the policy.
+
+- id: compute.secret_in_metadata
+  tier: 1
+  severity: high
+  type: compute.googleapis.com/Instance
+  function: secrets_in
+  args: { places: ["metadata.items["] }
+  schema: ["compute.v1:Instance.metadata.items.value"]
+  finding: A secret is stored in the metadata or startup script of a machine
+  reason: Every process on the machine and everyone who may view it can read it.
+  fix: gcloud compute instances remove-metadata {name} --zone={location} --project={project}
+    --keys={your_key}
+  warning: Move the value to Secret Manager first, and change it. It has been readable.
+
+- id: compute.secret_in_template
+  tier: 1
+  severity: high
+  type: compute.googleapis.com/InstanceTemplate
+  function: secrets_in
+  args: { places: ["metadata.items["] }
+  schema: ["compute.v1:InstanceTemplate.properties.metadata.items.value"]
+  finding: A secret is stored in the metadata of an instance template
+  reason: Every machine made from the template gets a copy.
+  fix: gcloud compute instance-templates delete {name} --project={project}
+  warning: Templates cannot be changed. Make a new one and move the instance groups first.
+
+- id: compute.secret_in_project_metadata
+  tier: 1
+  severity: high
+  type: compute.googleapis.com/Project
+  function: secrets_in
+  args: { places: ["etadata.items["] }
+  schema: ["compute.v1:Project.commonInstanceMetadata.items.value"]
+  finding: A secret is stored in the metadata of the whole project
+  reason: Every machine in the project can read it.
+  fix: gcloud compute project-info remove-metadata --project={project} --keys={your_key}
+  warning: Move the value to Secret Manager first, and change it. It has been readable.
+
+- id: compute.template_default_account
+  tier: 1
+  severity: high
+  cis: "4.2"
+  type: compute.googleapis.com/InstanceTemplate
+  function: compute.template_default_account
+  schema:
+    - compute.v1:InstanceTemplate.properties.serviceAccounts.email
+    - compute.v1:InstanceTemplate.properties.serviceAccounts.scopes
+  finding: An instance template uses the default account with full scope
+  reason: One broken machine can then change the whole project.
+  fix: gcloud compute instance-templates create {your_new_template} --project={project}
+    --service-account={your_account} --scopes=cloud-platform
+  warning: Templates cannot be changed. Move the instance groups to the new one.
+
+# --- Storage and databases
+
+- id: storage.public_prevention_off
+  tier: 1
+  severity: medium
+  cis: "5.1"
+  type: storage.googleapis.com/Bucket
+  function: storage.public_prevention_off
+  needs: [orgpolicy.googleapis.com/Policy]
+  schema: ["storage.v1:Bucket.iamConfiguration.publicAccessPrevention"]
+  finding: Nothing prevents this bucket from becoming public
+  reason: One wrong grant is enough to publish everything in it.
+  fix: gcloud storage buckets update gs://{name} --public-access-prevention
+  warning: Existing public access stops, including public websites.
+
+- id: bigquery.outside_sharing
+  tier: 1
+  severity: high
+  cis: "7.1"
+  type: bigquery.googleapis.com/Dataset
+  function: bigquery.outside_sharing
+  schema:
+    - bigquery.v2:Dataset.access.userByEmail
+    - bigquery.v2:Dataset.access.groupByEmail
+    - bigquery.v2:Dataset.access.domain
+    - bigquery.v2:Dataset.access.specialGroup
+    - bigquery.v2:Dataset.access.iamMember
+  finding: A dataset is shared outside of the organization
+  reason: People you do not manage can read or copy the data.
+  fix: bq show --format=prettyjson {project}:{name}
+  warning: Remove the entry under "access", then load the file with bq update --source.
+
+- id: sql.root_from_anywhere
+  tier: 1
+  severity: high
+  type: sqladmin.googleapis.com/User
+  function: sql.root_from_anywhere
+  schema:
+    - sqladmin.v1:User.name
+    - sqladmin.v1:User.host
+    - sqladmin.v1:User.type
+  finding: The database user root may sign in from every address
+  reason: Only the password protects the most powerful user of the database.
+  fix: gcloud sql users delete root --host=% --instance={instance} --project={project}
+  warning: Make sure that another administrator can sign in first.
+
+- id: alloydb.public_ip
+  tier: 1
+  severity: high
+  type: alloydb.googleapis.com/Instance
+  field: networkConfig.enablePublicIp
+  op: is_true
+  missing: pass
+  schema: ["alloydb.v1:Instance.networkConfig.enablePublicIp"]
+  finding: The AlloyDB instance has a public address
+  reason: The database can be attacked from the internet.
+  fix: gcloud alloydb instances update {name} --cluster={cluster} --region={location}
+    --project={project} --assign-inbound-public-ip=NO_PUBLIC_IP
+  warning: Clients that use the public address lose access.
+
+- id: firebase.open_rules
+  tier: 1
+  severity: critical
+  type: firebaserules.googleapis.com/Ruleset
+  function: firebase.open_rules
+  needs: [firebaserules.googleapis.com/Release]
+  schema:
+    - firebaserules.v1:Ruleset.source.files.content
+    - firebaserules.v1:Release.rulesetName
+  finding: Firebase rules let anyone read or write data
+  reason: The database is open to every visitor who knows the project name.
+  fix: firebase deploy --only firestore:rules,storage --project={project}
+  warning: Write rules that check request.auth first. Test them, or your app loses access.
+
+- id: redis.no_auth
+  tier: 1
+  severity: medium
+  type: redis.googleapis.com/Instance
+  field: authEnabled
+  op: is_false
+  missing: fail
+  schema: ["redis.v1:Instance.authEnabled"]
+  finding: The Redis instance asks for no password
+  reason: Everything in the network can read and change the data.
+  fix: gcloud redis instances update {name} --region={location} --project={project}
+    --enable-auth
+  warning: Clients that do not send the password lose access at once.
+
+- id: redis_cluster.no_auth
+  tier: 1
+  severity: medium
+  type: redis.googleapis.com/Cluster
+  field: authorizationMode
+  op: in
+  value: [AUTH_MODE_DISABLED, AUTH_MODE_UNSPECIFIED]
+  missing: fail
+  schema: ["redis.v1:Cluster.authorizationMode"]
+  finding: The Redis cluster accepts everyone in the network
+  reason: Everything in the network can read and change the data.
+  fix: gcloud redis clusters create {your_new_cluster} --region={location} --project={project}
+    --auth-mode=iam-auth --network={your_network}
+  warning: This can only be chosen when a cluster is created. Move the data to the new one.
+
+- id: valkey.no_auth
+  tier: 1
+  severity: medium
+  type: memorystore.googleapis.com/Instance
+  field: authorizationMode
+  op: in
+  value: [AUTH_DISABLED, AUTHORIZATION_MODE_UNSPECIFIED]
+  missing: fail
+  schema: ["memorystore.v1:Instance.authorizationMode"]
+  finding: The Valkey instance accepts everyone in the network
+  reason: Everything in the network can read and change the data.
+  fix: gcloud memorystore instances create {your_new_instance} --location={location}
+    --project={project} --authorization-mode=iam-auth
+  warning: This can only be chosen when an instance is created. Move the data to the new one.
+
+- id: filestore.root_access
+  tier: 1
+  severity: medium
+  type: file.googleapis.com/Instance
+  function: filestore.root_access
+  schema:
+    - file.v1:Instance.fileShares.nfsExportOptions.squashMode
+    - file.v1:Instance.fileShares.nfsExportOptions.accessMode
+    - file.v1:Instance.fileShares.nfsExportOptions.ipRanges
+  finding: Every machine in the network has root rights on the file share
+  reason: One broken machine can read and change all files.
+  fix: gcloud filestore instances update {name} --location={location} --project={project}
+    --flags-file={your_flags_file}
+  warning: List the client ranges and use ROOT_SQUASH. Programs that write as root may stop.
+
+# --- Messages, keys and builds
+
+- id: pubsub.push_without_identity
+  tier: 1
+  severity: medium
+  type: pubsub.googleapis.com/Subscription
+  function: pubsub.push_without_identity
+  schema:
+    - pubsub.v1:Subscription.pushConfig.pushEndpoint
+    - pubsub.v1:Subscription.pushConfig.oidcToken.serviceAccountEmail
+  finding: Pub/Sub sends messages without proof of who is sending
+  reason: Anyone who finds the address can send false messages.
+  fix: gcloud pubsub subscriptions update {name} --project={project}
+    --push-endpoint={your_endpoint} --push-auth-service-account={your_account}
+  warning: The receiver must also check the token.
+
+- id: iam.uploaded_key
+  tier: 1
+  severity: high
+  cis: "1.4"
+  type: iam.googleapis.com/ServiceAccountKey
+  field: keyOrigin
+  op: equals
+  value: USER_PROVIDED
+  missing: unknown
+  schema: ["iam.v1:ServiceAccountKey.keyOrigin"]
+  finding: Someone uploaded their own key for a service account
+  reason: Uploaded keys are a quiet way to keep access, and they never expire.
+  fix: gcloud iam service-accounts keys disable {key} --iam-account={serviceAccount}
+    --project={project}
+  warning: Whatever uses this key stops working. Disabling can be undone, deleting cannot.
+
+- id: build.default_account
+  tier: 1
+  severity: medium
+  type: cloudbuild.googleapis.com/BuildTrigger
+  function: build.default_account
+  schema: ["cloudbuild.v1:BuildTrigger.serviceAccount", "cloudbuild.v1:BuildTrigger.disabled"]
+  finding: Builds run as a default account
+  reason: Whoever can change the build script gets the rights of this shared account.
+  fix: gcloud builds triggers describe {name} --region={location} --project={project}
+  warning: Set your own service account on the trigger, with only the rights the build needs.
+
+- id: build.outside_pull_requests
+  tier: 1
+  severity: high
+  type: cloudbuild.googleapis.com/BuildTrigger
+  function: build.outside_pull_requests
+  schema:
+    - cloudbuild.v1:BuildTrigger.github.pullRequest.commentControl
+    - cloudbuild.v1:BuildTrigger.repositoryEventConfig.pullRequest.commentControl
+  finding: A pull request from anyone starts a build
+  reason: Strangers can run their own code with the rights of your build account.
+  fix: gcloud builds triggers describe {name} --region={location} --project={project}
+  warning: Set comment control to "Required" on the trigger. A maintainer then writes /gcbrun.
+
+- id: build.secret_in_variables
+  tier: 1
+  severity: high
+  type: cloudbuild.googleapis.com/BuildTrigger
+  function: secrets_in
+  args: { places: ["substitutions.", "env["] }
+  schema: ["cloudbuild.v1:BuildTrigger.substitutions", "cloudbuild.v1:BuildTrigger.build.steps.env"]
+  finding: A secret is stored in the variables of a build trigger
+  reason: Everyone who may view builds can read it, also in old builds.
+  fix: gcloud builds triggers describe {name} --region={location} --project={project}
+  warning: Use availableSecrets from Secret Manager, and change the secret.
+
+# --- Logs
+
+- id: logging.no_org_sink
+  tier: 1
+  severity: high
+  cis: "2.2"
+  type: logging.googleapis.com/LogSink
+  function: logging.no_org_sink
+  whole_scope: true
+  schema:
+    - logging.v2:LogSink.includeChildren
+    - logging.v2:LogSink.filter
+    - logging.v2:LogSink.disabled
+  finding: No sink collects the audit logs of the whole organization
+  reason: An attacker who takes over a project can delete the only copy of its logs.
+  fix: gcloud logging sinks create audit-logs {your_destination} --include-children
+    --organization={your_organization}
+    --log-filter='logName:"cloudaudit.googleapis.com"'
+  warning: Storing the logs costs money. Give the new sink's account access to the destination.
+
+- id: logging.audit_excluded
+  tier: 1
+  severity: high
+  type: logging.googleapis.com/LogSink
+  function: logging.audit_excluded
+  schema: ["logging.v2:LogSink.exclusions.filter", "logging.v2:LogSink.exclusions.disabled"]
+  finding: A sink throws audit logs away
+  reason: What an attacker does would leave no trace there.
+  fix: gcloud logging sinks update {name} --project={project} --remove-exclusions={your_exclusion}
+  warning: More logs are stored, which costs money.
+
+- id: logging.sink_disabled
+  tier: 1
+  severity: medium
+  type: logging.googleapis.com/LogSink
+  field: disabled
+  op: is_true
+  missing: pass
+  schema: ["logging.v2:LogSink.disabled"]
+  finding: A log sink is switched off
+  reason: Somebody wanted these logs, and they are not collected.
+  fix: gcloud logging sinks update {name} --project={project} --no-disabled
+  warning: Delete the sink instead when nobody needs it.
+
+- id: logging.sink_outside
+  tier: 1
+  severity: high
+  type: logging.googleapis.com/LogSink
+  function: logging.sink_outside
+  needs: [storage.googleapis.com/Bucket]
+  schema: ["logging.v2:LogSink.destination"]
+  finding: A sink sends logs out of the organization
+  reason: Logs contain names, addresses and actions, and may be leaving on purpose.
+  fix: gcloud logging sinks describe {name} --project={project}
+  warning: Ask the owner first. It may be a security service that you pay for.
+
+# --- VPC Service Controls
+
+- id: vpcsc.access_level_open
+  tier: 1
+  severity: high
+  type: identity.accesscontextmanager.googleapis.com/AccessLevel
+  content: ACCESS_POLICY
+  function: vpcsc.access_level_open
+  schema:
+    - accesscontextmanager.v1:AccessLevel.basic.conditions.ipSubnetworks
+    - accesscontextmanager.v1:AccessLevel.basic.conditions.negate
+    - accesscontextmanager.v1:AccessLevel.basic.combiningFunction
+    - accesscontextmanager.v1:AccessLevel.custom.expr
+  finding: An access level accepts everyone
+  reason: Every perimeter that trusts this level is open.
+  fix: gcloud access-context-manager levels update {name} --policy={accessPolicy}
+    --basic-level-spec={your_conditions_file}
+  warning: Requests that no longer match are refused at once. Try it in dry-run first.
+
+- id: vpcsc.any_identity
+  tier: 1
+  severity: high
+  type: identity.accesscontextmanager.googleapis.com/ServicePerimeter
+  content: ACCESS_POLICY
+  function: vpcsc.any_identity
+  schema:
+    - accesscontextmanager.v1:ServicePerimeter.status.ingressPolicies.ingressFrom.identityType
+    - accesscontextmanager.v1:ServicePerimeter.status.ingressPolicies.ingressFrom.sources.accessLevel
+  finding: A perimeter lets any identity in from any place
+  reason: The perimeter then no longer stops stolen credentials.
+  fix: gcloud access-context-manager perimeters update {name} --policy={accessPolicy}
+    --set-ingress-policies={your_policies_file}
+  warning: Requests that no longer match are refused at once. Try it in dry-run first.
+
+# --- Organization policies. The legacy and the managed version both count.
+
+- id: orgpolicy.key_creation
+  tier: 1
+  severity: high
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints: [iam.managed.disableServiceAccountKeyCreation, iam.disableServiceAccountKeyCreation]
+  schema: &orgpolicy
+    - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
+    - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.denyAll
+    - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.allowAll
+    - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
+    - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.deniedValues
+    - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.condition
+    - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.inheritFromParent
+    - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.reset
+  finding: Service account keys may be created
+  reason: Keys are copied into code and chats, and they never expire.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Programs that still need new keys stop. Existing keys keep working.
+
+- id: orgpolicy.key_upload
+  tier: 1
+  severity: medium
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints: [iam.managed.disableServiceAccountKeyUpload, iam.disableServiceAccountKeyUpload]
+  schema: *orgpolicy
+  finding: Service account keys may be uploaded
+  reason: Uploading a key is a quiet way to keep access.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Existing uploaded keys keep working.
+
+- id: orgpolicy.automatic_grants
+  tier: 1
+  severity: high
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints:
+      - iam.managed.preventPrivilegedBasicRolesForDefaultServiceAccounts
+      - iam.automaticIamGrantsForDefaultServiceAccounts
+  schema: *orgpolicy
+  finding: Default service accounts become editors automatically
+  reason: Every new project then starts with a shared account that can change everything.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: It affects new projects only. Existing grants stay until you remove them.
+
+- id: orgpolicy.member_domains
+  tier: 1
+  severity: high
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints: [iam.managed.allowedPolicyMembers, iam.allowedPolicyMemberDomains]
+  schema: *orgpolicy
+  finding: Access may be given to any Google account
+  reason: Private accounts and other companies can be added to your projects.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Public websites and partners need an exception.
+
+- id: orgpolicy.identity_providers
+  tier: 1
+  severity: medium
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args:
+    constraints: [iam.managed.workloadIdentityPoolProviders, iam.workloadIdentityPoolProviders]
+  schema: *orgpolicy
+  finding: Any outside identity provider may be trusted
+  reason: Someone can connect a provider that they control and sign in through it.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: List the providers that you use today first.
+
+- id: orgpolicy.public_buckets
+  tier: 1
+  severity: high
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args: { constraints: [storage.publicAccessPrevention] }
+  schema: *orgpolicy
+  finding: Buckets may be made public
+  reason: One wrong grant can publish data in any project.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Existing public buckets stop being public.
+
+- id: orgpolicy.uniform_access
+  tier: 1
+  severity: medium
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args: { constraints: [storage.uniformBucketLevelAccess] }
+  schema: *orgpolicy
+  finding: Buckets may use access lists on single files
+  reason: Access lists are easy to miss and can publish single files.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: It affects new buckets only.
+
+- id: orgpolicy.external_ips
+  tier: 1
+  severity: medium
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args: { constraints: [compute.managed.vmExternalIpAccess, compute.vmExternalIpAccess] }
+  schema: *orgpolicy
+  finding: Machines may get public addresses
+  reason: Every new machine can be placed directly on the internet.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Existing addresses stay. Machines need Cloud NAT to reach the internet.
+
+- id: orgpolicy.sql_public_ip
+  tier: 1
+  severity: high
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args: { constraints: [sql.managed.restrictPublicIp, sql.restrictPublicIp] }
+  schema: *orgpolicy
+  finding: Cloud SQL databases may get public addresses
+  reason: A database can be put on the internet with one click.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Existing public addresses stay until you remove them.
+
+- id: orgpolicy.sql_networks
+  tier: 1
+  severity: high
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args: { constraints: [sql.managed.restrictAuthorizedNetworks, sql.restrictAuthorizedNetworks] }
+  schema: *orgpolicy
+  finding: Cloud SQL databases may accept any network
+  reason: A database can be opened to every address.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: Existing entries stay until you remove them.
+
+- id: orgpolicy.run_ingress
+  tier: 1
+  severity: medium
+  type: orgpolicy.googleapis.com/Policy
+  whole_scope: true
+  function: orgpolicy.enforced
+  args: { constraints: [run.allowedIngress] }
+  schema: *orgpolicy
+  finding: Cloud Run services may be opened to the internet
+  reason: Any developer can publish a service without a load balancer.
+  fix: gcloud org-policies set-policy {your_policy_file}
+  warning: New deployments with public ingress fail.
