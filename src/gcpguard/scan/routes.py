@@ -1,10 +1,12 @@
 """Ways to read data: Asset Inventory first, then each service's own read API."""
 
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from gcpguard.identity.permissions import RELEVANT
 from gcpguard.scan.direct import DirectRoute, Known, gaps_in, say_gaps
+from gcpguard.scan.discover import SearchRoute
 from gcpguard.scan.errors import ErrorKind, classify
 from gcpguard.scan.google import Caller
 from gcpguard.scan.hierarchy import ANCESTRY, PROJECT
@@ -12,6 +14,7 @@ from gcpguard.scan.table import (
     ACCESS_POLICY,
     CRM,
     DIRECT,
+    GRANTS,
     IAM_POLICY,
     NAMES,
     NOT_IN_INVENTORY,
@@ -73,50 +76,52 @@ class InventoryRoute:
 
 
 class ProjectIamRoute:
-    """Without Asset Inventory: the policies of a project, its service accounts and its buckets."""
+    """Without Asset Inventory: the policies of a project and of the resources in GRANTS."""
 
     name = "direct:projects.getIamPolicy"
     api = "cloudresourcemanager"
+    AT_ONCE = 8
 
-    def __init__(self, google: Caller) -> None:
+    def __init__(self, google: Caller, known: Known | None = None) -> None:
         self._google = google
-        self._lists: dict[str, tuple[list[tuple[str, str]], str]] = {}
+        known = known or Known(google)
+        self._readers = [(grants, DirectRoute(google, grants.listing, known)) for grants in GRANTS]
+        self._lists: dict[str, tuple[list[tuple[str, int, str, str]], str]] = {}
+        self._helpers: ThreadPoolExecutor | None = None
 
     def weakness(self, unit: Unit) -> str:
-        return "only policies of the project, its service accounts and its buckets were read"
+        words = ", ".join(grants.words for grants in GRANTS)
+        return f"only policies of the project itself and of its {words} were read"
 
     def accepts(self, unit: Unit) -> bool:
         return (unit.data_type, unit.content) == ("*", IAM_POLICY) and unit.scope.startswith(
             "projects/"
         )
 
-    def _places(self, project: str) -> tuple[list[tuple[str, str]], str]:
-        """Every account and bucket, as (sort name, resource), and what could not be listed."""
+    def _places(self, project: str) -> tuple[list[tuple[str, int, str, str]], str]:
+        """Every resource as (position, kind, asset name, name for the question), and the gaps."""
         if project in self._lists:
             return self._lists[project]
-        found: list[tuple[str, str]] = []
-        gaps = []
-        for words, api, method, params, items, form in (
-            ("service accounts", "iam.v1", "projects.serviceAccounts.list",
-             {"name": project, "pageSize": 100}, "accounts", "a:{name}"),
-            ("buckets", "storage.v1", "buckets.list",
-             {"project": project.split("/", 1)[1], "maxResults": 500}, "items", "b:{name}"),
-        ):  # fmt: skip
-            token = ""
-            seen = {""}
+        found: list[tuple[str, int, str, str]] = []
+        gaps: list[str] = []
+        for number, (grants, reader) in enumerate(self._readers):
+            unit = Unit(grants.listing.data_type, RESOURCE, project)
+            token, seen = "", {""}
             while True:
                 try:
-                    more = {"pageToken": token} if token else {}
-                    answer = self._google.call(api, method, **params, **more)
+                    page = reader.fetch(unit, token, "")
+                except NotHere:
+                    break  # the service is off, so there is no policy to read
                 except Exception as error:
                     self._refused(error)
-                    gaps.append(f"policies of {words} ({classify(error)})")
+                    gaps.append(f"policies of {grants.words} ({classify(error)})")
                     break
-                gaps += [say_gaps(g) for g in (gaps_in(answer),) if g]
-                found += [
-                    (form.format_map(raw), str(raw["name"])) for raw in answer.get(items) or ()
-                ]
-                token = str(answer.get("nextPageToken", ""))
+                for asset in page.assets:
+                    name = str(asset.data["name"])
+                    found.append((f"{number:02}:{name}", number, asset.name, name))
+                if page.gap:
+                    gaps.append(f"policies of {grants.words}: {page.gap}")
+                token = page.next_token
                 if token in seen:
                     break
                 seen.add(token)
@@ -130,38 +135,42 @@ class ProjectIamRoute:
             raise error
 
     def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
-        places, gap = self._places(unit.scope) if token else ([], "")
         if not token:
             policy = self._google.call(CRM, "projects.getIamPolicy", resource=unit.scope, body=V3)
             name = f"//cloudresourcemanager.googleapis.com/{unit.scope}"
             places, gap = self._places(unit.scope)
             found = (Asset(name, PROJECT, unit.scope, (unit.scope,), policy),)
             return Page(found, places[0][0] if places else "", gap)
+        places, gap = self._places(unit.scope)
         left = [place for place in places if place[0] >= token]
-        if not left:
-            return Page(())
-        (key, resource), following = left[0], left[1][0] if len(left) > 1 else ""
-        try:
-            if key.startswith("a:"):
-                name, kind = f"//iam.googleapis.com/{resource}", "iam.googleapis.com/ServiceAccount"
-                policy = self._google.call(
-                    "iam.v1", "projects.serviceAccounts.getIamPolicy", resource=resource,
-                    options_requestedPolicyVersion=3,
-                )  # fmt: skip
-            else:
-                name, kind = f"//storage.googleapis.com/{resource}", "storage.googleapis.com/Bucket"
-                policy = self._google.call(
-                    "storage.v1", "buckets.getIamPolicy", bucket=resource,
-                    optionsRequestedPolicyVersion=3,
-                )  # fmt: skip
-        except Exception as error:
-            if classify(error).not_found:
-                return Page((), following)  # it was deleted after the listing
-            self._refused(error)
-            return Page((), following, f"the policy of {resource} ({classify(error)})")
-        if not policy.get("bindings"):
-            return Page((), following)
-        return Page((Asset(name, kind, unit.scope, (unit.scope,), policy),), following)
+        batch, following = left[: self.AT_ONCE], left[self.AT_ONCE : self.AT_ONCE + 1]
+        assets, gaps = [], [gap]
+        for (_, number, name, resource), policy in zip(batch, self._several(batch), strict=True):
+            if isinstance(policy, Exception):
+                if classify(policy).not_found:
+                    continue  # it was deleted after the listing
+                self._refused(policy)
+                gaps.append(f"the policy of {resource} ({classify(policy)})")
+            elif policy.get("bindings"):
+                kind = GRANTS[number].listing.data_type
+                assets.append(Asset(name, kind, unit.scope, (unit.scope,), policy))
+        text = "; ".join(g for g in gaps if g)
+        return Page(tuple(assets), following[0][0] if following else "", text)
+
+    def _several(self, batch: Sequence[tuple[str, int, str, str]]) -> list[Any]:
+        def one(place: tuple[str, int, str, str]) -> dict[str, Any] | Exception:
+            grants = GRANTS[place[1]]
+            params: dict[str, Any] = {grants.resource: place[3], grants.version: 3}
+            try:
+                return self._google.call(grants.listing.api, grants.method, **params)
+            except Exception as error:
+                return error
+
+        if len(batch) < 2:
+            return [one(place) for place in batch]
+        if self._helpers is None:
+            self._helpers = ThreadPoolExecutor(self.AT_ONCE, "gcpguard-policies")
+        return list(self._helpers.map(one, batch))
 
 
 class AncestryRoute:
@@ -336,7 +345,8 @@ def all_routes(google: Caller) -> Sequence[Route]:
     return [
         InventoryRoute(google),
         *(DirectRoute(google, spec, known) for spec in DIRECT),
-        ProjectIamRoute(google),
+        SearchRoute(google),
+        ProjectIamRoute(google, known),
         ClusterRolesRoute(google, known),
         OrganizationOnlyRoute(),
         AncestryRoute(google),

@@ -15,7 +15,7 @@ from googleapiclient.http import HttpRequest
 import gcpguard
 
 # Google uses POST for a few calls that only read.
-_READING_POSTS = frozenset({"getIamPolicy", "testIamPermissions"})
+_READING_POSTS = frozenset({"getIamPolicy", "testIamPermissions", "getAncestry"})
 _TIMEOUT_SECONDS = 60
 
 

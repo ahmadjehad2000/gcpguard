@@ -53,6 +53,9 @@ def cloud(**changes: Any) -> FakeGoogle:
     account = {"name": "projects/id-7/serviceAccounts/a@x", "email": "a@x", "uniqueId": "1"}
     return FakeGoogle(
         {
+            ("services.list", "projects/7"): {
+                "services": [{"name": "projects/7/services/compute.googleapis.com"}]
+            },
             ("projects.getIamPolicy", "projects/7"): policy("user:ann@x"),
             ("projects.serviceAccounts.list", "projects/7"): {"accounts": [account]},
             ("projects.serviceAccounts.getIamPolicy", account["name"]): policy("user:bob@x"),

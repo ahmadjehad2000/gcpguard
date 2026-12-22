@@ -383,3 +383,52 @@ DIRECT: tuple[Direct, ...] = (
 )  # fmt: skip
 
 NOT_IN_INVENTORY = frozenset(spec.data_type for spec in DIRECT if spec.primary) - {FOLDER, PROJECT}
+
+
+@dataclass(frozen=True, slots=True)
+class Grants:
+    """A kind of resource whose own access policy is read, one by one."""
+
+    words: str
+    listing: Direct
+    method: str
+    resource: str = "resource"
+    version: str = "options_requestedPolicyVersion"
+
+
+def _listing(data_type: str) -> Direct:
+    return next(s for s in DIRECT if s.data_type == data_type and "projects" in s.scopes)
+
+
+_TOPICS = Direct(
+    "pubsub.googleapis.com/Topic", "pubsub.v1", "projects.topics.list", "project", "{scope}",
+    "topics", page_size="pageSize", name="//pubsub.googleapis.com/{name}", complete=_GLOBAL,
+    permission="pubsub.topics.list",
+)  # fmt: skip
+_KEY_RINGS = Direct(
+    "cloudkms.googleapis.com/KeyRing", "cloudkms.v1", "projects.locations.keyRings.list",
+    "parent", "{over}", "keyRings", page_size="pageSize", complete=_EACH,
+    name="//cloudkms.googleapis.com/{name}", over=(_LOCATIONS,),
+    permission="cloudkms.keyRings.list",
+)  # fmt: skip
+
+GRANTS: tuple[Grants, ...] = (
+    Grants("service accounts", _listing("iam.googleapis.com/ServiceAccount"),
+           "projects.serviceAccounts.getIamPolicy"),
+    Grants("buckets", _listing("storage.googleapis.com/Bucket"), "buckets.getIamPolicy", "bucket",
+           "optionsRequestedPolicyVersion"),
+    Grants("Cloud Run services", _listing("run.googleapis.com/Service"),
+           "projects.locations.services.getIamPolicy"),
+    Grants("functions", _listing("cloudfunctions.googleapis.com/Function"),
+           "projects.locations.functions.getIamPolicy"),
+    Grants("secrets", _listing("secretmanager.googleapis.com/Secret"),
+           "projects.secrets.getIamPolicy"),
+    Grants("topics", _TOPICS, "projects.topics.getIamPolicy"),
+    Grants("subscriptions", _listing("pubsub.googleapis.com/Subscription"),
+           "projects.subscriptions.getIamPolicy"),
+    Grants("key rings", _KEY_RINGS, "projects.locations.keyRings.getIamPolicy"),
+    Grants("keys", _listing("cloudkms.googleapis.com/CryptoKey"),
+           "projects.locations.keyRings.cryptoKeys.getIamPolicy"),
+    Grants("repositories", _listing("artifactregistry.googleapis.com/Repository"),
+           "projects.locations.repositories.getIamPolicy"),
+)  # fmt: skip
