@@ -162,6 +162,11 @@ WORK = {
         (Way.WORKLOAD, {**WORK, "token_url": "https://sts.googleapis.com.evil.test/x"}, "refused"),
         (Way.WORKLOAD, {**WORK, "token_url": "http://sts.googleapis.com/x"}, "refused"),
         (Way.WORKLOAD, {**WORK, "service_account_impersonation_url": "https://evil.test"}, "refused"),
+        (Way.WORKLOAD, {**WORK, "token_url": "https://evil.test\\@sts.googleapis.com/x"}, "refused"),
+        (Way.WORKLOAD, {**WORK, "token_url": "https://evil.test@sts.googleapis.com/x"}, "refused"),
+        (Way.WORKLOAD, {**WORK, "token_url": "https://sts.googleapis.com:444/x"}, "refused"),
+        (Way.WORKLOAD, {**WORK, "token_url": "https://sts.googleapis.com/x\n@evil.test"}, "refused"),
+        (Way.WORKLOAD, {**WORK, "credential_source": "x"}, "damaged"),
         (Way.WORKLOAD, [], "not a sign-in file"),
     ],
 )  # fmt: skip
@@ -174,7 +179,7 @@ def test_a_file_of_the_wrong_kind_is_refused(
 
 def test_a_workload_file_shows_whom_it_contacts(tmp_path: Path) -> None:
     assert check_file(Way.WORKLOAD, write(tmp_path / "f.json", WORK)) == (
-        "contacts login.company.test",
+        "This file contacts https://login.company.test/token",
     )
 
 

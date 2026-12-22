@@ -1,7 +1,9 @@
 """Saved connections: how to sign in, what to scan, and with which options. Never a secret."""
 
+import math
 import re
 import secrets
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
@@ -79,8 +81,9 @@ def problem_with(connection: Connection) -> str:
         return "This way to sign in needs a file."
     if connection.sign_in is Way.KEY_FILE and not connection.key_accepted:
         return "A key file needs your confirmation."
-    if connection.max_minutes is not None and connection.max_minutes < 0.1:
-        return "The time limit is too short."
+    limit = connection.max_minutes
+    if limit is not None and not (math.isfinite(limit) and 0.1 <= limit <= 100_000):
+        return "The time limit must be a number of minutes from 0.1 to 100000."
     return ""
 
 
@@ -128,20 +131,32 @@ class ConnectionFile:
             raise mistake(self.path, entry.line, problem)
         return one
 
-    def save(self, connection: Connection) -> Connection:
-        """Add it, or replace the one with the same id. Returns it with its id."""
+    def save(self, connection: Connection, *, instead_of: str = "") -> Connection:
+        """Add it, or replace the one with the same id, or with the id given. Returns it."""
         one = connection if connection.id else replace(connection, id=new_id())
         if problem := problem_with(one):
             raise FileMistake(problem)
         known = self.read()
-        if any(other.name == one.name and other.id != one.id for other in known):
+        old = instead_of or one.id
+        if any(other.name == one.name and other.id != old for other in known):
             raise FileMistake(f"There already is a connection called {one.name}.")
-        kept = [one if other.id == one.id else other for other in known]
+        kept = [one if other.id == old else other for other in known]
         self._write(kept if one in kept else [*kept, one])
         return one
 
     def delete(self, connection: Connection) -> None:
         self._write([other for other in self.read() if other.id != connection.id])
+
+    def forgotten_sign_ins(self) -> list[Path]:
+        """Browser sign-ins that no connection uses, for example after a crash."""
+        folder, used = home() / "signin", {one.id for one in self.read()}
+        if not folder.exists():
+            return []
+        old = time.time() - 3600  # another gcpguard may be setting one up right now
+        return [
+            f for f in folder.iterdir()
+            if _ID.match(f.name) and f.name not in used and f.stat().st_mtime < old
+        ]  # fmt: skip
 
     def find(self, name: str) -> Connection:
         known = self.read()

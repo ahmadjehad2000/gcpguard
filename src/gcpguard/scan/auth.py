@@ -7,7 +7,6 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 import google.auth
 from google.auth import impersonated_credentials
@@ -21,7 +20,9 @@ from gcpguard import gcloud
 # Google accepts this one for every reading method that gcpguard uses, also for groups.
 SCOPES = ("https://www.googleapis.com/auth/cloud-platform",)
 _ACCOUNT = re.compile(r"^[a-z0-9.-]+@[a-z0-9.-]+\.gserviceaccount\.com$")
-_GOOGLE = re.compile(r"^(?:[a-z0-9-]+\.)*googleapis\.com$")
+# The whole address, and not only what one reader takes for its host: other programs read the
+# same text differently, for example when it contains a backslash or a second @.
+_GOOGLE = re.compile(r"^https://(?:[a-z0-9-]+\.)*googleapis\.com(?:/[A-Za-z0-9._~:@%/-]*)?$")
 _RENEW = timedelta(minutes=10)  # ask gcloud again this often; it renews the token itself
 
 
@@ -57,6 +58,7 @@ class SignIn:
     way: Way = Way.DEFAULT
     impersonate: str = ""
     file: Path | None = field(default=None)  # what Prowler can sign in with, too
+    notes: tuple[str, ...] = ()  # what the person should know about the file
 
     def for_prowler(self) -> tuple[dict[str, str], str]:
         """Prowler's environment, and the account that it must impersonate by itself.
@@ -104,21 +106,22 @@ def check_file(way: Way, path: Path) -> tuple[str, ...]:
         return (str(data.get("client_email", "")),)
     if kind not in ("external_account", "external_account_authorized_user"):
         raise ValueError(f"{path} is not a workload identity file")
-    return tuple(f"contacts {host}" for host in _hosts(path, data))
+    return tuple(f"This file contacts {address}" for address in _addresses(path, data))
 
 
-def _hosts(path: Path, data: dict[str, Any]) -> list[str]:
+def _addresses(path: Path, data: dict[str, Any]) -> list[str]:
     source = data.get("credential_source") or {}
+    if not isinstance(source, dict):
+        raise ValueError(f"{path} is damaged: credential_source has the wrong form")
     if "executable" in source:
         raise ValueError(f"{path} wants to start a program, which gcpguard does not allow")
     for key in ("token_url", "service_account_impersonation_url", "token_info_url", "revoke_url"):
         if not (address := data.get(key)):
             continue
-        parts = urlsplit(str(address))
-        if parts.scheme != "https" or not _GOOGLE.match(parts.hostname or ""):
+        if not _GOOGLE.match(str(address)):
             raise ValueError(f"{path}: {key} does not point to Google, so the file is refused")
-    found = {urlsplit(str(v)).hostname for k, v in source.items() if "url" in k and v}
-    return sorted(host for host in found if host)
+    # Shown in full, so that nobody has to guess which part of it is the host.
+    return sorted({str(v)[:200] for k, v in source.items() if "url" in k and v})
 
 
 def _from_gcloud(account: str) -> user_credentials.Credentials:
@@ -165,7 +168,8 @@ def sign_in(
             source_credentials=base, target_principal=impersonate, target_scopes=list(SCOPES)
         )
         identity = impersonate
-    return SignIn(base, quota, identity, way, impersonate, file)
+    notes = check_file(way, file) if way is Way.WORKLOAD and file else ()
+    return SignIn(base, quota, identity, way, impersonate, file, notes)
 
 
 def _way_of(path: Path) -> Way:

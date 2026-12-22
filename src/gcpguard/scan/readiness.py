@@ -1,4 +1,4 @@
-"""What can this account read, before a scan starts? Only permissions are asked, no data."""
+"""What can this account read, before a scan starts? Nothing of it is kept."""
 
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
@@ -141,11 +141,20 @@ def _together(one: Kind | None, other: Kind) -> Kind:
     return Kind(one.data_type, missing=tuple(sorted({*one.missing, *other.missing})))
 
 
+def _inventory_answers(google: Caller, scope: str) -> bool:
+    """The permission alone is not enough: the API can be off in the project that pays."""
+    try:
+        google.call("cloudasset.v1", "assets.list", parent=scope, pageSize=1)
+    except Exception:
+        return False
+    return True
+
+
 def readiness(google: Caller, scope: str, types: Sequence[str]) -> Readiness:
     known, kind = Known(google), scope.split("/", 1)[0]
     try:
         inventory = held(google, scope, INVENTORY) == set(INVENTORY)
-        if inventory:
+        if inventory and _inventory_answers(google, scope):
             return Readiness(scope, True, tuple(Kind(t) for t in types), ())
         projects = [scope]
         if kind != "projects":

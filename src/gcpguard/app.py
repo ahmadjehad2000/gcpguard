@@ -16,6 +16,7 @@ from gcpguard.report import Report, Settings, evaluate, save_score
 from gcpguard.review.exceptions import ExceptionFile
 from gcpguard.review.rules import read_rules
 from gcpguard.scan.auth import WORDS, SignIn, Way, sign_in
+from gcpguard.scan.discover import whoami
 from gcpguard.scan.engine import Outcome
 from gcpguard.scan.google import Caller, GoogleCaller
 from gcpguard.scan.hierarchy import Hierarchy
@@ -71,7 +72,23 @@ def connect(options: Options) -> tuple[Caller, SignIn]:
     if not signed.quota_project and options.scope.startswith("projects/"):
         # Somebody's quota has to be used. The scanned project itself is the least surprising.
         signed = replace(signed, quota_project=options.scope.split("/", 1)[1])
-    return GoogleCaller(signed.credentials, signed.quota_project), signed
+    google = GoogleCaller(signed.credentials, signed.quota_project)
+    return google, _really(google, signed, options)
+
+
+def _really(google: Caller, signed: SignIn, options: Options) -> SignIn:
+    """Ask Google who this is. A saved name or a gcloud setting may point to somebody else."""
+    if signed.impersonate or signed.way not in (Way.GCLOUD, Way.BROWSER, Way.OAUTH_APP):
+        return signed
+    who = whoami(google)
+    if not who:
+        return signed
+    if signed.way is Way.GCLOUD and options.account and who.lower() != options.account.lower():
+        raise ValueError(
+            f"gcloud answers for {who} and not for {options.account}. Look for an impersonation "
+            "or a token in its settings: gcloud config list"
+        )
+    return replace(signed, identity=who)
 
 
 def read_settings(options: Options) -> Settings:
@@ -150,6 +167,8 @@ class ScanRun:
             snapshot.listeners.append(self.tell)
             self.tell("", "scan", name)
             self._remember(snapshot, signed)
+            for note in signed.notes:
+                self.tell("", "sign-in", note)
             limit = None if options.max_minutes is None else options.max_minutes * 60
             end = await scan(
                 snapshot, google, types_to_read(load_checks().values()), control=self.control,

@@ -62,6 +62,7 @@ class Direct:
     over: tuple[Step, ...] = ()
     complete: str = ""  # why nothing can be missing
     regional: bool = False  # ask the service's own address in every region
+    sees_only: str = ""  # Google leaves out what the account lacks this permission for
     permission: str = ""  # what the scanner needs for it, separated by blanks
 
 
@@ -245,7 +246,8 @@ DIRECT: tuple[Direct, ...] = (
            "/datasets/{datasetReference[datasetId]}",
            get=Detail("datasets.get", (("projectId", "{datasetReference[projectId]}"),
                                        ("datasetId", "{datasetReference[datasetId]}"))),
-           complete=_GLOBAL, permission="bigquery.datasets.get"),
+           complete=_GLOBAL, sees_only="bigquery.datasets.get",
+           permission="bigquery.datasets.get"),
     Direct("bigtableadmin.googleapis.com/Table", "bigtableadmin.v2",
            "projects.instances.tables.list", "parent", "{over}", "tables", page_size="pageSize",
            name="//bigtable.googleapis.com/{name}", complete=_PARENTS,

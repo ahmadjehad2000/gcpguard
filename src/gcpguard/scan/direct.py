@@ -1,5 +1,6 @@
 """Read one data type from the service that owns it, without Asset Inventory."""
 
+import hashlib
 import threading
 from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -9,7 +10,7 @@ from urllib.parse import quote
 from gcpguard.scan.errors import ErrorKind, classify
 from gcpguard.scan.google import Caller, places_of
 from gcpguard.scan.table import CRM, IAM_POLICY, NAMES, V3, Detail, Direct, Step
-from gcpguard.scan.units import NotHere, Page
+from gcpguard.scan.units import ListChanged, NotHere, Page
 from gcpguard.store import Asset, Unit
 
 # These answer, or keep their settings in force, even when a project never switched them on.
@@ -46,8 +47,19 @@ def gaps_in(answer: dict[str, Any]) -> list[str]:
     return found
 
 
+def fingerprint(names: Sequence[str]) -> str:
+    """Tells whether a list is still the one that a saved position was made for."""
+    return hashlib.sha256("\0".join(names).encode("utf-8", "surrogatepass")).hexdigest()[:12]
+
+
 def say_gaps(gaps: Sequence[str]) -> str:
     return f"did not answer: {', '.join(sorted(set(gaps)))}" if gaps else ""
+
+
+def _placeholder(raw: dict[str, Any]) -> str:
+    """Some services put an entry called - into the list for a place that did not answer."""
+    name = str(raw.get("name", ""))
+    return name.rsplit("/", 2)[0] if name.endswith("/-") else ""
 
 
 def _join(gaps: Sequence[str]) -> str:
@@ -63,6 +75,7 @@ class Known:
         self._ids: dict[str, str] = {}
         self._on: dict[str, frozenset[str] | None] = {}
         self._blocked: dict[str, Exception] = {}  # by a security policy, so never asked again
+        self.walls: set[tuple[str, str]] = set()  # data type and project, shared by all routes
 
     def learn(self, ids: Mapping[str, str]) -> None:
         """IDs that the scan already knows from the folder walk."""
@@ -122,6 +135,15 @@ class Known:
                 return None
             seen.add(token)
 
+    def may(self, scope: str, permission: str) -> bool:
+        """Does the account have this permission on the whole project?"""
+        kind = scope.split("/", 1)[0]
+        answer = self._ask(
+            scope, f"{CRM}:{kind}.testIamPermissions", resource=scope,
+            body={"permissions": [permission]},
+        )  # fmt: skip
+        return permission in answer.get("permissions", ())
+
     def must_be_on(self, api: str, scope: str) -> None:
         if api in ALWAYS_THERE or not scope.startswith("projects/"):
             return
@@ -153,7 +175,8 @@ class DirectRoute:
         self._google = google
         self._spec = spec
         self._known = known or Known(google)
-        self.name = f"direct:{spec.method}"
+        # The API belongs to the name: many services have a method called instances.list.
+        self.name = f"direct:{spec.api}:{spec.method}"
         self.api = spec.api.split(".", 1)[0]
         self._parents: dict[str, tuple[list[str], str]] = {}
         self._payers: dict[str, str] = {}
@@ -236,6 +259,9 @@ class DirectRoute:
             more = {"pageToken": token} if token else {}
             answer = self._call(scope, step.api or self._spec.api, step.method, **params, **more)
             for raw in answer.get(step.items) or ():
+                if place := _placeholder(raw):
+                    gaps.append(place)
+                    continue
                 found.append(step.form.format_map(_Names({**raw, "scope": values["scope"]})))
             gaps += gaps_in(answer)
             token = str(answer.get("nextPageToken", ""))
@@ -246,14 +272,16 @@ class DirectRoute:
             seen.add(token)
 
     def _fetch_nested(self, scope: str, token: str) -> Page:
-        """The position is "parent|token", so a resume continues with the right parent."""
+        """The position is "list|parent|token", so a resume continues with the right parent."""
         parents, gap = self._list_parents(scope)
-        here, _, inner = token.partition("|")
+        now = fingerprint(parents)
+        before, _, rest = token.partition("|")
+        here, _, inner = rest.partition("|")
+        if token and before != now:
+            raise ListChanged  # a parent that is new could sort before this position
         left = [name for name in parents if name >= here]
         if not left:
             return Page((), "", gap)
-        if left[0] != here:
-            inner = ""  # that parent is gone; start with the next one
         first = left[0] == parents[0] and not inner
         # The very first one goes alone: a refusal there usually means a refusal everywhere.
         batch = left[: 1 if first or inner else _AT_ONCE]
@@ -262,7 +290,8 @@ class DirectRoute:
         for name, page in zip(batch, self._several(scope, batch, inner), strict=True):
             if isinstance(page, Exception):
                 failure = classify(page)
-                only_here = failure.not_found or failure.invalid_argument
+                # With a page position, "invalid" means that the position is too old.
+                only_here = failure.not_found or (failure.invalid_argument and not inner)
                 if not only_here and (failure.kind is not ErrorKind.DENIED or first):
                     raise page
                 # One place refuses. The others can still answer.
@@ -271,8 +300,8 @@ class DirectRoute:
             gaps.append(page.gap)
             if page.next_token:
                 # What came after this one is asked again, so that no position gets lost.
-                return Page(tuple(assets), f"{name}|{page.next_token}", _join(gaps))
-        following = f"{left[len(batch)]}|" if len(left) > len(batch) else ""
+                return Page(tuple(assets), f"{now}|{name}|{page.next_token}", _join(gaps))
+        following = f"{now}|{left[len(batch)]}|" if len(left) > len(batch) else ""
         return Page(tuple(assets), following, _join(gaps))
 
     def _several(self, scope: str, names: Sequence[str], inner: str) -> list[Page | Exception]:
@@ -293,7 +322,12 @@ class DirectRoute:
         self._known.must_be_on(self.api, scope)
         if self._spec.over or self._spec.regional:
             return self._fetch_nested(scope, token)
-        return self._fetch_one(scope, "", token)
+        page = self._fetch_one(scope, "", token)
+        right = self._spec.sees_only
+        if right and not page.next_token and not self._known.may(scope, right):
+            hidden = f"Google shows only what this account may see, because {right} is missing"
+            return Page(page.assets, "", _join((page.gap, hidden)))
+        return page
 
     def _fetch_one(self, scope: str, over: str, token: str) -> Page:
         spec = self._spec
@@ -334,6 +368,9 @@ class DirectRoute:
                     elif items.get("code") not in (None, _HARMLESS):
                         gaps.append(str(place))
         for raw in found:
+            if place := _placeholder(raw):
+                gaps.append(place)
+                continue
             region = str(raw.get("region", "")).rsplit("/", 1)[-1]
             how = spec.get_regional if spec.get_regional and region else spec.get
             if how is None:

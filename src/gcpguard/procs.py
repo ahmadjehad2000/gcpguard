@@ -20,6 +20,26 @@ _POLL_SECONDS = 0.05  # the longest pause between two looks at the child
 _GRACE_SECONDS = 3.0
 
 
+def find_program(name: str) -> str:
+    """The full path of a program in PATH, or an empty text.
+
+    Python's own search looks into the current folder first on Windows. A program that lies
+    there by accident, or on purpose, must not be started.
+    """
+    endings = [""]
+    if sys.platform == "win32":
+        endings = [e.lower() for e in os.environ.get("PATHEXT", ".EXE;.CMD;.BAT").split(";") if e]
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        place = Path(folder.strip('"'))
+        if not folder or not place.is_absolute():
+            continue
+        for ending in endings:
+            path = place / f"{name}{ending}"
+            if path.is_file() and os.access(path, os.X_OK):
+                return str(path)
+    return ""
+
+
 @dataclass(frozen=True)
 class Finished:
     returncode: int | None

@@ -20,6 +20,7 @@
 - Grants on single resources are read for service accounts, buckets, Cloud Run services, functions, secrets, topics, subscriptions, key rings, keys and repositories. Grants on other resources, such as BigQuery tables and machines, are not read.
 - Build triggers, worker pools, Dataproc, Composer, Vertex AI and secrets stay “partial”, because Google does not describe a listing that surely covers every location.
 - Only Workbench instances that the second version of the Notebooks API lists are read.
+- Google shows only those BigQuery datasets that the account may see. Without `bigquery.datasets.get` on the project, the list counts as incomplete.
 - A switched-off service is not asked. What may be left over from an earlier use is not seen.
 - A search for projects can lag some minutes behind changes.
 

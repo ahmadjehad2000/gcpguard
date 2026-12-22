@@ -236,8 +236,8 @@ async def test_a_key_file_needs_a_tick(make_app: Make, desk: Desk, tmp_path: Pat
         ways.cursor = next(
             i for i, r in enumerate(ways.items) if getattr(r, "way", "") is Way.KEY_FILE
         )
-        await pilot.pause()
-        assert "remembers only where the file is" in " ".join(screen_text(app).split())
+        words = "remembers only where the file is"
+        await until(pilot, lambda: words in " ".join(screen_text(app).split()))
         await pilot.press("enter")
         await until(pilot, lambda: "needs a file" in mistake(setup))
         setup.query_one("#file", Input).value = f'"{key}"'
@@ -380,3 +380,170 @@ async def test_names_from_google_are_only_text(make_app: Make, desk: Desk) -> No
         text = screen_text(app)
         assert "[@click=app.quit]" in text and "\x1b" not in text and "\u202e" not in text
         assert not any("quit" in a for a in actions_on_screen(app))
+
+
+# --- found by the third independent review
+
+
+async def test_a_late_list_of_accounts_keeps_the_choice(
+    make_app: Make, desk: Desk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    arrive = threading.Event()
+
+    def slow() -> list[gcloud.Account]:
+        arrive.wait(10)
+        return [gcloud.Account("ann@x.test", True)]
+
+    monkeypatch.setattr(gcloud, "accounts", slow)
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await ready(pilot)
+        await pilot.press("s")
+        await until(
+            pilot, lambda: isinstance(app.screen, Setup) and bool(app.screen.query("#ways"))
+        )
+        setup: Any = app.screen
+        ways = setup.query_one("#ways", Rows)
+        await until(pilot, lambda: bool(ways.items))
+        ways.cursor = next(
+            i for i, r in enumerate(ways.items) if getattr(r, "way", "") is Way.KEY_FILE
+        )
+        arrive.set()
+        await until(pilot, lambda: "ann@x.test" in screen_text(app))
+        assert ways.current.way is Way.KEY_FILE
+
+
+async def test_cancelling_an_edit_keeps_the_old_sign_in(make_app: Make, desk: Desk) -> None:
+    saved = ConnectionFile().save(replace(SHOP, sign_in=Way.BROWSER, account="ann@x.test"))
+    saved.folder.mkdir(parents=True)
+    old = saved.folder / gcloud.ADC_FILE
+    old.write_text("old", encoding="utf-8")
+    desk.problem = RefreshError("too old")
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await ready(pilot)
+        app._set_up(saved)
+        await until(
+            pilot, lambda: isinstance(app.screen, Setup) and bool(app.screen.query("#ways"))
+        )
+        setup: Any = app.screen
+        await until(pilot, lambda: "ann@x.test" in screen_text(app))
+        await pilot.press("enter")
+        await until(pilot, lambda: "expired" in mistake(setup))
+        desk.problem = None
+        await pilot.press("enter")
+        await step(setup, pilot, 1)
+        new = setup.draft.folder
+        assert new != saved.folder and new.exists()
+        await pilot.click("#cancel")
+        await until(pilot, lambda: not new.exists())
+    assert old.read_text(encoding="utf-8") == "old"
+    assert ConnectionFile().read() == [saved]
+
+
+async def test_the_payer_belongs_to_the_chosen_organization(make_app: Make, desk: Desk) -> None:
+    desk.pays = ""
+    desk.cloud.parents = {
+        "organizations/9": "",
+        "projects/1": "organizations/9",
+        **desk.cloud.parents,
+    }
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        setup = await open_setup(app, pilot)
+        await pilot.press("enter")
+        await step(setup, pilot, 1)
+        setup.query_one("#scope", Input).value = ORG
+        await pilot.press("enter")
+        await step(setup, pilot, 2)
+    assert setup.draft.pays == "id-501"
+
+
+async def test_a_scan_of_unknown_origin_needs_a_new_sign_in(make_app: Make, desk: Desk) -> None:
+    ConnectionFile().save(SHOP)
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await ready(pilot)
+        app.start_scan(replace(SHOP.options(), connection="deleted since", label="Client A"))
+        app.stop_scan()
+        await until(pilot, lambda: isinstance(app.screen, Stopped))
+        await pilot.pause()
+        await pilot.click("#later")
+        await pilot.pause()
+        await pilot.press("s")
+        await until(pilot, lambda: isinstance(app.screen, Connections))
+        await pilot.press("enter")
+        await until(pilot, lambda: isinstance(app.screen, Setup))
+        assert app.screen.draft.scope == ORG and not app.screen.draft.label  # type: ignore[attr-defined]
+
+
+async def test_a_broken_file_does_not_end_the_interface(make_app: Make, desk: Desk) -> None:
+    file = ConnectionFile()
+    file.save(SHOP)
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await ready(pilot)
+        app.start_scan(SHOP.options())
+        file.path.write_text("connections: nonsense", encoding="utf-8")
+        app.stop_scan()
+        await until(pilot, lambda: isinstance(app.screen, Stopped))
+        await pilot.pause()
+        await pilot.click("#later")
+        await pilot.press("s")
+        await pilot.pause()
+        assert app.is_running and not isinstance(app.screen, Connections)
+
+
+async def test_a_click_only_chooses_a_connection(make_app: Make, desk: Desk) -> None:
+    ConnectionFile().save(SHOP)
+    ConnectionFile().save(replace(SHOP, name="Two"))
+    app = make_app()
+    async with app.run_test(size=(120, 40)) as pilot:
+        await ready(pilot)
+        await pilot.press("s")
+        await until(pilot, lambda: isinstance(app.screen, Connections))
+        await pilot.pause()
+        await pilot.click(Rows, offset=(4, 1))
+        await pilot.pause()
+        assert isinstance(app.screen, Connections)
+        assert app.screen.query_one(Rows).current.name == "Two"
+
+
+async def test_changing_the_way_ends_the_browser_sign_in(make_app: Make, desk: Desk) -> None:
+    saved = ConnectionFile().save(replace(SHOP, sign_in=Way.BROWSER))
+    saved.folder.mkdir(parents=True)
+    app = make_app()
+    async with app.run_test(size=(120, 45)) as pilot:
+        await ready(pilot)
+        app._set_up(saved)
+        await until(
+            pilot, lambda: isinstance(app.screen, Setup) and bool(app.screen.query("#ways"))
+        )
+        setup: Any = app.screen
+        await until(pilot, lambda: "ann@x.test" in screen_text(app))
+        ways = setup.query_one("#ways", Rows)
+        ways.cursor = next(i for i, r in enumerate(ways.items) if getattr(r, "account", ""))
+        for number in range(3):
+            await step(setup, pilot, number)
+            await pilot.press("ctrl+n")
+        await step(setup, pilot, 3)
+        await pilot.click("#save")
+        await until(pilot, lambda: not saved.folder.exists())
+    [now] = ConnectionFile().read()
+    assert now.sign_in is Way.GCLOUD
+
+
+def test_a_crash_shows_no_values(make_app: Make) -> None:
+    app = make_app()
+    secret = "-".join(["hunter2", "in", "memory"])
+    try:
+        raise RuntimeError(secret[:3])
+    except RuntimeError:
+        app._close_messages_no_wait = lambda: None  # type: ignore[method-assign]
+        app._fatal_error()
+    with app.console.capture() as shown:
+        for part in app._exit_renderables:
+            app.console.print(part)
+    assert secret not in shown.get() and "RuntimeError" in shown.get()

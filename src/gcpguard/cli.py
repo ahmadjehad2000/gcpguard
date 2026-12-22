@@ -9,7 +9,7 @@ from contextlib import suppress
 from datetime import timedelta
 from io import TextIOWrapper
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, NoReturn
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
 
@@ -121,6 +121,8 @@ class _Progress:
             typer.echo(f"Scan {text}. Stop with Ctrl+C at any time, nothing is lost.", err=True)
         elif kind == "prowler":
             typer.echo(f"  Prowler checks {text}. This can take a while.", err=True)
+        elif kind == "sign-in":
+            typer.echo(f"  {clean(text)}", err=True)
         elif kind == "judge":
             typer.echo("  Judging what was read", err=True)
         elif kind in ("wait", "reroute", "failed", "blocked", "split"):
@@ -197,10 +199,17 @@ def scan(
 
             from gcpguard.connections import ConnectionFile
 
-            if scope or impersonate or key_file:
+            if scope or impersonate or key_file or allow_key_file:
                 raise ValueError("--connection already says what to scan and how to sign in")
             saved = ConnectionFile().find(connection).options()
-            return _run(replace(saved, resume=name, export=not no_export))
+            given = {
+                "max_minutes": max_minutes, "own_domains": tuple(own_domain or ()), "out": out,
+                "rules": rules, "exceptions": exceptions, "label": label, "logo": logo,
+            }  # fmt: skip
+            changes: dict[str, Any] = {key: value for key, value in given.items() if value}
+            if no_prowler:
+                changes["prowler"] = False
+            return _run(replace(saved, resume=name, export=not no_export, **changes))
         if not name and not scope:
             raise ValueError("give a --scope, for example --scope organizations/123456789")
         options = Options(
@@ -451,11 +460,10 @@ def doctor(
     allow_key_file: AllowKey = False,
 ) -> None:
     """Say what is missing for a complete scan, and the exact command that grants it."""
-    import shutil
-
     from gcpguard.app import Options, connect
     from gcpguard.checks.engine import load_checks, types_to_read
     from gcpguard.doctor import Diagnosis, diagnose
+    from gcpguard.procs import find_program
     from gcpguard.scan.readiness import Readiness, readiness
     from gcpguard.scan.session import resolve_scope
 
@@ -495,7 +503,7 @@ def doctor(
     typer.echo(
         "\nReading group members also needs a Groups Reader role in the Google Admin console."
     )
-    if shutil.which("uv") is None:
+    if not find_program("uv"):
         typer.echo("Prowler needs uv, which was not found. Without it, use --no-prowler.")
     raise typer.Exit(0 if found.healthy else 2)
 

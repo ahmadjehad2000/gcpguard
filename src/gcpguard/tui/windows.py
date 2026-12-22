@@ -150,6 +150,7 @@ class Unfinished:
     scan_id: str
     scope: str
     connection: Connection | None
+    signed_in: str = ""
 
 
 class Connections(Window):
@@ -168,7 +169,7 @@ class Connections(Window):
     def compose(self) -> ComposeResult:
         with Vertical(classes="box"):
             yield Say((("Scan", "bold"),), ())
-            yield Rows(self._draw)
+            yield Rows(self._draw, click_opens=False)
             yield Say(id="mistake")
             with Horizontal(classes="buttons"):
                 yield Button("Start", id="start")
@@ -179,7 +180,8 @@ class Connections(Window):
 
     def _draw(self, item: Connection | Unfinished, width: int) -> Line:
         if isinstance(item, Unfinished):
-            return (("continue ", "focus"), item.scan_id, (f"  {item.scope}", "quiet"))
+            who = f", {item.signed_in}" if item.signed_in else ""
+            return (("continue ", "focus"), item.scan_id, (f"  {item.scope}{who}", "quiet"))
         return (item.name, (f"  {item.scope}, {WORDS[item.sign_in]}", "quiet"))
 
     def on_mount(self) -> None:

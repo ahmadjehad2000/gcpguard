@@ -4,6 +4,9 @@ from collections.abc import Iterable
 from dataclasses import replace
 from typing import Any, ClassVar
 
+import rich
+from rich.segment import Segments
+from rich.traceback import Traceback
 from textual import on, work
 from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding, BindingType
@@ -147,6 +150,20 @@ class GcpguardApp(App[int]):
             self.load_scan()
         elif not config_file("connections.yaml").exists():
             self.call_after_refresh(self._set_up, None)
+        self.run_worker(self._end_forgotten_sign_ins, thread=True, exit_on_error=False)
+
+    @staticmethod
+    def _end_forgotten_sign_ins() -> None:
+        """After a crash, a browser sign-in can be left that no connection uses."""
+        for folder in ConnectionFile().forgotten_sign_ins():
+            gcloud.logout(folder)
+
+    def _fatal_error(self) -> None:
+        """Like Textual's own, but without the values of variables, which could be secrets."""
+        self.bell()
+        trace = Traceback(show_locals=False, width=None, suppress=[rich])
+        self._exit_renderables.append(Segments(self.console.render(trace, self.console.options)))
+        self._close_messages_no_wait()
 
     # --- the report
 
@@ -328,11 +345,17 @@ class GcpguardApp(App[int]):
 
     # --- scanning
 
-    def action_scan(self) -> None:
+    def _connections(self) -> list[Connection] | None:
+        """The saved ones, or None and a message when the file has a mistake."""
         try:
-            known = ConnectionFile().read()
-        except FileMistake as error:
+            return ConnectionFile().read()
+        except (FileMistake, OSError) as error:
             self.say(str(error), bad=True)
+            return None
+
+    def action_scan(self) -> None:
+        known = self._connections()
+        if known is None:
             return
         unfinished = self._unfinished(known)
         if not known and unfinished is None:
@@ -347,12 +370,16 @@ class GcpguardApp(App[int]):
             return None
         with Snapshot.open(newest.path, read_only=True) as snapshot:
             name = snapshot.get_meta("connection")
+            who = snapshot.get_meta("signed_in")
         used = next((one for one in known if one.name == name), None)
-        return Unfinished(newest.id, newest.scope, used)
+        return Unfinished(newest.id, newest.scope, used, who)
 
-    def _set_up(self, connection: Connection | None) -> None:
+    def _set_up(self, connection: Connection | None, resume: Unfinished | None = None) -> None:
         first = self.options
-        if not first.scope and self.report:
+        if resume is not None:
+            # Nobody knows any more how this scan was signed in. Never guess it from another one.
+            first = Options(scope=resume.scope, prowler=False)
+        elif not first.scope and self.report:
             first = replace(first, scope=self.report.scope)
 
         def done(answer: tuple[Connection, bool] | None) -> None:
@@ -360,7 +387,8 @@ class GcpguardApp(App[int]):
                 return
             saved, start = answer
             if start:
-                self.start_scan(saved.options())
+                name = resume.scan_id if resume else ""
+                self.start_scan(replace(saved.options(), resume=name))
             else:
                 self.say(f"Saved {saved.name}. Press s to scan.")
 
@@ -373,7 +401,10 @@ class GcpguardApp(App[int]):
         if what == "new":
             self._set_up(None)
         elif isinstance(item, Unfinished):
-            base = item.connection.options() if item.connection else self.options
+            if item.connection is None:
+                self._set_up(None, item)
+                return
+            base = item.connection.options()
             self.start_scan(replace(base, scope=item.scope, resume=item.scan_id))
         elif what == "start":
             self.start_scan(item.options())
@@ -385,7 +416,11 @@ class GcpguardApp(App[int]):
             else:
                 self.say(f"{item.name} is signed in again.")
         elif what == "delete":
-            ConnectionFile().delete(item)
+            try:
+                ConnectionFile().delete(item)
+            except (FileMistake, OSError) as error:
+                self.say(str(error), bad=True)
+                return
             self.say(f"Deleted {item.name}")
             if item.folder.exists():
                 self.run_worker(lambda: gcloud.logout(item.folder), thread=True)
@@ -393,7 +428,7 @@ class GcpguardApp(App[int]):
     def _go_on_later(self, finished: Finished) -> None:
         """A scan stopped. Offer to continue it here."""
         expired = finished.outcome is Outcome.SIGN_IN_EXPIRED
-        known = {one.name: one for one in ConnectionFile().read()}
+        known = {one.name: one for one in self._connections() or []}
         used = known.get(self.options.connection)
         ways = (Way.GCLOUD, Way.BROWSER, Way.OAUTH_APP)
 

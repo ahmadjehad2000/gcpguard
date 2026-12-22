@@ -225,3 +225,13 @@ def test_a_saved_connection_brings_everything(desk: Desk) -> None:
     assert str(desk.out) in text
     assert "already says" in desk("scan", "--connection", "Shop", "--scope", ORG, code=3)
     assert "Known: Shop" in desk("scan", "--connection", "Shpo", code=3)
+
+
+def test_options_beside_a_connection_count(desk: Desk) -> None:
+    from gcpguard.connections import Connection, ConnectionFile
+
+    ConnectionFile().save(Connection("Shop", ORG, prowler=True, label="Old", out=desk.out))
+    text = desk("scan", "--connection", "Shop", "--no-prowler", "--label", "New", code=1)
+    folder = Path(re.search(r"Report saved: (.+)", text)[1])  # type: ignore[index]
+    page = (folder / "report.html").read_text(encoding="utf-8")
+    assert "New" in page and "--no-prowler was given" in page

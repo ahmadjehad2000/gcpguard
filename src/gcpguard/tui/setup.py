@@ -152,6 +152,9 @@ class Setup(Screen[tuple[Connection, bool] | None]):
         self._scope_title = ""
         self._busy = False
         self._refused = False  # the last sign-in did not work, so the next one starts afresh
+        self._old_id = "" if self._is_new else self.draft.id
+        self._shown: Any = None  # the row that was chosen for the person at the start
+        self._told: Path | None = None  # the file whose addresses were shown
 
     # --- the screen
 
@@ -164,7 +167,7 @@ class Setup(Screen[tuple[Connection, bool] | None]):
                     (("How do you want to sign in?", "bold"),),
                     (("gcpguard only reads, and it never sees a password.", "quiet"),),
                 )
-                yield Rows(self._draw_choice, id="ways")
+                yield Rows(self._draw_choice, id="ways", click_opens=False)
                 with Horizontal(classes="field hidden", id="file-field"):
                     yield Say(("File",))
                     yield Input(str(draft.file or ""), id="file", placeholder="path to the file")
@@ -193,7 +196,12 @@ class Setup(Screen[tuple[Connection, bool] | None]):
                     ),
                 )
                 yield Input(draft.scope, id="scope", placeholder="search or type a scope")
-                yield Rows(self._draw_place, id="places", empty="Looking for your projects ...")
+                yield Rows(
+                    self._draw_place,
+                    id="places",
+                    click_opens=False,
+                    empty="Looking for your projects ...",
+                )
             with Vertical(id="step2", classes="step"):
                 yield Say(id="answer")
                 yield Rows(self._draw_kind, id="kinds", empty="Nothing is missing.")
@@ -281,7 +289,7 @@ class Setup(Screen[tuple[Connection, bool] | None]):
                 self._give_up()
 
     def _give_up(self) -> None:
-        if self._is_new and self.draft.folder.exists():
+        if self.draft.id != self._old_id and self.draft.folder.exists():
             # Nobody will use this sign-in again, so it must not stay behind.
             self.app.run_worker(lambda: gcloud.logout(self.draft.folder), thread=True)
         self.dismiss(None)
@@ -320,21 +328,27 @@ class Setup(Screen[tuple[Connection, bool] | None]):
         return gcloud.accounts()
 
     def _show_ways(self, accounts: list[gcloud.Account]) -> None:
+        ways = self.query_one("#ways", Rows)
+        chosen = ways.current
+        moved = chosen is not None and chosen != self._shown
         rows: list[Any] = []
         if accounts:
             rows += [Heading("Signed in to gcloud on this computer")]
             rows += [Choice(Way.GCLOUD, a.email) for a in accounts]
         rows += [Heading("Other ways")]
         rows += [Choice(w) for w in Way if w is not Way.GCLOUD]
-        ways = self.query_one("#ways", Rows)
         ways.show_items(rows)
         wanted = Choice(self.draft.sign_in, self.draft.account)
         if self._is_new and accounts:
             wanted = Choice(Way.GCLOUD, accounts[0].email)
+        if moved:  # the list came late, and the person has already chosen something
+            wanted = chosen
         for number, row in enumerate(rows):
             same = isinstance(row, Choice) and row.way is wanted.way
             if same and (row.account == wanted.account or row.way is not Way.GCLOUD):
                 ways.cursor = number
+        if not moved:
+            self._shown = ways.current
 
     def _draw_choice(self, item: Choice, width: int) -> Line:
         if item.way is Way.GCLOUD:
@@ -372,7 +386,11 @@ class Setup(Screen[tuple[Connection, bool] | None]):
             if way in NEEDS_FILE:
                 if file is None:
                     raise ValueError("This way to sign in needs a file.")
-                check_file(way, file)
+                notes = check_file(way, file)
+                if way is Way.WORKLOAD and notes and self._told != file:
+                    self._told = file
+                    self._say(f"{'. '.join(notes)}. Choose Next again to use it.", "unknown")
+                    return
             if way is Way.KEY_FILE and not accepted:
                 raise ValueError(f"{KEY_WARNING} Tick the box if you want to use it.")
         except ValueError as error:
@@ -386,6 +404,9 @@ class Setup(Screen[tuple[Connection, bool] | None]):
         if way in (Way.BROWSER, Way.OAUTH_APP):
             same = (before.sign_in, before.file) == (way, file) and not self._refused
             there = same and (self.draft.folder / gcloud.ADC_FILE).exists()
+            if not there and self.draft.id == self._old_id:
+                # The saved connection keeps its sign-in until the new one is saved.
+                self.draft = replace(self.draft, id=new_id())
             self._refused = False
             problem = "" if there else in_terminal(self.app, lambda: sign_in_again(self.draft))
             if problem:
@@ -450,11 +471,13 @@ class Setup(Screen[tuple[Connection, bool] | None]):
     def _check_access(self) -> tuple[Readiness, str]:
         draft = self.draft
         google, signed = controller.connect(draft.options())
-        below = [p for p in self._places if p.name.startswith("projects/")]
-        if not signed.quota_project and below:
-            # An organization has no quota of its own. One of its projects has to be named.
-            draft = replace(draft, pays=below[0].title)
-            google, _ = controller.connect(draft.options())
+        if not signed.quota_project:
+            # An organization has no quota of its own. One of its own projects has to be named.
+            titles = {p.name: p.title for p in self._places}
+            below = Visible(google).projects_below(draft.scope)
+            if below:
+                draft = replace(draft, pays=titles.get(below[0], ""))
+                google, _ = controller.connect(draft.options())
         types = types_to_read(load_checks().values())
         return readiness(google, resolve_scope(google, draft.scope), types), draft.pays
 
@@ -524,11 +547,20 @@ class Setup(Screen[tuple[Connection, bool] | None]):
         try:
             # The same reading as before a scan, so that a wrong file is found here.
             controller.read_settings(draft.options())
-            saved = ConnectionFile().save(draft)
+            saved = ConnectionFile().save(draft, instead_of=self._old_id)
         except (FileMistake, ValueError, OSError) as error:
             self._say(str(error))
             return
+        self._forget_unused(saved)
         self.dismiss((saved, start))
+
+    def _forget_unused(self, saved: Connection) -> None:
+        """End browser sign-ins that this connection does not use any more."""
+        in_use = saved.folder if saved.sign_in in (Way.BROWSER, Way.OAUTH_APP) else None
+        for name in {self._old_id, saved.id} - {""}:
+            folder = replace(saved, id=name).folder
+            if folder != in_use and folder.exists():
+                self.app.run_worker(lambda f=folder: gcloud.logout(f), thread=True)
 
     # --- answers from the background
 
@@ -536,13 +568,13 @@ class Setup(Screen[tuple[Connection, bool] | None]):
     def _worker(self, event: Worker.StateChanged) -> None:
         event.stop()
         group, state = event.worker.group, event.state
-        if state is WorkerState.ERROR:
+        if state in (WorkerState.ERROR, WorkerState.SUCCESS) and group != "accounts":
             self._go_on()
+        if state is WorkerState.ERROR:
             self._refused = group == "connect"
             if group != "accounts":  # without gcloud the other ways still work
                 self._say(self._words(event.worker.error))
         elif state is WorkerState.SUCCESS:
-            self._go_on()
             result: Any = event.worker.result
             if group == "accounts":
                 self._show_ways(result)

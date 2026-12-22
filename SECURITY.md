@@ -24,7 +24,8 @@ Nothing has been released yet. After the first release, the newest version gets 
 | Secrets in files | Removed in memory before saving. Values of environment variables, scripts and command lines are always removed, whether or not they look secret |
 | Hostile names | No markup is parsed in the terminal or the PDF. HTML is escaped, has no script and a strict content policy. CSV formulas are disarmed. Values in commands are quoted for bash and PowerShell |
 | Sign-ins | gcpguard sees no password. Tokens are never written, logged or put into arguments. A browser sign-in is kept in a private folder, apart from your own gcloud, and is revoked when you delete the connection |
-| Hostile sign-in files | Only the expected kind of file is accepted. Workload identity files that start a program, or that send tokens anywhere but to Google, are refused |
+| The wrong identity | Before a scan, Google is asked who is signed in. If gcloud answers for somebody else, the scan does not start. The report names the person in the token |
+| Hostile sign-in files | Only the expected kind of file is accepted. Workload identity files that start a program, or that send tokens anywhere but to Google, are refused. The address where such a file gets its first token is shown before it is used |
 | Other users of the computer | Files and folders belong to your user alone. On Windows inherited rights are removed |
 | Stolen reports | Every page says that the report is confidential. It shows how to take over the organization, so treat it like a password |
 | The supply chain | Locked dependencies, no release younger than 14 days, actions pinned by commit, an SBOM and signed builds for each release |

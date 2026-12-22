@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gcpguard.private import make_private_dir
-from gcpguard.procs import run
+from gcpguard.procs import find_program, run
 
 ADC_FILE = "application_default_credentials.json"
 _ACCOUNT = re.compile(r"^[\w.+'-]+@[\w.-]+$")
@@ -35,7 +35,7 @@ class Account:
 
 def find() -> str:
     """The full path of gcloud, or an empty text."""
-    if found := shutil.which("gcloud"):
+    if found := find_program("gcloud"):
         return found
     if sys.platform == "win32":
         for base in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"):
@@ -53,8 +53,13 @@ def _program() -> str:
     raise GcloudProblem("gcloud was not found. Install it from cloud.google.com/sdk/docs/install")
 
 
+def _plain_environment() -> dict[str, str]:
+    """Without settings that would make gcloud answer for somebody else than we ask for."""
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith("CLOUDSDK_AUTH_")}
+
+
 def _ask(*args: str) -> str:
-    env = {**os.environ, "CLOUDSDK_CORE_DISABLE_PROMPTS": "1"}
+    env = {**_plain_environment(), "CLOUDSDK_CORE_DISABLE_PROMPTS": "1"}
     done = run([_program(), *args], timeout=_SECONDS, env=env)
     if done.timed_out:
         raise GcloudProblem("gcloud did not answer in time")
@@ -99,7 +104,8 @@ def access_token(account: str) -> str:
 
 def _own(folder: Path) -> dict[str, str]:
     """An environment in which gcloud keeps everything in this folder."""
-    env = {k: v for k, v in os.environ.items() if k != "GOOGLE_APPLICATION_CREDENTIALS"}
+    env = _plain_environment()
+    env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
     return {**env, "CLOUDSDK_CONFIG": str(folder)}
 
 
@@ -130,7 +136,7 @@ def renew(account: str) -> None:
     if account and not _ACCOUNT.match(account):
         raise GcloudProblem(f"{account!r} is not an account name")
     more = [account, "--no-activate"] if account else []
-    if _in_this_terminal([_program(), "auth", "login", *more], dict(os.environ)) != 0:
+    if _in_this_terminal([_program(), "auth", "login", *more], _plain_environment()) != 0:
         raise GcloudProblem("the sign-in was not finished")
 
 

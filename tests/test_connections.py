@@ -58,7 +58,9 @@ def test_changing_keeps_the_id_and_the_place(file: ConnectionFile) -> None:
         ({"scope": "projects/a b"}, "scope"),
         ({"sign_in": Way.KEY_FILE}, "file"),
         ({"sign_in": Way.KEY_FILE, "file": Path("k.json")}, "confirmation"),
-        ({"max_minutes": 0.01}, "short"),
+        ({"max_minutes": 0.01}, "time limit"),
+        ({"max_minutes": float("nan")}, "time limit"),
+        ({"max_minutes": float("inf")}, "time limit"),
     ],
 )
 def test_what_cannot_work_is_not_saved(file: ConnectionFile, change: dict, words: str) -> None:
@@ -94,3 +96,16 @@ def test_mistakes_in_the_file_name_their_line(file: ConnectionFile, text: str, w
 def test_no_field_could_hold_a_secret() -> None:
     names = {f.name for f in fields(Connection)}
     assert not [n for n in names if any(w in n for w in ("token", "secret", "password", "private"))]
+
+
+def test_only_old_sign_ins_without_a_connection_are_forgotten(file: ConnectionFile) -> None:
+    import os
+    import time
+
+    used = file.save(replace(SHOP, sign_in=Way.BROWSER))
+    folders = [used.folder.with_name(name) for name in (used.id, "0000aaaa", "0000bbbb", "notes")]
+    for folder in folders:
+        folder.mkdir(parents=True)
+        if folder.name != "0000bbbb":  # this one is being made right now
+            os.utime(folder, (time.time() - 9000, time.time() - 9000))
+    assert file.forgotten_sign_ins() == [folders[1]]

@@ -266,6 +266,9 @@ def test_20_real_processes_killed_and_resumed(shard: int, tmp_path: Path) -> Non
                     child.kill()
                     kills += 1
                     break
+            # A killed child can live a moment longer. Closing the pipe under it would make its
+            # own print fail, and that would look like a failed read.
+            child.stdout.read()
             child.stdout.close()
             child.wait(60)
             if finished:
@@ -276,7 +279,7 @@ def test_20_real_processes_killed_and_resumed(shard: int, tmp_path: Path) -> Non
         with Snapshot.open(path) as snap:
             for kind in TYPES:
                 found, evidence = snap.assets(kind)
-                assert all(e.complete for e in evidence)
+                assert all(e.complete for e in evidence), [e.missing for e in evidence]
                 assert {a.name for a in found} == {
                     a["name"] for a in cloud.under("organizations/1", kind)
                 }

@@ -1,12 +1,13 @@
 """One scan from start to finish: what to read, in which order, and what is still missing."""
 
+import json
 import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from gcpguard.scan.direct import Known
-from gcpguard.scan.engine import Engine, Outcome
+from gcpguard.scan.engine import WALLS, Engine, Outcome
 from gcpguard.scan.google import Caller
 from gcpguard.scan.hierarchy import (
     ANCESTRY,
@@ -157,13 +158,15 @@ async def scan(
     scope = snapshot.get_meta("scope")
     tree = Hierarchy(snapshot)
     known = Known(google)
+    known.walls.update((kind, node) for kind, node in json.loads(snapshot.get_meta(WALLS) or "[]"))
     routes = all_routes(google, known)
     expand = Expander(snapshot, tree)
     # The hierarchy comes first, because splitting a scope needs to know what is below it.
     for units in (first_units(scope), main_units(scope, types)):
         snapshot.add_units(units)
         known.learn(tree.projects())
-        engine = Engine(snapshot, routes, split=tree.split, expand=expand, **engine_options)
+        engine = Engine(snapshot, routes, split=tree.split, expand=expand, walls=known.walls,
+                        **engine_options)  # fmt: skip
         if control is not None:
             control.attach(engine)
         outcome = await engine.run()

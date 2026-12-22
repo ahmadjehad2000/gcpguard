@@ -167,6 +167,7 @@ def test_details_are_read_when_the_list_is_short_and_deleted_items_are_skipped()
             ("projects.get", P): {"projectId": "p"},
             ("datasets.list", "p"): {"datasets": refs},
             ("datasets.get", "p"): [{"access": [{"role": "OWNER"}]}, http(404)],
+            ("projects.testIamPermissions", P): {"permissions": ["bigquery.datasets.get"]},
         }
     )
     found, _ = read(google, "bigquery.googleapis.com/Dataset")

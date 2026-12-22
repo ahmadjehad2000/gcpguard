@@ -37,7 +37,7 @@ The routes are always tried in this order: Asset Inventory for the whole scope, 
 
 A service that is switched off in a project gets a state of its own, `off`. Its checks are NOT_APPLICABLE with a note. Any other check that needs its data stays UNKNOWN, because leftovers were not seen.
 
-When the folders of an organization may not be listed, `scan/discover.py` searches for visible projects and asks for their ancestry. Folders that nobody may open are part of the tree, so that their unread settings count as gaps.
+When the folders of an organization may not be listed, `scan/discover.py` searches for visible projects and asks for their ancestry. A saved position in a list of parents carries a fingerprint of that list. If something appeared or vanished since the stop, the unit starts again. Folders that nobody may open are part of the tree, so that their unread settings count as gaps.
 
 At most half of the published quota of Asset Inventory is used, with 4 units at a time. Services that must be asked location by location are asked for 8 locations at once.
 

@@ -102,7 +102,8 @@ class GoogleCaller:
     def call(self, api: str, method: str, **params: Any) -> dict[str, Any]:
         """gcp_place asks the service in one region. gcp_payer names who pays for the quota."""
         place = str(params.pop("gcp_place", ""))
-        payer = str(params.pop("gcp_payer", "")) or self._quota_project
+        named = str(params.pop("gcp_payer", ""))
+        payer = named or self._quota_project  # another thread may change it during this call
         self.check(api, method)
         node = self._service(api, place)
         *parents, name = method.split(".")
@@ -116,7 +117,7 @@ class GoogleCaller:
             # No retries here: the engine owns waiting, and must see every error.
             answer: dict[str, Any] = request.execute(num_retries=0)
         except HttpError as error:
-            if payer != self._quota_project or b"USER_PROJECT_DENIED" not in error.content:
+            if named or not payer or b"USER_PROJECT_DENIED" not in error.content:
                 raise
             # This account may not use the project's quota. Google can still answer without it.
             self._quota_project = ""

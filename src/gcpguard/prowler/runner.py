@@ -3,7 +3,6 @@
 import json
 import os
 import re
-import shutil
 import tempfile
 import threading
 from collections.abc import Callable, Sequence
@@ -13,12 +12,12 @@ from typing import Any
 from google.auth.exceptions import GoogleAuthError
 
 from gcpguard.private import make_private_dir
-from gcpguard.procs import run
+from gcpguard.procs import find_program, run
 from gcpguard.store import FINAL, Asset, Snapshot, Unit, UnitState
 
 VERSION = "5.55.0"
 COMMAND = [
-    shutil.which("uv") or "uv",
+    find_program("uv") or "uv-was-not-found",
     "tool", "run", "--python", "3.12", "--from", f"prowler=={VERSION}", "prowler",
 ]  # fmt: skip
 BATCH = 20

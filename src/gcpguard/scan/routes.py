@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from gcpguard.identity.permissions import RELEVANT
-from gcpguard.scan.direct import DirectRoute, Known, gaps_in, say_gaps
+from gcpguard.scan.direct import DirectRoute, Known, fingerprint, gaps_in, say_gaps
 from gcpguard.scan.discover import SearchRoute
 from gcpguard.scan.errors import ErrorKind, classify
 from gcpguard.scan.google import Caller
@@ -21,7 +21,7 @@ from gcpguard.scan.table import (
     RESOURCE,
     V3,
 )
-from gcpguard.scan.units import NotHere, Page, Route
+from gcpguard.scan.units import ListChanged, NotHere, Page, Route
 from gcpguard.store import Asset, Unit
 
 MEMBERS, PREDEFINED, ORGANIZATION = "MEMBERS", "PREDEFINED", "ORGANIZATION"
@@ -84,7 +84,7 @@ class ProjectIamRoute:
 
     def __init__(self, google: Caller, known: Known | None = None) -> None:
         self._google = google
-        known = known or Known(google)
+        self._known = known = known or Known(google)
         self._readers = [(grants, DirectRoute(google, grants.listing, known)) for grants in GRANTS]
         self._lists: dict[str, tuple[list[tuple[str, int, str, str]], str]] = {}
         self._helpers: ThreadPoolExecutor | None = None
@@ -106,6 +106,10 @@ class ProjectIamRoute:
         gaps: list[str] = []
         for number, (grants, reader) in enumerate(self._readers):
             unit = Unit(grants.listing.data_type, RESOURCE, project)
+            wall = (unit.data_type, project)
+            if wall in self._known.walls:
+                gaps.append(f"policies of {grants.words} (blocked by a security policy)")
+                continue
             token, seen = "", {""}
             while True:
                 try:
@@ -113,6 +117,8 @@ class ProjectIamRoute:
                 except NotHere:
                     break  # the service is off, so there is no policy to read
                 except Exception as error:
+                    if classify(error).kind is ErrorKind.POLICY_BLOCK:
+                        self._known.walls.add(wall)
                     self._refused(error)
                     gaps.append(f"policies of {grants.words} ({classify(error)})")
                     break
@@ -140,9 +146,14 @@ class ProjectIamRoute:
             name = f"//cloudresourcemanager.googleapis.com/{unit.scope}"
             places, gap = self._places(unit.scope)
             found = (Asset(name, PROJECT, unit.scope, (unit.scope,), policy),)
-            return Page(found, places[0][0] if places else "", gap)
+            now = fingerprint([place[0] for place in places])
+            return Page(found, f"{now}|{places[0][0]}" if places else "", gap)
         places, gap = self._places(unit.scope)
-        left = [place for place in places if place[0] >= token]
+        now = fingerprint([place[0] for place in places])
+        before, _, here = token.partition("|")
+        if before != now:
+            raise ListChanged
+        left = [place for place in places if place[0] >= here]
         batch, following = left[: self.AT_ONCE], left[self.AT_ONCE : self.AT_ONCE + 1]
         assets, gaps = [], [gap]
         for (_, number, name, resource), policy in zip(batch, self._several(batch), strict=True):
@@ -155,7 +166,7 @@ class ProjectIamRoute:
                 kind = GRANTS[number].listing.data_type
                 assets.append(Asset(name, kind, unit.scope, (unit.scope,), policy))
         text = "; ".join(g for g in gaps if g)
-        return Page(tuple(assets), following[0][0] if following else "", text)
+        return Page(tuple(assets), f"{now}|{following[0][0]}" if following else "", text)
 
     def _several(self, batch: Sequence[tuple[str, int, str, str]]) -> list[Any]:
         def one(place: tuple[str, int, str, str]) -> dict[str, Any] | Exception:

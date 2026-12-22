@@ -39,8 +39,11 @@ def services(project: str, *names: str) -> dict[tuple[str, str], Any]:
 
 
 def test_asset_inventory_needs_nothing_else() -> None:
-    found = readiness(Rights({"projects/3": {*INVENTORY}}, {}), "projects/3", TYPES)
+    held = {"projects/3": {*INVENTORY}}
+    found = readiness(Rights(held, {("assets.list", "projects/3"): {}}), "projects/3", TYPES)
     assert found.inventory and not found.refused and "Everything" in found.sentence
+    off = {("assets.list", "projects/3"): http(403, "SERVICE_DISABLED")}
+    assert not readiness(Rights(held, off), "projects/3", TYPES).inventory
 
 
 def test_a_project_without_inventory_is_counted_kind_by_kind() -> None:

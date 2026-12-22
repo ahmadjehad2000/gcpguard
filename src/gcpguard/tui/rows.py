@@ -59,9 +59,11 @@ class Rows(ScrollView, can_focus=True):
         pass
 
     def __init__(
-        self, draw: Callable[[Any, int], Line], *, empty: str = "", id: str | None = None
-    ) -> None:
+        self, draw: Callable[[Any, int], Line], *, empty: str = "", id: str | None = None,
+        click_opens: bool = True,
+    ) -> None:  # fmt: skip
         super().__init__(id=id)
+        self._click_opens = click_opens  # otherwise a click only moves to the row
         self._draw, self._empty = draw, empty
         self._items: Sequence[Any] = ()
 
@@ -167,4 +169,5 @@ class Rows(ScrollView, can_focus=True):
         index = event.y + self.scroll_offset.y
         if 0 <= index < len(self._items) and not isinstance(self._items[index], Heading):
             self.cursor = index
-            self.action_choose()
+            if self._click_opens or event.chain == 2:
+                self.action_choose()

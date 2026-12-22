@@ -129,6 +129,10 @@ class Hierarchy:
             parts += [
                 Unit(unit.data_type, unit.content, name) for name in self._children(kind, scope)
             ]
-        if unit.data_type in ABOVE_PROJECTS:
+        # Custom roles cannot live in a folder, and services are switched on in projects only.
+        nothing_here = unit.content == "NAMES" or (
+            unit.data_type == "iam.googleapis.com/Role" and scope.startswith("folders/")
+        )
+        if unit.data_type in ABOVE_PROJECTS and not nothing_here:
             parts.append(Unit(unit.data_type, unit.content, self_scope(scope)))
         return Split(tuple(parts), "; ".join(gaps))

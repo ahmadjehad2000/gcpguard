@@ -1,6 +1,7 @@
 """Read every unit, whatever goes wrong, and never pretend that something was read."""
 
 import asyncio
+import json
 import logging
 import random
 from collections import deque
@@ -17,7 +18,7 @@ from gcpguard.scan.limiter import (
     Limiter,
     RealClock,
 )
-from gcpguard.scan.units import NotHere, Page, Route, Split
+from gcpguard.scan.units import ListChanged, NotHere, Page, Route, Split
 from gcpguard.store import FINAL, Snapshot, TokenRepeated, Unit, UnitState
 
 log = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 6
 MAX_RATE_LIMITS = 12
 RESUME = "run gcpguard scan --resume"
+WALLS = "blocked by a security policy"  # where the snapshot keeps them
 HOW_TO_CLEAR = {
     ErrorKind.TEMPORARY: f"Google's service was failing; {RESUME} later",
     ErrorKind.RATE_LIMIT: f"the quota was used up; {RESUME} later",
@@ -77,6 +79,7 @@ class Engine:
         limiter: Limiter | None = None,
         call: Callable[..., Awaitable[Any]] = in_thread,
         rng: random.Random | None = None,
+        walls: set[tuple[str, str]] | None = None,
     ) -> None:
         self._snap = snapshot
         self._routes = routes
@@ -93,6 +96,9 @@ class Engine:
         self._refused: dict[tuple[str, ...], Failure] = {}
         self._restarted: set[str] = set()
         self._known: set[str] = set()
+        # Data type and scope that a security policy closed. Shared with the routes, because one
+        # route may need a list that another unit was refused.
+        self._walls = walls if walls is not None else set()
 
     # --- control
 
@@ -166,6 +172,10 @@ class Engine:
                 self._queue.extend(fresh)
 
     async def _read_by_any_route(self, unit: Unit) -> None:
+        if (unit.data_type, unit.scope) in self._walls:
+            wall = Failure(ErrorKind.POLICY_BLOCK, "seen while reading something else")
+            self._fail(unit, UnitState.BLOCKED, wall)
+            return
         routes = [route for route in self._routes if route.accepts(unit)]
         current = self._snap.route(unit)
         start = next((i for i, route in enumerate(routes) if route.name == current), 0)
@@ -210,9 +220,17 @@ class Engine:
             token = self._snap.position(unit)
             try:
                 page = await self._fetch(unit, route, token)
+            except ListChanged:
+                self._snap.restart(unit)
+                self._snap.log(unit.id, "restart", "something appeared or vanished since the stop")
+                self._snap.begin(unit, route=route.name, read_time=moment)
+                continue
             except _Unreadable as error:
                 failure = error.failure
                 if failure.kind is ErrorKind.POLICY_BLOCK:
+                    self._walls.add((unit.data_type, unit.scope))
+                    # Saved first: after a kill, nobody may forget the wall.
+                    self._snap.set_meta(WALLS, json.dumps(sorted(self._walls)))
                     self._fail(unit, UnitState.BLOCKED, failure)
                     return
                 if failure.invalid_argument and token and unit.id not in self._restarted:
@@ -261,7 +279,7 @@ class Engine:
             self._check()
             try:
                 page: Page = await self._call(route.fetch, unit, token, self._snap.read_time(unit))
-            except NotHere:
+            except (NotHere, ListChanged):
                 raise
             except Exception as error:
                 failure = classify(error)

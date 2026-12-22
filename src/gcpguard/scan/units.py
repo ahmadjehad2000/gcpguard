@@ -25,6 +25,10 @@ class NotHere(Exception):
         self.how_to_clear = how_to_clear
 
 
+class ListChanged(Exception):
+    """What a saved position points into is not the same any more. Start this unit again."""
+
+
 class Route(Protocol):
     """One way to read a unit. It may only read, and always with the scanner's own identity."""
 
