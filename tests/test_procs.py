@@ -30,7 +30,8 @@ def family(tmp_path: Path, then: str) -> tuple[list[str], Path]:
         textwrap.dedent(f"""
         import pathlib, subprocess, sys, time
         subprocess.Popen([sys.executable, {str(beat)!r}, {str(heart)!r}])
-        while not pathlib.Path({str(heart)!r}).exists():
+        heart = pathlib.Path({str(heart)!r})
+        while not (heart.exists() and heart.stat().st_size):
             time.sleep(0.02)
         print("started", flush=True)
         {then}

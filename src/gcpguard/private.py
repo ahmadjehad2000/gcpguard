@@ -1,7 +1,6 @@
 """Files and folders that only the current user can read."""
 
 import contextlib
-import csv
 import os
 import sys
 from functools import cache
@@ -9,13 +8,11 @@ from pathlib import Path
 from types import TracebackType
 from typing import IO, Self
 
-from gcpguard.procs import run
-
 
 def make_private_dir(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     if sys.platform == "win32":
-        _only_me(path, "(OI)(CI)F")
+        _only_me(path, folder=True)
     else:
         path.chmod(0o700)
 
@@ -25,37 +22,87 @@ def make_private_file(path: Path) -> None:
     with contextlib.suppress(FileExistsError):
         os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     if sys.platform == "win32":
-        _only_me(path, "F")
+        _only_me(path, folder=False)
     else:
         path.chmod(0o600)
 
 
-def _system32(name: str) -> str:
-    return str(Path(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", name))
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
 
-
-@cache
-def _my_sid() -> str:
-    done = run([_system32("whoami.exe"), "/user", "/fo", "csv", "/nh"], timeout=20)
-    sid = next(csv.reader([done.stdout.strip()]))[-1]
-    if not sid.startswith("S-1-"):
-        raise OSError("Windows did not report the current user's identifier")
-    return sid
-
-
-def _only_me(path: Path, rights: str) -> None:
-    done = run(
-        [
-            _system32("icacls.exe"),
-            str(path),
-            "/inheritance:r",
-            "/grant:r",
-            f"*{_my_sid()}:{rights}",
-        ],
-        timeout=30,
+    _TOKEN_QUERY, _TOKEN_USER = 0x8, 1
+    _DACL, _PROTECTED_DACL = 0x4, 0x80000000
+    _advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    _kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    _kernel.LocalFree.argtypes = (ctypes.c_void_p,)
+    _advapi.OpenProcessToken.argtypes = (
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
     )
-    if done.returncode != 0:
-        raise PermissionError(f"could not make {path} private")
+    _advapi.GetTokenInformation.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    )
+    _advapi.ConvertSidToStringSidW.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))
+    _advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_void_p,
+    )
+    _advapi.SetFileSecurityW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p)
+
+    def _done(ok: int) -> None:
+        if not ok:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    @cache
+    def _my_sid() -> str:
+        """The identifier of the user who runs this process."""
+        token, size = wintypes.HANDLE(), wintypes.DWORD()
+        _done(
+            _advapi.OpenProcessToken(_kernel.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token))
+        )
+        try:
+            _advapi.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))
+            data = ctypes.create_string_buffer(size.value)
+            _done(_advapi.GetTokenInformation(token, _TOKEN_USER, data, size, ctypes.byref(size)))
+        finally:
+            _kernel.CloseHandle(token)
+        text = ctypes.c_void_p()
+        # The answer starts with a pointer to the identifier.
+        sid = ctypes.cast(data, ctypes.POINTER(ctypes.c_void_p))[0]
+        _done(_advapi.ConvertSidToStringSidW(sid, ctypes.byref(text)))
+        try:
+            return ctypes.wstring_at(text.value or 0)
+        finally:
+            _kernel.LocalFree(text)
+
+    def _only_me(path: Path, *, folder: bool) -> None:
+        """Replace all rights by one entry for this user, and stop inheriting any others.
+
+        This asks Windows directly. The command icacls behaves differently between versions.
+        """
+        inherit = "OICI" if folder else ""
+        rights = f"D:P(A;{inherit};FA;;;{_my_sid()})"
+        descriptor = ctypes.c_void_p()
+        _done(
+            _advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                rights, 1, ctypes.byref(descriptor), None
+            )
+        )
+        try:
+            wanted = _DACL | _PROTECTED_DACL
+            _done(_advapi.SetFileSecurityW(str(path), wanted, descriptor))
+        finally:
+            _kernel.LocalFree(descriptor)
 
 
 class FileLock:
