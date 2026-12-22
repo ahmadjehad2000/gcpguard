@@ -330,8 +330,10 @@ class _Graph:
 
     # --- search
 
-    def best_path(self, origin: str, max_steps: int, *, unsure: bool) -> Path | None:
-        owned = self.owns(origin)
+    def best_path(self, origin: str, max_steps: int, *, unsure: bool, to: str = "") -> Path | None:
+        """The highest goal in the fewest steps, or the shortest way to one given node."""
+        owned = set() if to else self.owns(origin)
+        wanted = self.identity.chain(to) if to else []
         found: tuple[tuple[tuple[int, int], int], Path] | None = None
         level: dict[_State, tuple[Step, ...]] = {_State(origin): ()}
         seen = set(level)
@@ -341,6 +343,10 @@ class _Graph:
                     continue
                 for goal in self.goals(state.who):
                     if goal.doubt and not unsure:
+                        continue
+                    if to and not (
+                        goal.node in wanted and goal.kind in (_kind(to), _kind(goal.node))
+                    ):
                         continue
                     if self._is_owned(goal, owned):
                         continue
@@ -386,6 +392,26 @@ _HOW = {
 
 def _condition(grant: Grant) -> str:
     return f"{grant}, but only under a condition: {grant.condition}" if grant.condition else ""
+
+
+class PathFinder:
+    """Asks about one identity and one node."""
+
+    def __init__(self, identity: Identity) -> None:
+        self._graph = _Graph(identity)
+
+    def to(self, who: str, node: str, max_steps: int = MAX_STEPS) -> Path | None:
+        return self._graph.best_path(who, max_steps, unsure=False, to=node) or (
+            self._graph.best_path(who, max_steps, unsure=True, to=node)
+        )
+
+
+def tell(path: Path) -> str:
+    """One sentence for a path."""
+    steps = "; then ".join(f"{step.actor} {step.text}" for step in path.steps)
+    count = len(path.steps)
+    words = "1 step" if count == 1 else f"{count} steps"
+    return f"{path.origin} can take over {path.what} in {words}: {steps}"
 
 
 def _origins(identity: Identity) -> list[str]:

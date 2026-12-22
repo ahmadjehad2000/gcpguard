@@ -163,6 +163,7 @@ def _result(
         severity=_LEVELS.get(str(data["severity"]), Severity.LOW),
         source=Source.PROWLER,
         detail=detail,
+        values=(("advice", str(data.get("advice", ""))), ("title", str(data.get("title", "")))),
     )  # fmt: skip
     if other:
         from dataclasses import replace

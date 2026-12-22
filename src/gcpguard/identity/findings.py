@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from gcpguard.identity.paths import KNOWN_ADMIN, Path, takeover_paths
+from gcpguard.identity.paths import KNOWN_ADMIN, Path, takeover_paths, tell
 from gcpguard.identity.permissions import ACT_AS, IMPERSONATE, SA_SET_POLICY
 from gcpguard.identity.policy import PUBLIC, Grant, Identity, is_service_agent
 from gcpguard.model import (
@@ -52,6 +52,7 @@ class _Problem:
     detail: str
     severity: Severity
     doubt: str = ""
+    grant: Grant | None = None  # the grant whose removal solves it
 
 
 def _resource(identity: Identity, node: str) -> Resource:
@@ -101,6 +102,7 @@ def _report(
                 source=Source.IDENTITY,
                 detail=problem.detail,
                 part=problem.part,
+                values=_grant_values(problem.grant),
             )
         )
     if not out or not all(item.complete for item in evidence):
@@ -123,10 +125,14 @@ def _report(
 _LEVELS = [Severity.LOW, Severity.MEDIUM, Severity.HIGH, Severity.CRITICAL]
 
 
-def tell(path: Path) -> str:
-    """One sentence for a path."""
-    steps = "; then ".join(f"{step.actor} {step.text}" for step in path.steps)
-    return f"{path.origin} can take over {path.what} in {len(path.steps)} step(s): {steps}"
+def _grant_values(grant: Grant | None) -> tuple[tuple[str, str], ...]:
+    if grant is None:
+        return ()
+    return (
+        ("grant_member", grant.member),
+        ("grant_node", grant.node),
+        ("grant_role", grant.role),
+    )
 
 
 def _path_problems(paths: Iterable[Path], note: str) -> list[_Problem]:
@@ -139,6 +145,7 @@ def _path_problems(paths: Iterable[Path], note: str) -> list[_Problem]:
             if path.origin in PUBLIC or path.reach == "organizations"
             else Severity.HIGH,
             path.doubt,
+            path.steps[path.cut].grant,
         )
         for path in paths
     ]
@@ -164,7 +171,7 @@ def _all_grants(identity: Identity) -> list[Grant]:
 
 def _public(identity: Identity) -> list[_Problem]:
     return [
-        _Problem(g.node, f"{g.member}|{g.role}", f"{g}", Severity.HIGH, _doubt(g))
+        _Problem(g.node, f"{g.member}|{g.role}", f"{g}", Severity.HIGH, _doubt(g), g)
         for g in _all_grants(identity)
         if g.member in PUBLIC
     ]
@@ -180,7 +187,8 @@ def _basic(identity: Identity) -> list[_Problem]:
             g.node,
             f"{g.member}|{g.role}",
             f"{g}, and on everything below it",
-            Severity.MEDIUM if g.role in ("roles/viewer", "roles/reader") else Severity.HIGH,
+            Severity.HIGH,
+            grant=g,
         )
         for g in _all_grants(identity)
         if g.role in _BASIC
@@ -197,6 +205,7 @@ def _pools(identity: Identity) -> list[_Problem]:
             f"{g.member}|{g.role}",
             f"every identity of the pool is included: {g}",
             Severity.HIGH,
+            grant=g,
         )
         for g in _all_grants(identity)
         if g.member.startswith("principalSet://")
@@ -212,6 +221,7 @@ def _deleted(identity: Identity) -> list[_Problem]:
             f"{g.member}|{g.role}",
             f"a deleted identity still has access: {g}",
             Severity.LOW,
+            grant=g,
         )
         for g in _all_grants(identity)
         if g.member.startswith("deleted:")
@@ -236,6 +246,7 @@ def _cross_project(identity: Identity) -> list[_Problem]:
                     f"an account of {home} can act as accounts of {there}: {grant}",
                     Severity.MEDIUM,
                     _doubt(grant),
+                    grant,
                 )
             )
     return found
@@ -268,6 +279,7 @@ def _external(identity: Identity, own: frozenset[str]) -> list[_Problem]:
             f"{member} is not part of {', '.join(sorted(own))} and has access in "
             f"{len({g.node for g in grants})} place(s), first: {grants[0]}",
             Severity.MEDIUM,
+            grant=grants[0] if len(grants) == 1 else None,
         )
         for member, grants in places.items()
     ]

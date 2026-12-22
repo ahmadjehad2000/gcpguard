@@ -361,9 +361,15 @@ def quote(value: str, shell: str) -> str:
 
 
 def fix_command(check: Check, values: Mapping[str, str], shell: str = "posix") -> str:
-    def fill(match: re.Match[str]) -> str:
+    return fill(check.fix, values, shell)
+
+
+def fill(template: str, values: Mapping[str, str], shell: str = "posix") -> str:
+    """Put quoted values into a command. The template is ours, the values are hostile."""
+
+    def one(match: re.Match[str]) -> str:
         # What only a person can know is written like YOUR_ACCOUNT.
         blank = "YOUR_" + match[1].removeprefix("your_").upper()
         return quote(values.get(match[1]) or blank, shell)
 
-    return _PLACEHOLDER.sub(fill, " ".join(check.fix.split()))
+    return _PLACEHOLDER.sub(one, " ".join(template.split()))
