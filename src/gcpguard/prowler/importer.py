@@ -1,5 +1,6 @@
 """Turn Prowler's findings into results, and overrule a PASS that inherited access disproves."""
 
+import json
 from collections.abc import Callable, Iterable
 
 from gcpguard.identity.policy import PUBLIC, Grant, Identity
@@ -170,7 +171,8 @@ def _result(
         severity=_LEVELS.get(str(data["severity"]), Severity.LOW),
         source=Source.PROWLER,
         detail=detail,
-        values=(("advice", str(data.get("advice", ""))), ("title", str(data.get("title", "")))),
+        values=(("advice", str(data.get("advice", ""))), ("title", str(data.get("title", ""))),
+                ("frameworks", json.dumps(data.get("frameworks") or {}))),
     )  # fmt: skip
     if other:
         from dataclasses import replace

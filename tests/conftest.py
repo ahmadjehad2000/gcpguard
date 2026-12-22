@@ -3,10 +3,13 @@
 import socket
 
 import pytest
+from blocked import NetworkBlocked
 
 
-class NetworkBlocked(RuntimeError):
-    pass
+@pytest.fixture(autouse=True)
+def no_real_prowler(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A child process would not see the blocked network, so it must never start."""
+    monkeypatch.setattr("gcpguard.prowler.runner.COMMAND", ["prowler-is-blocked-in-tests"])
 
 
 @pytest.fixture(autouse=True)

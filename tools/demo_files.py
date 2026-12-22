@@ -1,0 +1,97 @@
+"""Make the screenshots and the sample report from an invented organization. No network.
+
+Run: uv run python tools/demo_files.py docs/images docs/sample-report
+"""
+
+import asyncio
+import os
+import random
+import shutil
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT / "tests" / "scan")]
+
+from demo import ORG, demo_cloud
+from world import FakeClock, direct_call
+
+from gcpguard import app as controller
+from gcpguard.app import Options
+from gcpguard.checks.engine import load_checks, types_to_read
+from gcpguard.export.bundle import write_bundle
+from gcpguard.library import Library
+from gcpguard.report import Report, Settings, save_score
+from gcpguard.scan.session import scan
+from gcpguard.store import Snapshot
+from gcpguard.tui.app import GcpguardApp
+
+NOW = datetime(2027, 1, 10, 9, 5, tzinfo=UTC)
+SETTINGS = Settings(label="Example Company")
+
+
+def make_scans(library: Library) -> Report:
+    kinds = types_to_read(load_checks().values())
+    for day in range(1, 10):
+        cloud = demo_cloud(hostile=day > 6, fixed=day in (5, 6, 7, 8))
+        name, snapshot = library.create(ORG, NOW.replace(day=day))
+        with snapshot:
+            asyncio.run(
+                scan(
+                    snapshot,
+                    cloud,
+                    kinds,
+                    clock=FakeClock(),
+                    call=direct_call,
+                    rng=random.Random(day),
+                )
+            )
+            snapshot.set_meta("created", NOW.replace(day=day).isoformat())
+            snapshot.set_meta("no_prowler", "this is an invented organization")
+        report = controller.judge(library, name, SETTINGS)
+        with Snapshot.open(library.path(name)) as snapshot:
+            save_score(snapshot, report)
+    return report
+
+
+async def pictures(folder: Path) -> None:
+    shots = (
+        ("overview", (132, 38), ["1"]),
+        ("action-plan", (132, 38), ["2"]),
+        ("takeover-path", (132, 38), ["3", "down"]),
+        ("results", (132, 38), ["4", "down", "down"]),
+        ("results-light", (132, 38), ["t", "4"]),
+        ("small", (80, 24), ["4"]),
+        ("small-overview", (80, 24), ["1"]),
+    )
+    for name, size, keys in shots:
+        app = GcpguardApp(Options(label="Example Company"))
+        async with app.run_test(size=size) as pilot:
+            while app.report is None:
+                await pilot.pause(0.05)
+            await pilot.press(*keys)
+            await pilot.pause(0.3)
+            (folder / f"{name}.svg").write_text(app.export_screenshot(), encoding="utf-8")
+
+
+def main() -> None:
+    images, sample = Path(sys.argv[1]), Path(sys.argv[2])
+    images.mkdir(parents=True, exist_ok=True)
+    controller.clock = lambda: NOW
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
+        os.environ["GCPGUARD_HOME"] = home
+        report = make_scans(Library())
+        asyncio.run(pictures(images))
+        saved = write_bundle(report, Path(home) / "out", now=NOW)
+        if saved.problems:
+            raise SystemExit("; ".join(saved.problems))
+        sample.mkdir(parents=True, exist_ok=True)
+        for file in saved.folder.iterdir():
+            shutil.copyfile(file, sample / file.name)
+    print(f"{len(list(images.glob('*.svg')))} pictures, {len(list(sample.iterdir()))} report files")
+
+
+if __name__ == "__main__":
+    main()

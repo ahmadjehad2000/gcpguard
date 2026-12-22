@@ -39,14 +39,14 @@ class ProwlerRunner:
         self,
         snapshot: Snapshot,
         *,
-        command: Sequence[str] = COMMAND,
+        command: Sequence[str] | None = None,
         impersonate: str = "",
         key_file: Path | None = None,
         timeout: float = TIMEOUT,
         cancel: threading.Event | None = None,
     ) -> None:
         self._snap = snapshot
-        self._command = list(command)
+        self._command = list(command or COMMAND)
         self._impersonate = impersonate
         self._key_file = key_file
         self._timeout = timeout

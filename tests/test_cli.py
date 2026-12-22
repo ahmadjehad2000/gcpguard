@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 import pytest
-from conftest import NetworkBlocked
+from blocked import NetworkBlocked
 from typer.testing import CliRunner
 
 import gcpguard

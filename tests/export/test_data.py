@@ -11,13 +11,13 @@ from pathlib import Path
 import jsonschema
 import pytest
 from demo import ARABIC, HOSTILE, LONG, demo_cloud
+from test_report import snapshot
+
+from gcpguard.export import bundle
 from gcpguard.export.bundle import folder_name, write_bundle
 from gcpguard.export.data import to_csv, to_fixes, to_json
 from gcpguard.export.junit import to_junit
 from gcpguard.export.sarif import to_sarif
-from test_report import snapshot
-
-from gcpguard.export import bundle
 from gcpguard.model import Status
 from gcpguard.report import Report, evaluate
 

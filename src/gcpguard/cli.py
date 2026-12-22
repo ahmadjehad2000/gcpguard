@@ -243,6 +243,34 @@ def _named(name: str) -> str:
     return newest.id
 
 
+@app.command()
+def ui(
+    scan_name: ScanName = "",
+    scope: ScopeOption = "",
+    ascii_only: Annotated[
+        bool, typer.Option("--ascii", help="Draw with plain characters.")
+    ] = False,
+    impersonate: Impersonate = "",
+    no_prowler: Annotated[
+        bool, typer.Option("--no-prowler", help="Only gcpguard's checks.")
+    ] = False,
+    own_domain: Domains = None,
+    rules: Rules = None,
+    exceptions: Exceptions = None,
+    label: Label = "",
+    logo: Logo = None,
+    out: Out = None,
+) -> None:
+    """Open the terminal interface."""
+    from dataclasses import replace
+
+    from gcpguard.tui.app import GcpguardApp
+
+    base = _options(own_domain, rules, exceptions, label, logo, out)
+    options = replace(base, scope=scope, impersonate=impersonate, prowler=not no_prowler)
+    raise typer.Exit(GcpguardApp(options, scan_id=scan_name, plain=ascii_only).run() or 0)
+
+
 @app.command("eval")
 def evaluate_again(
     scan_name: ScanName = "",

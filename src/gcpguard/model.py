@@ -71,7 +71,10 @@ class Resource:
 
     @property
     def short(self) -> str:
-        return self.name.rstrip("/").rsplit("/", 1)[-1] or self.name
+        parts = self.name.rstrip("/").rsplit("/", 2)
+        if self.asset_type.startswith("cloudresourcemanager.googleapis.com/") and len(parts) == 3:
+            return "/".join(parts[1:])  # a number alone says nothing
+        return parts[-1] or self.name
 
 
 @dataclass(frozen=True, slots=True)

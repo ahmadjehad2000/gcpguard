@@ -9,7 +9,8 @@ from orgs import ORG, Org, sa
 from gcpguard.identity.policy import Identity
 from gcpguard.model import Status
 from gcpguard.prowler.importer import import_findings
-from gcpguard.prowler.runner import COMMAND, ProwlerRunner, concerned_services, prowler_unit
+from gcpguard.prowler.runner import COMMAND as REAL_COMMAND
+from gcpguard.prowler.runner import ProwlerRunner, concerned_services, prowler_unit
 from gcpguard.store import Asset, Snapshot, UnitState
 
 pytestmark = pytest.mark.process
@@ -92,7 +93,7 @@ def test_an_error_of_one_service_leaves_the_others_trusted(snap: Snapshot, tmp_p
 
 
 def test_the_version_is_pinned_and_isolated() -> None:
-    assert COMMAND[1:] == [
+    assert REAL_COMMAND[1:] == [
         "tool", "run", "--python", "3.12", "--from", "prowler==5.55.0", "prowler",
     ]  # fmt: skip
 
