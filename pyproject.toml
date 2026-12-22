@@ -19,6 +19,7 @@ classifiers = [
   "Topic :: Security",
 ]
 dependencies = [
+  "arabic-reshaper>=3.0",
   "google-api-core>=2.20",
   "google-api-python-client>=2.150",
   "google-auth>=2.35",
@@ -26,7 +27,9 @@ dependencies = [
   "googleapis-common-protos>=1.65",
   "httplib2>=0.22",
   "jinja2>=3.1",
+  "markupsafe>=3.0",
   "platformdirs>=4.3",
+  "python-bidi>=0.6",
   "pyyaml>=6.0",
   "reportlab>=4.4",
   "requests>=2.32",
@@ -91,5 +94,5 @@ packages = ["gcpguard"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["googleapiclient.*", "google.cloud.*", "google.auth.*", "google.oauth2.*", "reportlab.*", "google.rpc.*", "google.api_core.*", "httplib2.*", "google_auth_httplib2.*"]
+module = ["googleapiclient.*", "google.cloud.*", "google.auth.*", "google.oauth2.*", "reportlab.*", "google.rpc.*", "google.api_core.*", "httplib2.*", "google_auth_httplib2.*", "arabic_reshaper.*", "bidi.*"]
 ignore_missing_imports = true

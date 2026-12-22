@@ -51,6 +51,14 @@ def test_one_command_that_closes_several_failures_is_one_action() -> None:
     assert top.warning
 
 
+def test_different_policies_are_different_changes() -> None:
+    results = [
+        fail("orgpolicy.key_creation", "organizations/1"),
+        fail("orgpolicy.key_upload", "organizations/1"),
+    ]
+    assert [len(a.closes) for a in make_plan(results)] == [1, 1]
+
+
 def test_the_most_useful_action_comes_first() -> None:
     results = [
         fail("redis.no_auth", "r", severity=Severity.MEDIUM),

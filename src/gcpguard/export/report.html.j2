@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{ policy }}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>gcpguard report</title>
+<style>{{ style }}</style>
+</head>
+<body>
+{% macro sign(status) %}<span class="sign {{ status.value|lower }}" aria-hidden="true">{{ signs[status] }}</span>{% endmacro %}
+{% macro name(text) %}<bdi dir="auto" class="name">{{ text|clean }}</bdi>{% endmacro %}
+<header>
+<svg class="mark" viewBox="0 0 20 20" role="img" aria-label="gcpguard"><defs><pattern id="hatch" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch" width="1" height="2"/></pattern></defs><rect class="solid" x="0" y="0" width="9" height="9"/><rect class="solid" x="11" y="0" width="9" height="9"/><rect class="solid" x="0" y="11" width="9" height="9"/><rect x="11" y="11" width="9" height="9" fill="url(#hatch)" class="edge"/></svg>
+<b>gcpguard</b>
+{% if r.settings.label %}<span dir="auto">{{ r.settings.label|clean }}</span>{% endif %}
+</header>
+<main>
+<p class="scope">{{ name(r.scope_name) }} <span class="quiet">{{ r.started }}</span></p>
+<h1>{{ r.verdict }}</h1>
+<p class="proven">{{ r.proven }}</p>
+{% if bar %}<svg class="bar" viewBox="0 0 1000 24" preserveAspectRatio="none" role="img" aria-label="{{ r.proven }}">{% for part in bar %}<rect x="{{ part.x }}" y="0" width="{{ part.w }}" height="24" class="{{ part.css }}"{% if part.css == 'unknown' %} fill="url(#hatchbar)"{% endif %}/>{% endfor %}<defs><pattern id="hatchbar" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ground" width="8" height="8"/><rect class="hatch" width="4" height="8"/></pattern></defs></svg>{% endif %}
+<ul class="counts">{% for status in signs %}<li>{{ sign(status) }} <b>{{ r.score.counts[status] }}</b> {{ words[status] }}</li>{% endfor %}</ul>
+<p>Failures by severity: {% for severity, number in r.by_severity.items() %}{{ scale[severity.value] }} <b>{{ number }}</b>{{ ", " if not loop.last else "." }}{% endfor %}</p>
+<nav aria-label="Sections"><a href="#first">What to do first</a> <a href="#unseen">What we could not see</a> <a href="#paths">Takeover paths</a> <a href="#plan">Action plan</a> <a href="#coverage">Coverage</a> <a href="#failures">All failures</a> <a href="#accepted">Accepted risks</a> <a href="#changes">Changes</a> <a href="#run">How the scan ran</a> <a href="#limits">What is not covered</a></nav>
+
+<section id="first"><h2>What to do first</h2>
+{% if first %}<ol>{% for text in first %}<li dir="auto">{{ text|clean }}</li>{% endfor %}</ol>{% else %}<p>There is no failure to fix.</p>{% endif %}</section>
+
+<section id="unseen"><h2>What we could not see</h2>
+{% if r.gaps %}<p>These answers are unknown. They are not counted as safe.</p><table><thead><tr><th>Missing</th><th>How to clear it</th><th class="num">Answers</th></tr></thead><tbody>{% for gap in r.gaps %}<tr><td dir="auto">{{ gap.missing|clean }}</td><td>{{ gap.how_to_clear|clean }}</td><td class="num">{{ gap.checks }}</td></tr>{% endfor %}</tbody></table>{% else %}<p>Everything that the checks needed was read.</p>{% endif %}</section>
+
+<section id="paths"><h2>Takeover paths</h2>
+{% for path in r.paths %}<article class="path"><h3>{{ name(path.origin) }} → {{ name(path.what) }}{% if not path.sure %} <span class="tag">{{ sign(unknown) }} uncertain</span>{% endif %}</h3>
+<ol class="steps"><li>{{ name(path.origin) }}</li>{% for step in path.steps %}<li>{% if loop.index0 == path.cut %}<strong class="cut">✂ Cut here{% if path.cut_closes > 1 %}, it closes {{ path.cut_closes }} paths{% endif %}</strong>{% endif %}<span class="how" dir="auto">{{ step.text|clean }}</span><span class="quiet" dir="auto">because {{ step.grant|string|clean }}</span></li>{% endfor %}</ol>
+{% if path.doubt %}<p class="quiet" dir="auto">Uncertain: {{ path.doubt|clean }}</p>{% endif %}</article>
+{% else %}<p>{{ no_paths }}</p>{% endfor %}</section>
+
+<section id="plan"><h2>Action plan</h2>
+{% for action in r.plan %}<article><h3 dir="auto">{{ loop.index }}. {{ action.summary|clean }}</h3><p><span class="tag">{{ scale[action.severity.value] }}</span></p>
+{% if action.template %}<pre><code>{{ action.command("posix") }}</code></pre>{% elif action.advice %}<p>{{ action.advice|clean }}</p>{% endif %}
+{% if action.warning %}<p class="quiet">May break: {{ action.warning|clean }}</p>{% endif %}</article>{% else %}<p>There is nothing to fix.</p>{% endfor %}</section>
+
+<section id="coverage"><h2>Coverage by service</h2><p>{{ coverage_words }}</p>
+{% if r.coverage.rows %}<table><thead><tr><th>Service</th><th>State</th><th class="num">Resources</th><th class="num">Checks</th><th>No check for</th></tr></thead><tbody>{% for row in r.coverage.rows %}<tr><td>{{ row.service|clean }}</td><td>{% if row.state == "not covered" %}<strong>not covered</strong>{% else %}{{ row.state }}{% endif %}</td><td class="num">{{ row.resources }}</td><td class="num">{{ row.checks }}</td><td class="quiet">{{ row.uncovered|map("clean")|join(", ") }}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>
+
+<section id="failures"><h2>All failures</h2>
+{% for check, title, rows in failures %}<article><h3 dir="auto">{{ sign(rows[0].status) }} {{ title|clean }}</h3><p class="quiet">{{ check }} · {{ scale[rows[0].severity.value] }} · {{ rows|length }}</p><ul class="rows">{% for row in rows %}<li>{{ name(row.resource.name) }}{% if row.detail %}<span class="quiet" dir="auto">{{ row.detail|clean }}</span>{% endif %}{% if row.other_answer %}<span class="quiet" dir="auto">{{ row.other_answer|clean }}</span>{% endif %}</li>{% endfor %}</ul></article>{% else %}<p>There are none.</p>{% endfor %}</section>
+
+<section id="accepted"><h2>Accepted risks</h2>
+{% if accepted %}<ul class="rows">{% for row in accepted %}<li>{{ sign(row.status) }} {{ name(row.resource.name) }}<span class="quiet" dir="auto">{{ row.check_id }}: {{ row.exception|clean }}</span></li>{% endfor %}</ul>{% else %}<p>No risk is accepted.</p>{% endif %}
+{% for rule in r.expired %}<p dir="auto">Ended: {{ rule.check }} on {{ rule.resource|clean }}. The failure counts again.</p>{% endfor %}</section>
+
+<section id="changes"><h2>Changes</h2>
+{% if r.changes %}<p>Compared with the scan of {{ r.previous }}.</p>{% for heading, rows in changes %}<h3>{{ heading }}: {{ rows|length }}</h3><ul class="rows">{% for row in rows %}<li>{{ name(row.resource.name) }}<span class="quiet" dir="auto">{{ row.check_id }}: {{ row.detail|clean }}</span></li>{% endfor %}</ul>{% endfor %}{% else %}<p>There is no earlier scan of this scope to compare with.</p>{% endif %}</section>
+
+<section id="run"><h2>How the scan ran</h2><table><tbody>{% for key, value in how %}<tr><th scope="row">{{ key }}</th><td dir="auto">{{ value|clean }}</td></tr>{% endfor %}</tbody></table></section>
+<section id="limits"><h2>What is not covered</h2><ul>{% for text in limits %}<li dir="auto">{{ text|clean }}</li>{% endfor %}</ul></section>
+</main>
+<footer>{{ confidential }}</footer>
+</body>
+</html>

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from gcpguard.checks.engine import fill, load_checks
 from gcpguard.model import Result, Severity, Source, Status
+from gcpguard.safetext import shorten
 
 _WEIGHT = {Severity.CRITICAL: 100, Severity.HIGH: 30, Severity.MEDIUM: 8, Severity.LOW: 2}
 
@@ -33,14 +34,13 @@ _GRANTS: tuple[tuple[str, str], ...] = (
      f"gcloud pubsub subscriptions {_REMOVE} {{id}} --project={{p}} {_MEMBER}"),
     (r"^//cloudkms\.googleapis\.com/projects/(?P<p>[^/]+)/locations/(?P<l>[^/]+)"
      r"/keyRings/(?P<r>[^/]+)/cryptoKeys/(?P<id>[^/]+)$",
-     f"gcloud kms keys {_REMOVE} {{id}} --keyring={{r}} --location={{l}} --project={{p}} {_MEMBER}"),
+     f"gcloud kms keys {_REMOVE} {{id}} --keyring={{r}} --location={{l}} --project={{p}} "
+     f"{_MEMBER}"),
     (r"^//artifactregistry\.googleapis\.com/projects/(?P<p>[^/]+)/locations/(?P<l>[^/]+)"
      r"/repositories/(?P<id>[^/]+)$",
      f"gcloud artifacts repositories {_REMOVE} {{id}} --location={{l}} --project={{p}} {_MEMBER}"),
 )  # fmt: skip
-_GRANT_WARNING = (
-    "This identity loses the access at once. Ask who uses it, and test before you remove it."
-)
+_GRANT_WARNING = "This identity loses the access at once. Ask who uses it before you remove it."
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +104,9 @@ def make_plan(results: Iterable[Result]) -> list[Action]:
         title, template, values, _, advice = change
         if template:
             used = sorted(set(re.findall(r"\{(\w+)\}", template)))
-            key = (template, *(values.get(name, "") for name in used))
+            known = tuple(values.get(name, "") for name in used)
+            # Without any name in it, the same words can still mean different changes.
+            key = (template, *known) if any(known) else (template, result.check_id, result.part)
         elif result.source is Source.IDENTITY:
             key = (title,)
         else:
@@ -115,8 +117,12 @@ def make_plan(results: Iterable[Result]) -> list[Action]:
     for key, closed in groups.items():
         title, template, values, warning, advice = changes[key]
         worst = min((r.severity for r in closed), key=list(_WEIGHT).index)
-        if len({r.check_id for r in closed}) > 1 and closed[0].source is Source.NATIVE:
-            title = f"{title}, and {len(closed) - 1} more"
+        if closed[0].source is Source.NATIVE:
+            if len({r.check_id for r in closed}) > 1:
+                title = f"{title}, and {len(closed) - 1} more"
+            places = {r.resource.name: r.resource.short for r in closed}
+            if len(places) == 1 and not closed[0].check_id.startswith("orgpolicy."):
+                title = f"{title}: {shorten(next(iter(places.values())), 80)}"
         actions.append(
             Action(
                 title,
