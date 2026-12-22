@@ -58,9 +58,9 @@ def make_scans(library: Library) -> Report:
 
 async def pictures(folder: Path) -> None:
     shots = (
-        ("overview", (132, 38), ["1"]),
+        ("overview", (120, 29), ["1"]),
         ("action-plan", (132, 38), ["2"]),
-        ("takeover-path", (132, 38), ["3", "down"]),
+        ("takeover-path", (120, 29), ["3", "down"]),
         ("results", (132, 38), ["4", "down", "down"]),
         ("results-light", (132, 38), ["t", "4"]),
         ("small", (80, 24), ["4"]),
