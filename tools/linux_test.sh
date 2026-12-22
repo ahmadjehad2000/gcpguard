@@ -2,6 +2,7 @@
 # Run the test suite in a local Linux from a Windows checkout:
 #   wsl -d Debian -- bash tools/linux_test.sh [pytest arguments]
 set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
 src="$(cd "$(dirname "$0")/.." && pwd)"
 work="$HOME/.cache/gcpguard-linux"
 mkdir -p "$work"

@@ -60,6 +60,7 @@ class UnitState(StrEnum):
     PARTIAL = "partial"
     FAILED = "failed"
     BLOCKED = "blocked"
+    SPLIT = "split"  # replaced by units with smaller scopes
 
 
 FINAL = frozenset({UnitState.COMPLETE, UnitState.PARTIAL, UnitState.FAILED, UnitState.BLOCKED})
@@ -304,13 +305,39 @@ class Snapshot:
                 (state, missing, how_to_clear, unit.id),
             )
 
+    def split(self, unit: Unit, parts: Iterable[Unit], *, hidden: str = "") -> None:
+        """Replace a unit by smaller ones, and keep a gap for what they cannot cover."""
+        with self._write():
+            self._clear(unit)
+            self.connection.execute(
+                "UPDATE units SET state = ? WHERE id = ?", (UnitState.SPLIT, unit.id)
+            )
+            insert = (
+                "INSERT OR IGNORE INTO units "
+                "(id, data_type, content, scope, state, missing, how_to_clear) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)"
+            )
+            for part in parts:
+                self.connection.execute(
+                    insert,
+                    (part.id, part.data_type, part.content, part.scope, UnitState.PENDING, "", ""),
+                )
+            if hidden:
+                gap = Unit(unit.data_type, unit.content, f"{unit.scope}#hidden")
+                how = "give the scanner access to the whole scope"
+                self.connection.execute(
+                    insert,
+                    (gap.id, gap.data_type, gap.content, gap.scope, UnitState.FAILED, hidden, how),
+                )
+            self._log(unit.id, "split", hidden or "reading smaller scopes instead")
+
     # --- reading back
 
     def evidence(self, data_type: str, content: str = "RESOURCE") -> tuple[Evidence, ...]:
         rows = self.connection.execute(
             "SELECT id, scope, state, missing, how_to_clear FROM units "
-            "WHERE data_type = ? AND content = ? ORDER BY id",
-            (data_type, content),
+            "WHERE data_type = ? AND content = ? AND state != ? ORDER BY id",
+            (data_type, content, UnitState.SPLIT),
         ).fetchall()
         if not rows:
             return (
