@@ -1,8 +1,10 @@
 """Write all report files into a temporary folder, then give it its final name."""
 
+import contextlib
 import hashlib
 import re
 import secrets
+import shutil
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,6 +21,7 @@ from gcpguard.private import make_private_dir
 from gcpguard.report import Report
 
 RENAME_TRIES, RENAME_WAIT = 20, 0.25
+_OLD = 24 * 3600.0
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"{d}{n}" for d in ("COM", "LPT") for n in range(1, 10))}
 
 
@@ -42,13 +45,24 @@ def folder_name(scope: str, now: datetime) -> str:
 
 
 def _write(path: Path, data: bytes) -> None:
+    leaving.go_on()
     path.write_bytes(data)
+
+
+def _forget_halves(root: Path) -> None:
+    """After a crash. A folder with SHA256SUMS is complete and belongs to the person."""
+    for folder in root.glob(".unfinished-????????"):
+        with contextlib.suppress(OSError):
+            old = time.time() - folder.stat().st_mtime > _OLD
+            if old and not folder.is_symlink() and not (folder / "SHA256SUMS").exists():
+                shutil.rmtree(folder, ignore_errors=True)
 
 
 def write_bundle(report: Report, root: Path, *, now: datetime, pdf: bool = True) -> Saved:
     if not root.exists():
         # A folder that is already there belongs to somebody else. Its rights stay as they are.
         make_private_dir(root)
+    _forget_halves(root)
     draft = root / f".unfinished-{secrets.token_hex(4)}"
     make_private_dir(draft)
     leaving.remember(draft)  # half a report helps nobody
@@ -79,8 +93,8 @@ def write_bundle(report: Report, root: Path, *, now: datetime, pdf: bool = True)
         _write(draft / "SHA256SUMS", text.encode("utf-8"))
     except OSError as error:
         problems.append(f"SHA256SUMS could not be written: {error}")
-    leaving.forget(draft)
     if not sums:
+        leaving.forget(draft)
         raise OSError(f"no report file could be written to {root}: {'; '.join(problems)}")
     folder, problem = _rename(draft, root / folder_name(report.scope_name, now))
     if problem:
@@ -96,10 +110,11 @@ def _rename(draft: Path, wanted: Path) -> tuple[Path, str]:
         while target.exists():
             target, number = wanted.with_name(f"{wanted.name}-{number}"), number + 1
         try:
-            draft.rename(target)
+            leaving.keep(draft, target)
         except OSError as error:
             reason = str(error)
             time.sleep(RENAME_WAIT)
         else:
             return target, ""
+    leaving.forget(draft)  # it is complete, only its name is not nice
     return draft, f"the folder could not be renamed and is still called {draft.name}: {reason}"

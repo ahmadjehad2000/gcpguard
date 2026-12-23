@@ -22,7 +22,8 @@ from gcpguard.scan.discover import whoami
 from gcpguard.scan.engine import Outcome
 from gcpguard.scan.google import Caller, GoogleCaller
 from gcpguard.scan.hierarchy import Hierarchy
-from gcpguard.scan.session import Control, resolve_scope, scan
+from gcpguard.scan.session import Control, patiently, resolve_scope, scan
+from gcpguard.scan.verify import Stopped
 from gcpguard.store import Snapshot
 
 
@@ -165,17 +166,20 @@ class ScanRun:
         leaving.sweep()
         settings = read_settings(options)
         started = asyncio.get_running_loop().time()
-        google, signed = connect(options)
+        stopped = self.control.stopped.is_set
+        try:
+            google, signed = patiently(lambda: connect(options), stopped)
+            asked = options.scope
+            scope = patiently(lambda: resolve_scope(google, asked), stopped) if asked else ""
+        except Stopped:
+            return Finished(options.resume, Outcome.STOPPED)  # nothing was read yet
         if options.resume:
             name = options.resume
             snapshot = Snapshot.open(self.library.path(name))
-            if options.scope:
-                wanted, found = resolve_scope(google, options.scope), snapshot.get_meta("scope")
-                if wanted != found:
-                    snapshot.close()
-                    raise ValueError(f"{name} is a scan of {found}, not of {options.scope}")
+            if scope and scope != (found := snapshot.get_meta("scope")):
+                snapshot.close()
+                raise ValueError(f"{name} is a scan of {found}, not of {options.scope}")
         else:
-            scope = resolve_scope(google, options.scope)
             name, snapshot = self.library.create(scope, clock())
         with snapshot:
             snapshot.listeners.append(self.tell)

@@ -32,7 +32,7 @@ from gcpguard.review.jobs import Job, make_jobs
 from gcpguard.review.plan import Action, make_plan
 from gcpguard.review.rules import Rule, check_rules
 from gcpguard.scan.hierarchy import Hierarchy
-from gcpguard.store import FINAL, Snapshot, Unit, UnitState
+from gcpguard.store import FINAL, UNCHECKED, Snapshot, Unit, UnitState
 
 SEVERITIES = tuple(Severity)
 
@@ -207,7 +207,7 @@ def evaluate(
         started=snapshot.get_meta("created"),
         results=results,
         score=score(results),
-        complete=unfinished == 0 and bool(states),
+        complete=unfinished == 0 and bool(states) and not snapshot.get_meta(UNCHECKED),
         plan=tuple(plan),
         jobs=tuple(make_jobs(plan, results, changes)),
         paths=risks.paths,

@@ -41,6 +41,7 @@ from gcpguard.scan.session import resolve_scope
 from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import Line, Say, role_of
 from gcpguard.tui.rows import Heading, Rows
+from gcpguard.tui.windows import Once
 
 STEPS = ("Sign in", "Scope", "Access", "Start")
 # What each way means for the person, shown while it is chosen.
@@ -154,7 +155,7 @@ class Readable:
     state: str  # refused, off or ready
 
 
-class Setup(Screen[tuple[Connection, bool] | None]):
+class Setup(Once, Screen[tuple[Connection, bool] | None]):
     """Returns the saved connection, and whether to start scanning now."""
 
     DEFAULT_CSS = """
@@ -185,6 +186,8 @@ class Setup(Screen[tuple[Connection, bool] | None]):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "back", "Back"),
         Binding("ctrl+n", "next", "Next"),
+        Binding("q", "quit_from_here", "Quit", show=False),
+        Binding("ctrl+c", "quit_from_here", "Quit", show=False),
         Binding("up", "app.focus_previous", "Up", show=False),
         Binding("down", "app.focus_next", "Down", show=False),
         Binding("left", "app.focus_previous", "Left", show=False),
@@ -365,7 +368,9 @@ class Setup(Screen[tuple[Connection, bool] | None]):
     def _give_up(self) -> None:
         if self.draft.id != self._old_id and self.draft.folder.exists():
             # Nobody will use this sign-in again, so it must not stay behind.
-            self.app.run_worker(lambda: gcloud.logout(self.draft.folder), thread=True)
+            self.app.run_worker(
+                lambda: gcloud.logout(self.draft.folder), thread=True, exit_on_error=False
+            )
         self.dismiss(None)
 
     @on(Input.Submitted)
@@ -728,7 +733,9 @@ class Setup(Screen[tuple[Connection, bool] | None]):
         for name in {self._old_id, saved.id} - {""}:
             folder = replace(saved, id=name).folder
             if folder != in_use and folder.exists():
-                self.app.run_worker(lambda f=folder: gcloud.logout(f), thread=True)
+                self.app.run_worker(
+                    lambda f=folder: gcloud.logout(f), thread=True, exit_on_error=False
+                )
 
     # --- answers from the background
 

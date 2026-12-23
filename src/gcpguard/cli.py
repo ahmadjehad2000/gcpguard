@@ -251,16 +251,21 @@ def scan(
         # Closing the terminal or a stop by the system must end Prowler too, like Ctrl+C.
         names = ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK")
         kinds = [getattr(signal, name) for name in names if hasattr(signal, name)]
+        # Somebody who starts it with nohup wants it to go on without a terminal.
+        kinds = [kind for kind in kinds if signal.getsignal(kind) is not signal.SIG_IGN]
         previous = {kind: signal.getsignal(kind) for kind in kinds}
 
         def interrupted(*_: object) -> None:
             global _stopped
             if _stopped:
-                leaving.now(130)
+                for kind in kinds:
+                    signal.signal(kind, signal.SIG_IGN)  # it is ending already
+                leaving.now(130, [run.over])
             _stopped = True
             run.control.stop()
             with suppress(OSError):  # the terminal may be gone
-                typer.echo("Stopping. Everything that was read is kept.", err=True)
+                text = "Stopping. Everything that was read is kept. Ctrl+C again leaves at once."
+                typer.echo(text, err=True)
 
         with suppress(ValueError):  # only possible in the main thread
             for kind in kinds:
@@ -278,7 +283,9 @@ def scan(
     if outcome is Outcome.SIGN_IN_EXPIRED:
         typer.echo("Your sign-in expired. Everything read so far is saved.", err=True)
         typer.echo("Sign in again, then continue: gcloud auth application-default login", err=True)
-    if outcome is not Outcome.FINISHED:
+    if not name:
+        typer.echo("Stopped before anything was read.")
+    elif outcome is not Outcome.FINISHED:
         typer.echo(f"Continue with: gcpguard scan --resume {name}")
     raise typer.Exit(finished.exit_code)  # type: ignore[attr-defined]
 
@@ -580,3 +587,5 @@ def main() -> None:
         if _stopped:  # a question to Google may still be open, and nobody should wait for it
             leaving.now(end.code if isinstance(end.code, int) else 1)
         raise
+    finally:
+        leaving.clean()  # for example half a report, after Ctrl+C

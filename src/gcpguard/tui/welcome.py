@@ -17,6 +17,7 @@ from gcpguard.library import Library
 from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import Line, Say
 from gcpguard.tui.rows import Rows
+from gcpguard.tui.windows import Once
 
 CHOICES: tuple[tuple[str, str, str], ...] = (
     ("scan", "Scan my Google Cloud", "about 3 minutes for one project"),
@@ -25,7 +26,7 @@ CHOICES: tuple[tuple[str, str, str], ...] = (
 )
 
 
-class Welcome(Screen[str]):
+class Welcome(Once, Screen[str]):
     """Returns what the person wants to do."""
 
     DEFAULT_CSS = """

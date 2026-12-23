@@ -174,6 +174,7 @@ class GcpguardApp(App[int]):
         self._example: Library | None = None  # invented data, for somebody who only looks
         self._real: Library | None = None
         self._run: ScanRun | None = None
+        self._scan_worker: Worker[Finished] | None = None
         self._saving = False  # a report is being written
         self._leaving = False
         self._live: LiveScan | None = None
@@ -269,8 +270,11 @@ class GcpguardApp(App[int]):
             self._saving = False
         if self._leaving:
             return
+        if worker.group == "scan" and worker is not self._scan_worker:
+            return  # an older one, which nobody waits for any more
         if event.state is WorkerState.ERROR:
-            self._close_live()
+            if worker.group == "scan":  # any other job has nothing to do with the running scan
+                self._close_live()
             self.say(f"Problem: {worker.error}", bad=True)
         elif event.state is WorkerState.SUCCESS and isinstance(worker.result, Report):
             self.show(worker.result)
@@ -678,7 +682,9 @@ class GcpguardApp(App[int]):
                 return
             self.say(f"Deleted {item.name}")
             if item.folder.exists():
-                self.run_worker(lambda: gcloud.logout(item.folder), thread=True)
+                self.run_worker(
+                    lambda: gcloud.logout(item.folder), thread=True, exit_on_error=False
+                )
 
     def _go_on_later(self, finished: Finished) -> None:
         """A scan stopped. Offer to continue it here."""
@@ -711,7 +717,7 @@ class GcpguardApp(App[int]):
             options, self.library, tell=live.note, engine_options=self._engine_options
         )
         self.push_screen(live)
-        self._scanning(self._run)
+        self._scan_worker = self._scanning(self._run)
 
     @work(thread=True, group="scan", exit_on_error=False)
     def _scanning(self, run: ScanRun) -> Finished:
@@ -733,6 +739,9 @@ class GcpguardApp(App[int]):
         if self._leaving:
             return
         self._close_live()
+        if not finished.scan_id:
+            self.say("Stopped before anything was read.")
+            return
         self.scan_id = finished.scan_id
         if finished.report is None:
             self._go_on_later(finished)
@@ -751,6 +760,8 @@ class GcpguardApp(App[int]):
             if self._live is not None and self._live.at_the_end:
                 text = "The scan is saved. Only its report would be missing."
                 return "The result is almost ready.", text, "Wait for it"
+            if self._saving:
+                kept += " But the report that is being written now would be lost."
             return "A scan is running.", kept, "Keep scanning"
         if self._saving:
             text = "If you quit now, this report is not saved. The scan itself is."
@@ -780,7 +791,12 @@ class GcpguardApp(App[int]):
         asyncio.set_event_loop(loop)
         if sys.platform != "win32":
             for ending in (signal.SIGTERM, signal.SIGHUP):  # also when the window is closed
-                loop.add_signal_handler(ending, self.leave)
+                if signal.getsignal(ending) is not signal.SIG_IGN:
+                    loop.add_signal_handler(ending, self.leave)
+        else:
+            signal.signal(
+                signal.SIGBREAK, lambda *_: loop.call_soon_threadsafe(self.leave)
+            )  # fmt: skip
         code = 1
         try:
             code = self.run(loop=loop, **how) or self.return_code or 0
@@ -794,6 +810,7 @@ class GcpguardApp(App[int]):
             run.control.stop()
             if words := self._farewell():
                 print(words)
+        # Half a report is removed. If it is almost done, it may still get its name.
         leaving.now(code, [run.over] if run is not None else [])
 
     def _farewell(self) -> str:
@@ -802,12 +819,13 @@ class GcpguardApp(App[int]):
         if live is None:
             return ""
         live.catch_up()
-        if not live.name_of_scan:
+        name = live.name_of_scan or self.options.resume
+        if not name:
             return "The scan had not begun."
         if live.at_the_end:
             return "The scan is saved. Open it with: gcpguard ui"
         return (
             "The scan was stopped. Everything that was read is saved.\n"
-            f"Go on with: gcpguard scan --resume {live.name_of_scan}\n"
+            f"Go on with: gcpguard scan --resume {name}\n"
             "Or start gcpguard ui and press s."
         )

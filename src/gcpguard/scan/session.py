@@ -2,12 +2,14 @@
 
 import json
 import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import Future, wait
 from dataclasses import dataclass
 from typing import Any
 
 from gcpguard.scan.direct import Known
 from gcpguard.scan.engine import WALLS, Engine, Outcome
+from gcpguard.scan.errors import ErrorKind, classify
 from gcpguard.scan.google import Caller
 from gcpguard.scan.hierarchy import (
     ANCESTRY,
@@ -20,10 +22,11 @@ from gcpguard.scan.hierarchy import (
     hierarchy_units,
     self_scope,
 )
+from gcpguard.scan.limiter import RealClock
 from gcpguard.scan.routes import GROUP, MEMBERS, PREDEFINED, ROLE, all_routes
 from gcpguard.scan.table import ACCESS_POLICY, IAM_POLICY, NAMES, RESOURCE
-from gcpguard.scan.verify import verify_iam
-from gcpguard.store import FINAL, Snapshot, Unit, UnitState
+from gcpguard.scan.verify import Stopped, verify_iam
+from gcpguard.store import FINAL, UNCHECKED, Snapshot, Unit, UnitState
 
 # Settings on an ancestor that also apply to everything below it.
 INHERITED = (
@@ -147,6 +150,43 @@ class Control:
             self._engine.stop()
 
 
+def _time_left(engine_options: dict[str, Any]) -> Callable[[], float | None]:
+    limit = engine_options.get("max_seconds")
+    clock = engine_options.get("clock") or RealClock()
+    began = clock.now()
+    return lambda: None if limit is None else max(0.0, limit - (clock.now() - began))
+
+
+def _halt_reason(
+    control: Control | None, left: Callable[[], float | None]
+) -> Callable[[], Outcome | None]:
+    def reason() -> Outcome | None:
+        if control is not None and control.stopped.is_set():
+            return Outcome.STOPPED
+        return Outcome.TIME_UP if left() == 0 else None
+
+    return reason
+
+
+def patiently[T](work: Callable[[], T], stopped: Callable[[], bool]) -> T:
+    """Wait for an answer, but not when somebody wants to stop. Then nobody hears the answer."""
+    if stopped():
+        raise Stopped
+    answer: Future[T] = Future()
+
+    def ask() -> None:
+        try:
+            answer.set_result(work())
+        except BaseException as error:
+            answer.set_exception(error)
+
+    threading.Thread(target=ask, daemon=True, name="gcpguard-question").start()
+    while not wait([answer], timeout=0.1).done:
+        if stopped():
+            raise Stopped
+    return answer.result()
+
+
 async def scan(
     snapshot: Snapshot,
     google: Caller,
@@ -157,6 +197,9 @@ async def scan(
 ) -> ScanEnd:
     """Start or continue the scan in this snapshot."""
     scope = snapshot.get_meta("scope")
+    if not snapshot.get_meta("verified"):
+        snapshot.set_meta(UNCHECKED, "yes")
+    left = _time_left(engine_options)
     tree = Hierarchy(snapshot)
     known = Known(google)
     if scope.startswith("projects/"):
@@ -169,8 +212,9 @@ async def scan(
         snapshot.add_units(units)
         known.learn(tree.projects())
         snapshot.tell("", "names", json.dumps(tree.titles()))
+        # One limit for the whole scan, and not a new one for each part of it.
         engine = Engine(snapshot, routes, split=tree.split, expand=expand, walls=known.walls,
-                        **engine_options)  # fmt: skip
+                        **{**engine_options, "max_seconds": left()})  # fmt: skip
         if control is not None:
             control.attach(engine)
         outcome = await engine.run()
@@ -183,12 +227,21 @@ async def scan(
         # Reading the same grants another way would go around the policy that refused them.
         snapshot.set_meta("verified", "not allowed: a security policy blocked the listing")
     if not snapshot.get_meta("verified"):
-        stopped = control.stopped.is_set if control is not None else lambda: False
-        verify_iam(snapshot, tree, google, engine_options.get("rng"), stopped)
-        if stopped():
-            return ScanEnd(Outcome.STOPPED, complete=False)
+        halt = _halt_reason(control, left)
+        try:
+            verify_iam(
+                snapshot, tree, google, engine_options.get("rng"),
+                lambda work: patiently(work, lambda: halt() is not None),
+            )  # fmt: skip
+        except Stopped:
+            return ScanEnd(halt() or Outcome.STOPPED, complete=False)
+        except Exception as error:
+            if classify(error).kind is not ErrorKind.AUTH_EXPIRED:
+                raise
+            return ScanEnd(Outcome.SIGN_IN_EXPIRED, complete=False)
         if not snapshot.get_meta("verified"):
             snapshot.set_meta("verified", "yes")
+    snapshot.set_meta(UNCHECKED, "")
     unfinished = [u for u in snapshot.units() if snapshot.state(u) not in FINAL]
     complete = not snapshot.units(UnitState.PARTIAL, UnitState.FAILED, UnitState.BLOCKED) and all(
         snapshot.state(u) is UnitState.SPLIT for u in unfinished

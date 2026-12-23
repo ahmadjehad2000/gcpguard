@@ -19,9 +19,11 @@ from typing import NoReturn
 
 GRACE = 1.0  # seconds in which a scan can close its file and stop its helpers by itself
 _OLD = 24 * 3600.0
+_OLD_EXAMPLE = 7 * _OLD  # only invented data, and an interface can stay open for days
 _OURS = re.compile(r"^gcpguard-(?:example-)?[a-z0-9_]{8}$")
 _folders: set[Path] = set()
-_lock = threading.Lock()
+_lock = threading.RLock()  # a signal can come while this thread already has it
+ending = threading.Event()  # from here on nothing new may begin
 
 
 def remember(folder: Path) -> None:
@@ -33,6 +35,24 @@ def remember(folder: Path) -> None:
 def forget(folder: Path) -> None:
     with _lock:
         _folders.discard(folder)
+
+
+def keep(draft: Path, target: Path) -> None:
+    """Give a finished folder its name. Never while the program ends and cleans up."""
+    with _lock:
+        if ending.is_set():
+            raise Ending
+        draft.rename(target)
+        _folders.discard(draft)
+
+
+def go_on() -> None:
+    if ending.is_set():
+        raise Ending
+
+
+class Ending(BaseException):
+    """The program ends now. Like KeyboardInterrupt, this is no error that somebody handles."""
 
 
 @contextlib.contextmanager
@@ -70,7 +90,8 @@ def sweep() -> None:
     with contextlib.suppress(OSError):
         for folder in Path(tempfile.gettempdir()).glob("gcpguard-*"):
             with contextlib.suppress(OSError):
-                old = time.time() - folder.stat().st_mtime > _OLD
+                limit = _OLD_EXAMPLE if "-example-" in folder.name else _OLD
+                old = time.time() - folder.stat().st_mtime > limit
                 if old and _OURS.match(folder.name) and folder.is_dir() and not folder.is_symlink():
                     shutil.rmtree(folder, ignore_errors=True)
 
@@ -81,6 +102,7 @@ def now(code: int, wait_for: Sequence[threading.Event] = ()) -> NoReturn:
         end = time.monotonic() + GRACE
         for over in wait_for:
             over.wait(max(0.0, end - time.monotonic()))
+    ending.set()
     with contextlib.suppress(KeyboardInterrupt):
         clean()
     logging.shutdown()
@@ -90,4 +112,7 @@ def now(code: int, wait_for: Sequence[threading.Event] = ()) -> NoReturn:
     os._exit(code)
 
 
-__all__ = ["GRACE", "clean", "forget", "now", "remember", "sweep", "temporary"]
+__all__ = [
+    "GRACE", "Ending", "clean", "ending", "forget", "go_on", "keep", "now", "remember", "sweep",
+    "temporary",
+]  # fmt: skip

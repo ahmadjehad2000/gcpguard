@@ -169,3 +169,125 @@ def test_doctor_warns_when_the_scanner_is_too_powerful() -> None:
         Permissions(["resourcemanager.folders.setIamPolicy"]), "organizations/1", "user:a@x"
     )
     assert found.can_change_iam == ("resourcemanager.folders.setIamPolicy",)
+
+
+# --- a stop during the second look at access
+
+
+def _hidden_grant() -> Any:
+    """A listing that leaves out that everybody owns one of the projects."""
+    from demo import ORG, bind, demo_cloud
+
+    cloud = demo_cloud(hostile=False)
+    real, hidden = cloud.call, "projects/503"
+
+    def call(api: str, method: str, **params: Any) -> dict[str, Any]:
+        answer = real(api, method, **params)
+        if method == "projects.getIamPolicy" and params.get("resource") == hidden:
+            return {
+                **answer,
+                "bindings": [*answer.get("bindings", ()), bind("roles/owner", "allUsers")],
+            }
+        return answer
+
+    cloud.call = call
+    return cloud, ORG
+
+
+@pytest.mark.parametrize("stop_after", range(1, 7))
+async def test_a_stop_never_forgets_what_the_second_look_found(
+    tmp_path: Path, stop_after: int
+) -> None:
+    import random
+
+    from world import FakeClock, direct_call
+
+    from gcpguard.checks.engine import load_checks, types_to_read
+    from gcpguard.model import Status
+    from gcpguard.report import evaluate
+    from gcpguard.scan import session
+    from gcpguard.scan.engine import Outcome
+    from gcpguard.scan.session import Control, scan
+    from gcpguard.store import Snapshot
+
+    types = types_to_read(load_checks().values())
+    cloud, org = _hidden_grant()
+    control, asked = Control(), 0
+    real = session.patiently
+
+    def counting(work: Any, stopped: Any) -> Any:
+        nonlocal asked
+        asked += 1
+        if asked > stop_after:
+            control.stopped.set()
+        return real(work, stopped)
+
+    session.patiently = counting
+    try:
+        with Snapshot.create(tmp_path / "s.sqlite", scope=org) as snap:
+            options: dict[str, Any] = {"clock": FakeClock(), "call": direct_call}
+            end = await scan(snap, cloud, types, control=control, rng=random.Random(5), **options)
+            if end.outcome is Outcome.STOPPED:
+                half = evaluate(snap)
+                assert not half.complete
+                assert not [r for r in half.results
+                            if r.check_id == "identity.public_access" and r.status is Status.PASS]  # fmt: skip
+                session.patiently = real
+                await scan(snap, cloud, types, rng=random.Random(99), **options)
+            whole = evaluate(snap)
+            assert not whole.complete, "the listing is known to leave something out"
+            assert not [r for r in whole.results
+                        if r.check_id == "identity.public_access" and r.status is Status.PASS]  # fmt: skip
+    finally:
+        session.patiently = real
+
+
+async def test_one_time_limit_counts_for_the_whole_scan(tmp_path: Path) -> None:
+    from demo import ORG, demo_cloud
+    from world import FakeClock, direct_call
+
+    from gcpguard.checks.engine import load_checks, types_to_read
+    from gcpguard.scan.engine import Outcome
+    from gcpguard.scan.session import scan
+    from gcpguard.store import Snapshot
+
+    clock, cloud = FakeClock(), demo_cloud(hostile=False)
+    real = cloud.call
+
+    def slow(api: str, method: str, **params: Any) -> dict[str, Any]:
+        clock.time += 1.0
+        return real(api, method, **params)
+
+    cloud.call = slow  # type: ignore[method-assign]
+    began = clock.now()
+    with Snapshot.create(tmp_path / "s.sqlite", scope=ORG) as snap:
+        end = await scan(snap, cloud, types_to_read(load_checks().values()),
+                         clock=clock, call=direct_call, max_seconds=12)  # fmt: skip
+    assert end.outcome is Outcome.TIME_UP
+    assert clock.now() - began < 20
+
+
+async def test_a_sign_in_that_ends_in_the_second_look_is_told(tmp_path: Path) -> None:
+    from demo import ORG, demo_cloud
+    from errors_for_tests import http
+    from world import FakeClock, direct_call
+
+    from gcpguard.checks.engine import load_checks, types_to_read
+    from gcpguard.scan import session
+    from gcpguard.scan.engine import Outcome
+    from gcpguard.scan.session import scan
+    from gcpguard.store import Snapshot
+
+    real = session.patiently
+
+    def expired(work: Any, stopped: Any) -> Any:
+        raise http(401)
+
+    session.patiently = expired
+    try:
+        with Snapshot.create(tmp_path / "s.sqlite", scope=ORG) as snap:
+            end = await scan(snap, demo_cloud(), types_to_read(load_checks().values()),
+                             clock=FakeClock(), call=direct_call)  # fmt: skip
+    finally:
+        session.patiently = real
+    assert end.outcome is Outcome.SIGN_IN_EXPIRED

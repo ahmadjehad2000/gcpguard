@@ -184,7 +184,7 @@ else:
 
 
 _families: set[_Family] = set()
-_families_lock = threading.Lock()
+_families_lock = threading.RLock()
 
 
 def stop_all() -> None:
@@ -208,6 +208,9 @@ def run(
         timed_out = cancelled = False
         family = _Family()
         with _families_lock:
+            if leaving.ending.is_set():
+                family.close()
+                return Finished(None, "", "", cancelled=True)
             _families.add(family)
         try:
             with out_path.open("wb") as out, err_path.open("wb") as err:
@@ -216,7 +219,7 @@ def run(
             pause = 0.002
             try:
                 while child.poll() is None:
-                    if cancel is not None and cancel.is_set():
+                    if leaving.ending.is_set() or (cancel is not None and cancel.is_set()):
                         cancelled = True
                         break
                     if time.monotonic() >= deadline:
@@ -236,5 +239,6 @@ def run(
             stdout=out_path.read_text(encoding="utf-8", errors="replace"),
             stderr=err_path.read_text(encoding="utf-8", errors="replace"),
             timed_out=timed_out,
-            cancelled=cancelled,
+            # Killed because the program ends, and not because something was wrong with it.
+            cancelled=cancelled or leaving.ending.is_set(),
         )

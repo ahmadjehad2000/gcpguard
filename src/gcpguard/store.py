@@ -16,6 +16,7 @@ from gcpguard.private import FileLock, make_private_dir, make_private_file
 from gcpguard.redact import Hit, redact
 
 SCHEMA_VERSION = 1
+UNCHECKED = "access not checked yet"  # until a sample of the listed access was read again
 
 _SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
@@ -457,8 +458,13 @@ class Snapshot:
             )
         return tuple(self._evidence(*row) for row in rows)
 
-    @staticmethod
-    def _evidence(unit_id: str, scope: str, state: str, missing: str, how: str) -> Evidence:
+    def _evidence(self, unit_id: str, scope: str, state: str, missing: str, how: str) -> Evidence:
+        if state == UnitState.COMPLETE and "|IAM_POLICY|" in unit_id and self.get_meta(UNCHECKED):
+            return Evidence(
+                unit_id, Completeness.PARTIAL,
+                f"* in {scope}: the second look at a sample did not come to its end",
+                "run gcpguard scan --resume",
+            )  # fmt: skip
         if state == UnitState.COMPLETE:
             return Evidence(unit_id, Completeness.COMPLETE)
         level = (

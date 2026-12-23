@@ -34,6 +34,10 @@ class _Failed(Exception):
     pass
 
 
+class _Stopped(Exception):
+    """Somebody stopped it, so nothing is known about these projects."""
+
+
 class ProwlerRunner:
     def __init__(
         self,
@@ -68,6 +72,8 @@ class ProwlerRunner:
             batch = todo.pop(0)
             try:
                 found, errors = self._batch(batch)
+            except _Stopped:
+                return  # it is asked again when the scan goes on
             except _Failed as failure:
                 if self._cancel.is_set():
                     return
@@ -134,7 +140,7 @@ class ProwlerRunner:
             except OSError as error:
                 raise _Failed(f"Prowler could not be started ({type(error).__name__})") from None
             if done.cancelled:
-                raise _Failed("stopped")
+                raise _Stopped
             if done.timed_out:
                 raise _Failed(f"no answer within {self._timeout / 60:.0f} minutes")
             if done.returncode != 0:

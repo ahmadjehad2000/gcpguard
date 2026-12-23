@@ -147,7 +147,7 @@ class Engine:
                 )
                 for task in done:
                     task.result()
-                if self._outcome is Outcome.STOPPED:
+                if self._outcome is not Outcome.FINISHED:
                     break  # a question that is still open is asked again when the scan goes on
         finally:
             for task in busy:

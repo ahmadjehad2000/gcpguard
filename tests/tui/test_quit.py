@@ -21,6 +21,7 @@ from gcpguard.app import Options
 from gcpguard.library import Library
 from gcpguard.store import Snapshot
 from gcpguard.tui.app import GcpguardApp
+from gcpguard.tui.setup import Setup
 from gcpguard.tui.windows import (
     AcceptRisk,
     Connections,
@@ -315,3 +316,167 @@ def test_an_error_in_the_background_comes_to_the_front() -> None:
     assert _in_background(lambda: 7) == 7
     with pytest.raises(TimeoutError, match="Google"):
         _in_background(fails)
+
+
+# --- what an independent review found
+
+
+@pytest.mark.parametrize("window", ["menu", "connections", "stopped"])
+async def test_two_keys_at_once_close_only_one_window(make_app: Make, window: str) -> None:
+    app = make_app()
+    async with app.run_test(size=(100, 36)) as pilot:
+        await ready(pilot)
+        below = LiveScan("projects/shop")
+        await app.push_screen(below)
+        above = WINDOWS[window](app)
+        await app.push_screen(above)
+        await pilot.pause()
+        above.dismiss(None)
+        above.dismiss(None)  # the second key was already on its way
+        await pilot.pause()
+        assert app.screen is below
+
+
+async def test_the_second_escape_does_not_stop_the_scan(
+    make_app: Make, held: dict[str, threading.Event]
+) -> None:
+    held["connect"].clear()
+    app = make_app()
+    async with app.run_test(size=(100, 36)) as pilot:
+        await ready(pilot)
+        app.start_scan(Options(scope=ORG, prowler=False, export=False))
+        await until(pilot, lambda: isinstance(app.screen, LiveScan))
+        await pilot.press("q")
+        await until(pilot, lambda: isinstance(app.screen, Leave))
+        await pilot.press("escape", "escape")
+        await pilot.pause()
+        assert app._run is not None and not app._run.control.stopped.is_set()
+
+
+async def test_another_job_that_fails_leaves_the_scan_alone(
+    make_app: Make, held: dict[str, threading.Event], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = make_app()
+    async with app.run_test(size=(100, 36)) as pilot:
+        await ready(pilot)
+        held["connect"].clear()
+
+        def broken(*_: Any) -> Any:
+            raise OSError("the disk is full")
+
+        monkeypatch.setattr("gcpguard.tui.app.export", broken)
+        app.start_scan(Options(scope=ORG, prowler=False, export=False))
+        await until(pilot, lambda: isinstance(app.screen, LiveScan))
+        app.action_export()
+        app.run_worker(broken, thread=True, exit_on_error=False)
+        await until(pilot, lambda: not app._saving)
+        await pilot.pause(0.2)
+        assert isinstance(app.screen, LiveScan) and app._run is not None
+
+
+async def test_a_scan_stopped_before_it_began_leaves_no_empty_scan(
+    make_app: Make, held: dict[str, threading.Event]
+) -> None:
+    app = make_app()
+    async with app.run_test(size=(100, 36)) as pilot:
+        await ready(pilot)
+        held["connect"].clear()
+        before = len(app.library.scans())
+        app.start_scan(Options(scope=ORG, prowler=False, export=False))
+        await until(pilot, lambda: isinstance(app.screen, LiveScan))
+        await pilot.pause(0.5)
+        await pilot.press("escape")
+        await until(pilot, lambda: app._run is None)  # although nobody answered yet
+        assert len(app.library.scans()) == before and len(app.screen_stack) == 1
+
+
+async def test_what_was_typed_in_the_setup_survives_a_slip(make_app: Make) -> None:
+    app = make_app()
+    async with app.run_test(size=(100, 36)) as pilot:
+        await ready(pilot)
+        setup = Setup()
+        await app.push_screen(setup)
+        await pilot.pause()
+        setup.typed = False
+        await pilot.press("q")
+        await until(pilot, lambda: app._exit)  # nothing was typed, so q just quits
+    app = make_app()
+    async with app.run_test(size=(100, 36)) as pilot:
+        await ready(pilot)
+        setup = Setup()
+        await app.push_screen(setup)
+        await pilot.pause()
+        setup._step = 3
+        setup._show_step()
+        setup.query_one("#name", Input).focus()
+        await pilot.press("s", "h", "o", "p")
+        await pilot.pause()
+        setup.query_one("#next").focus()
+        await pilot.press("q", "ctrl+c")
+        await pilot.pause()
+        assert not app._exit
+        await pilot.press("ctrl+q")
+        await until(pilot, lambda: app._exit)
+
+
+@pytest.fixture
+def ending() -> Iterator[threading.Event]:
+    yield leaving.ending
+    leaving.ending.clear()
+
+
+def test_half_a_report_never_gets_its_final_name(tmp_path: Path, ending: threading.Event) -> None:
+    draft = tmp_path / ".unfinished-abcd1234"
+    draft.mkdir()
+    leaving.remember(draft)
+    ending.set()
+    with pytest.raises(leaving.Ending):
+        leaving.keep(draft, tmp_path / "report")
+    leaving.clean()
+    assert not list(tmp_path.iterdir())
+
+
+def test_halves_of_a_crash_are_removed_and_complete_reports_are_not(tmp_path: Path) -> None:
+    from gcpguard.export.bundle import _forget_halves
+
+    half, whole = tmp_path / ".unfinished-abcd1234", tmp_path / ".unfinished-abcd5678"
+    fresh = tmp_path / ".unfinished-abcd9999"
+    for folder in (half, whole, fresh):
+        folder.mkdir()
+    (whole / "SHA256SUMS").write_text("x", encoding="utf-8")
+    for folder in (half, whole):
+        os.utime(folder, (0, 0))
+    _forget_halves(tmp_path)
+    assert {p.name for p in tmp_path.iterdir()} == {whole.name, fresh.name}
+
+
+def test_no_child_starts_while_the_program_ends(ending: threading.Event) -> None:
+    ending.set()
+    done = procs.run([sys.executable, "-c", "print(1)"], timeout=10)
+    assert done.cancelled and not done.stdout
+
+
+def test_a_stop_during_prowler_judges_no_project(tmp_path: Path, ending: threading.Event) -> None:
+    from gcpguard.prowler.runner import ProwlerRunner, prowler_unit
+    from gcpguard.store import FINAL
+
+    with Snapshot.create(tmp_path / "scan.sqlite", scope=ORG) as snapshot:
+        ending.set()  # Prowler is killed before anybody could tell its runner to stop
+        ProwlerRunner(snapshot, command=[sys.executable, "-c", ""]).run(["a", "b"])
+        assert all(snapshot.state(prowler_unit(p)) not in FINAL for p in ("a", "b"))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="nohup is a tool of macOS and Linux")
+def test_nohup_still_works(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # what nohup does, and the child inherits it
+    try:
+        child = start("prowler", "cli", home)
+    finally:
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    _reached(child, home)
+    child.send_signal(signal.SIGHUP)
+    time.sleep(1)
+    assert child.poll() is None
+    child.send_signal(signal.SIGTERM)
+    ended(child, home)

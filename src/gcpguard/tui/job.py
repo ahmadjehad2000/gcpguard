@@ -36,7 +36,7 @@ from gcpguard.tui.look import Line, Say, role_of
 from gcpguard.tui.pages import LETTER, SHELL, Detail, explain_action, explain_result, weight
 from gcpguard.tui.rows import Heading, Rows
 from gcpguard.tui.setup import Tick
-from gcpguard.tui.windows import Window, open_outside
+from gcpguard.tui.windows import Once, Window, open_outside
 
 WIDE = 100
 
@@ -47,7 +47,7 @@ def without(job: Job, decided: Container[str]) -> Job:
     return replace(job, actions=left)
 
 
-class JobScreen(Screen[None]):
+class JobScreen(Once, Screen[None]):
     DEFAULT_CSS = """
     JobScreen { background: $background; }
     JobScreen #about { height: auto; padding: 0 1 1 1; }

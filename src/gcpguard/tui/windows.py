@@ -15,6 +15,7 @@ from typing import Any, ClassVar
 
 from textual import on
 from textual.app import ComposeResult
+from textual.await_complete import AwaitComplete
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
@@ -30,6 +31,8 @@ from gcpguard.scan.auth import WORDS, Way
 from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import Line, Say, role_of
 from gcpguard.tui.rows import Rows
+
+_SLIP = 0.4  # seconds
 
 
 def open_outside(path: Path) -> bool:
@@ -50,7 +53,35 @@ def open_outside(path: Path) -> bool:
     return True
 
 
-class Window(ModalScreen[Any]):
+class Once:
+    """A screen that closes only itself.
+
+    Two quick keys can both reach a screen before it is gone. Textual then closes whatever is on
+    top the second time, for example the running scan, or it fails because nothing is left.
+    """
+
+    typed = False  # a person wrote something here
+
+    def dismiss(self, result: Any = None) -> AwaitComplete:
+        if self.app.screen is not self:  # type: ignore[attr-defined]
+            return AwaitComplete()  # nothing to wait for
+        done: AwaitComplete = super().dismiss(result)  # type: ignore[misc]
+        return done
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.has_focus:
+            self.typed = True
+
+    async def action_quit_from_here(self) -> None:
+        """In a form, a q beside the text field is a slip. It must not cost what was typed."""
+        app: Any = self.app  # type: ignore[attr-defined]
+        if self.typed:
+            app.notify("Esc closes this. Ctrl+Q quits.", markup=False)
+        else:
+            await app.action_quit()
+
+
+class Window(Once, ModalScreen[Any]):
     DEFAULT_CSS = """
     Window { align: center middle; background: $background 70%; }
     Window > .box { width: 84; max-width: 96%; height: auto; max-height: 92%; background: $surface;
@@ -68,7 +99,7 @@ class Window(ModalScreen[Any]):
         Binding("escape", "close", "Close"),
         # A window hides the keys of the app, and nobody may be locked in.
         Binding("q", "quit_from_here", "Quit", show=False),
-        Binding("ctrl+c", "app.quit", "Quit", show=False),
+        Binding("ctrl+c", "quit_from_here", "Quit", show=False),
         Binding("up", "app.focus_previous", "Up", show=False),
         Binding("down", "app.focus_next", "Down", show=False),
         Binding("left", "app.focus_previous", "Left", show=False),
@@ -80,13 +111,6 @@ class Window(ModalScreen[Any]):
 
     def action_close(self) -> None:
         self.dismiss(None)
-
-    async def action_quit_from_here(self) -> None:
-        """In a form, a q beside the text field is a slip. It must not cost what was typed."""
-        if any(field.value for field in self.query(Input)):
-            self.app.notify("Esc closes this window. Ctrl+Q quits.", markup=False)
-        else:
-            await self.app.action_quit()
 
 
 class ReportSaved(Window):
@@ -310,7 +334,8 @@ class Help(Window):
             ("x", "accept a risk for some time"),
             ("Space, a", "in a job: choose one, choose all or none"),
             ("e", "save a report"), ("s", "set up a scan"),
-            ("t", "light or dark"), ("m", "menu"), ("Ctrl+P", "commands"), ("q", "quit, at any time"),
+            ("t", "light or dark"), ("m", "menu"), ("Ctrl+P", "commands"),
+            ("q", "quit, at any time"),
         )  # fmt: skip
         with VerticalScroll(classes="box"):
             yield Say(
@@ -380,6 +405,7 @@ class LiveScan(Screen[None]):
         self._total = 0
         self._over = 0
         self._began = time.monotonic()
+        self._back = 0.0  # when a window above this screen was closed
         self._inbox: deque[tuple[str, str, str]] = deque()  # filled by the thread of the scan
         self._heard = 0
         self._shown = -1
@@ -397,6 +423,9 @@ class LiveScan(Screen[None]):
         self.set_interval(0.25, self.paint)
         self.query_one(Rows).focus()
         self._keys()
+
+    def on_screen_resume(self) -> None:
+        self._back = time.monotonic()
 
     def _keys(self) -> None:
         other = "Plain words" if self.has_class("technical") else "Technical log"
@@ -528,6 +557,8 @@ class LiveScan(Screen[None]):
         )  # fmt: skip
 
     def action_stop(self) -> None:
+        if time.monotonic() - self._back < _SLIP:
+            return  # the second of two quick keys, meant for the window that was here
         if self.at_the_end:
             self.app.say("Everything is read. The result is there in a moment.")  # type: ignore[attr-defined]
             return
