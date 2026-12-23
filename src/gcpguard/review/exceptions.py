@@ -63,6 +63,22 @@ def _literal(name: str) -> str:
     return "".join(f"[{c}]" if c in "*?[" else c for c in name)
 
 
+def _what(result: Result) -> dict[str, object]:
+    """One failure, and nothing else."""
+    found: dict[str, object] = {
+        "check": result.check_id,
+        "resource": _literal(result.resource.name),
+    }
+    return found | ({"part": result.part} if result.part else {})
+
+
+class _Plain(yaml.SafeDumper):
+    """Write the same date many times instead of pointing back to the first one."""
+
+    def ignore_aliases(self, data: object) -> bool:
+        return True
+
+
 class ExceptionFile:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -99,31 +115,36 @@ class ExceptionFile:
         )  # fmt: skip
 
     def add(self, result: Result, *, reason: str, owner: str, expires: date, today: date) -> None:
+        self.add_many([result], reason=reason, owner=owner, expires=expires, today=today)
+
+    def add_many(
+        self, results: Sequence[Result], *, reason: str, owner: str, expires: date, today: date
+    ) -> None:
+        """All of them, or none. Half a decision would be worse than an error."""
         if not reason.strip() or not owner.strip():
             raise FileMistake("an exception needs a reason and an owner")
         if not today < expires <= today + timedelta(days=LONGEST):
             raise FileMistake(f"the end must be between tomorrow and {LONGEST} days from now")
         known = self.read(today)  # never add to a file that is already broken
-        entry: dict[str, object] = {
-            "check": result.check_id,
-            "resource": _literal(result.resource.name),
-        }
-        if result.part:
-            entry["part"] = result.part
-        entry |= {"reason": reason.strip(), "owner": owner.strip(), "expires": expires}
-        added = yaml.safe_dump([entry], allow_unicode=True, sort_keys=False, width=1000)
+        why = {"reason": reason.strip(), "owner": owner.strip(), "expires": expires}
+        entries = [_what(result) | why for result in {r.key: r for r in results}.values()]
+        if not entries:
+            return
+        added = yaml.dump(entries, Dumper=_Plain, allow_unicode=True, sort_keys=False, width=1000)
         old = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
         if not old.strip():
             old = f"{_HEADER}exceptions:\n"
         # Keep the file as its author wrote it, and only add to its end.
         text = old.rstrip("\n") + "\n" + "".join(f"  {line}\n" for line in added.splitlines())
-        if not self._replace(text, len(known) + 1, today):
+        many = len(known) + len(entries)
+        if not self._replace(text, many, today):
             # The list is written in another style. Then write all of it in ours.
             every = [dict(e) for e in read_entries(self.path, "exceptions")]
-            text = yaml.safe_dump(
-                {"exceptions": [*every, entry]}, allow_unicode=True, sort_keys=False, width=1000
-            )
-            if not self._replace(_HEADER + text, len(known) + 1, today):
+            text = yaml.dump(
+                {"exceptions": [*every, *entries]}, Dumper=_Plain, allow_unicode=True,
+                sort_keys=False, width=1000,
+            )  # fmt: skip
+            if not self._replace(_HEADER + text, many, today):
                 raise FileMistake(f"{self.path} could not be changed. Add the exception by hand")
 
     def _replace(self, text: str, entries: int, today: date) -> bool:

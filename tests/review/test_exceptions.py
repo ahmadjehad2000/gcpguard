@@ -100,3 +100,40 @@ def test_adding_refuses_an_endless_exception(tmp_path: Path) -> None:
         ExceptionFile(tmp_path / "e.yaml").add(
             fail("redis.no_auth", "r"), reason="r", owner="o", expires=date(2028, 3, 1), today=TODAY
         )
+
+
+def test_many_can_be_accepted_in_one_step(tmp_path: Path) -> None:
+    file = ExceptionFile(tmp_path / "e.yaml")
+    results = [fail("redis.no_auth", f"r{i}") for i in range(300)]
+    file.add_many(
+        [*results, results[0]], reason="Tests", owner="ann", expires=date(2027, 6, 1), today=TODAY
+    )
+    done = apply_exceptions([*results, fail("redis.no_auth", "new")], file.read(TODAY), TODAY)
+    assert [r.status for r in done.results].count(Status.EXCEPTED) == 300
+    assert done.results[-1].status is Status.FAIL, "only what was chosen is accepted"
+    text = file.path.read_text(encoding="utf-8")
+    assert "&id" not in text and "*id" not in text
+
+
+def test_accepting_many_is_all_or_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "e.yaml"
+    path.write_text(GOOD, encoding="utf-8")
+    results = [fail("redis.no_auth", "a"), fail("redis.no_auth", "b")]
+    why = {"owner": "ann", "expires": date(2027, 6, 1), "today": TODAY}
+    with pytest.raises(FileMistake):
+        ExceptionFile(path).add_many(results, reason=" ", **why)  # type: ignore[arg-type]
+    monkeypatch.setattr(ExceptionFile, "_replace", lambda *_: False)
+    with pytest.raises(FileMistake):
+        ExceptionFile(path).add_many(results, reason="x", **why)  # type: ignore[arg-type]
+    assert path.read_text(encoding="utf-8") == GOOD
+
+
+def test_a_broken_file_is_not_touched_when_many_are_accepted(tmp_path: Path) -> None:
+    path = tmp_path / "e.yaml"
+    path.write_text("exceptions: [", encoding="utf-8")
+    with pytest.raises(FileMistake):
+        ExceptionFile(path).add_many(
+            [fail("redis.no_auth", "a")], reason="x", owner="y", expires=date(2027, 6, 1),
+            today=TODAY,
+        )  # fmt: skip
+    assert path.read_text(encoding="utf-8") == "exceptions: ["
