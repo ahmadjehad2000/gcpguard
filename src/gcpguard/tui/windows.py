@@ -1,5 +1,6 @@
 """Windows on top of the pages."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -22,11 +23,12 @@ from textual.widgets import Button, Input
 from gcpguard.connections import Connection
 from gcpguard.export.bundle import Saved
 from gcpguard.export.data import title
-from gcpguard.model import Result
+from gcpguard.model import Result, Status
+from gcpguard.plain import Cause, Story, place_name, unit_name
 from gcpguard.review.lines import FileMistake
 from gcpguard.scan.auth import WORDS, Way
 from gcpguard.tui.keys import Hint, KeyBar
-from gcpguard.tui.look import Line, Say
+from gcpguard.tui.look import Line, Say, role_of
 from gcpguard.tui.rows import Rows
 
 
@@ -317,13 +319,19 @@ class Menu(Window):
 
 
 class LiveScan(Screen[None]):
-    """Progress per data set, and a log of waits, other routes and refusals."""
+    """How far the scan is, and one line for each thing that a person should know."""
 
     DEFAULT_CSS = """
     LiveScan { padding: 1 2; }
+    LiveScan #units { height: 5; }
     LiveScan #log { height: 1fr; margin-top: 1; }
+    LiveScan #meaning { height: 5; margin-top: 1; }
+    LiveScan.technical #meaning { display: none; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "stop", "Stop and keep everything")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "stop", "Stop and keep everything"),
+        Binding("d", "technical", "Technical log"),
+    ]
     KINDS = ("wait", "reroute", "failed", "blocked", "partial", "split", "restart", "verified",
              "not verified")  # fmt: skip
 
@@ -331,30 +339,51 @@ class LiveScan(Screen[None]):
         super().__init__()
         self._scope = scope
         self._pages: Counter[str] = Counter()
-        self._done: set[str] = set()
+        self._done: deque[str] = deque(maxlen=3)  # the last ones, newest first
         self._reading: dict[str, None] = {}
         self._log: deque[tuple[str, str, str]] = deque(maxlen=2000)
+        self.story = Story()
         self._phase = "Reading"
         self._total = 0
         self._over = 0
         self._began = time.monotonic()
         self._dirty = True
+        self._heard = 0
+        self._shown = -1
         self.name_of_scan = ""
 
     def compose(self) -> ComposeResult:
         yield Say(id="head")
         yield Say(id="units")
-        yield Rows(self._draw, empty="Waits, other routes and refusals appear here.", id="log")
+        yield Rows(self._draw, empty="Everything that was asked so far could be read.", id="log")
+        yield Say(id="meaning")
         yield KeyBar()
 
     def on_mount(self) -> None:
         self.set_interval(0.25, self.paint)
-        text = "Stop. Everything that was read is kept"
-        self.query_one(KeyBar).show([Hint("Esc", text, "screen.stop", 9)])
+        self.query_one(Rows).focus()
+        self._keys()
 
-    def _draw(self, item: tuple[str, str, str], width: int) -> Line:
-        role = "fail" if item[0] in ("failed", "blocked") else "unknown"
-        return ((f"{item[0]:9} ", role), f"{item[1]}  ", (item[2], "quiet"))
+    def _keys(self) -> None:
+        other = "Plain words" if self.has_class("technical") else "Technical log"
+        self.query_one(KeyBar).show([
+            Hint("↑↓", "Move", weight=5), Hint("d", other, "screen.technical", 6),
+            Hint("Esc", "Stop. Everything that was read is kept", "screen.stop", 9),
+        ])  # fmt: skip
+
+    def _draw(self, item: Cause | tuple[str, str, str], width: int) -> Line:
+        if isinstance(item, tuple):
+            role = "fail" if item[0] in ("failed", "blocked") else "unknown"
+            return ((f"{item[0]:9} ", role), f"{item[1]}  ", (item[2], "quiet"))
+        signs = self.app.signs  # type: ignore[attr-defined]
+        bad = item.kind in ("refused", "off", "wall")
+        status = Status.UNKNOWN if bad else Status.NOT_APPLICABLE
+        listed = len(item.data) > 1 and item.kind not in ("closed", "pause", "note")
+        some = f"  {', '.join(item.data)}" if listed else ""
+        return (
+            (f"{signs.of(status)} ", role_of(status)), (item.title(self.story.names), ""),
+            (some, "quiet"),
+        )  # fmt: skip
 
     def note(self, unit: str, kind: str, text: str) -> None:
         """Called for every event of the scan, so it only remembers. Drawing happens later."""
@@ -365,6 +394,8 @@ class LiveScan(Screen[None]):
             self._over = int(text)
         elif kind == "scan":
             self.name_of_scan = text
+        elif kind == "names":
+            self.story.names.update(json.loads(text))
         elif kind == "prowler":
             self._phase = f"Prowler checks {text}"
         elif kind == "judge":
@@ -375,28 +406,68 @@ class LiveScan(Screen[None]):
             if kind == "page":
                 self._reading[unit] = None
             else:
-                self._done.add(unit)
+                self._done.appendleft(unit)
         elif kind in self.KINDS:
             self._reading.pop(unit, None)
             self._log.append((kind, unit.replace("|", " "), text))
+            self.story.hear(unit, kind, text)
+            self._heard += 1
 
     def paint(self) -> None:
         self._dirty = False
-        pages = sum(self._pages.values())
         self.query_one("#head", Say).say(
-            ((f"{self._phase}: {self._scope}", "bold"),),
+            ((f"{self._phase}: {self._where()}", "bold"),),
             self._bar(),
-            ((f"{pages:,} pages read. New parts are found on the way.", "quiet"),),
+            (("gcpguard only reads. New parts are found on the way.", "quiet"),),
         )
-        lines: list[Line] = [()]
-        for unit in list(self._reading)[-4:]:
-            lines.append((("  reading ", "focus"), f"{unit.replace('|', ' ')}  ",
-                          (f"page {self._pages[unit] + 1}", "quiet")))  # fmt: skip
-        self.query_one("#units", Say).say(*lines, *([()] * (5 - len(lines))))
+        names = self.story.names
+        now = [
+            ((f"  {unit_name(unit, names)}", ""), (f"  page {self._pages[unit] + 1}", "quiet"))
+            for unit in list(self._reading)[-3:]
+        ]
+        done = [((f"  {unit_name(unit, names)}", ""),) for unit in self._done if "|" in unit]
+        words, lines = ("Now reading", now) if now else ("Just read", done)
+        self.query_one("#units", Say).say((), *([((words, "bold"),), *lines] if lines else []))
+        if self._heard != self._shown:
+            self._shown = self._heard
+            self._fill()
+
+    def _where(self) -> str:
+        """The name of the scope, as soon as somebody could read it."""
+        if self._scope.startswith("projects/") and self._scope not in self.story.names:
+            return self._scope.removeprefix("projects/")
+        return place_name(self._scope, self.story.names) if "/" in self._scope else self._scope
+
+    def _fill(self) -> None:
         rows = self.query_one("#log", Rows)
-        if len(rows.items) != len(self._log):
+        if self.has_class("technical"):
             rows.show_items(list(self._log))
             rows.action_edge(1)
+            return
+        chosen, causes = rows.current, self.story.causes()
+        rows.show_items(causes)
+        if isinstance(chosen, Cause):
+            rows.select(chosen)
+
+    @on(Rows.Moved)
+    def _explain(self, event: Rows.Moved) -> None:
+        event.stop()
+        lines: list[Line] = []
+        if isinstance(event.item, Cause):
+            cause = event.item
+            lines.append(((cause.title(self.story.names), "bold"),))
+            if cause.why and cause.kind != "note":
+                lines.append((cause.why[0].upper() + cause.why[1:] + ".",))
+            if len(cause.data) > 1 and cause.kind in ("refused", "off", "wall", "other way"):
+                lines.append((", ".join(cause.data),))
+            if cause.meaning:
+                lines.append(((cause.meaning, "quiet"),))
+        self.query_one("#meaning", Say).say(*lines)
+
+    def action_technical(self) -> None:
+        self.toggle_class("technical")
+        self._keys()
+        self._fill()
 
     def _bar(self) -> Line:
         """How far the scan is, and for how long it has been running."""

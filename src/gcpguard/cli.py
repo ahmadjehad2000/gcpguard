@@ -1,6 +1,7 @@
 """Command line entry point."""
 
 import asyncio
+import json
 import os
 import signal
 import sys
@@ -15,6 +16,7 @@ import typer
 
 import gcpguard
 from gcpguard.model import Status
+from gcpguard.plain import Story, data_name, place_name
 from gcpguard.safetext import clean, shorten
 
 app = typer.Typer(
@@ -107,12 +109,11 @@ class _Progress:
     def __init__(self, quiet: bool) -> None:
         self._quiet = quiet
         self._done = 0
-        self._told: set[tuple[str, str]] = set()
+        self._story = Story()
 
     def __call__(self, unit: str, kind: str, text: str) -> None:
         if self._quiet:
             return
-        what = clean(unit.replace("|", " ")) if unit else ""
         if kind == "done":
             self._done += 1
             if self._done % 25 == 0:
@@ -125,11 +126,15 @@ class _Progress:
             typer.echo(f"  {clean(text)}", err=True)
         elif kind == "judge":
             typer.echo("  Judging what was read", err=True)
-        elif kind in ("wait", "reroute", "failed", "blocked", "split"):
-            key = kind, text
-            if key not in self._told:
-                self._told.add(key)
-                typer.echo(f"  {kind}: {shorten(f'{what}: {clean(text)}', 160)}", err=True)
+        elif kind == "names":
+            self._story.names.update(json.loads(text))
+        elif cause := self._story.hear(unit, kind, text):
+            if cause.kind in ("closed", "pause", "note"):
+                words = cause.title(self._story.names)
+            else:
+                where = place_name(cause.scope, self._story.names)
+                words = f"{cause.words} in {where}: {next(iter(cause.data))}, and maybe more"
+            typer.echo(f"  {shorten(clean(words), 160)}", err=True)
 
 
 def _summary(finished: object) -> None:
@@ -477,7 +482,8 @@ def doctor(
             member = f"serviceAccount:{signed.identity}"
         node = resolve_scope(google, scope)
         types = types_to_read(load_checks().values())
-        return diagnose(google, node, member), readiness(google, node, types), signed.identity
+        ready = readiness(google, node, types, signed.quota_project)
+        return diagnose(google, node, member), ready, signed.identity
 
     found, ready, identity = _guarded(work)
     typer.echo(f"Signed in as: {identity}")
@@ -486,7 +492,12 @@ def doctor(
         typer.echo(f"Problem: {clean(found.problem)}")
     typer.echo(f"Now: {clean(ready.sentence)}")
     for kind in ready.refused:
-        typer.echo(f"  refused  {kind.data_type}  ({', '.join(kind.missing)})")
+        typer.echo(f"  refused  {data_name(kind.data_type)}  ({', '.join(kind.missing)})")
+    for level in ready.above:
+        for kind in level.refused:
+            where = clean(level.title or level.node)
+            words = f"{data_name(kind.data_type)} of {where}, which is above"
+            typer.echo(f"  refused  {words}  ({', '.join(kind.missing)})")
     typer.echo("For a complete scan through Asset Inventory:")
     for permission in found.granted:
         typer.echo(f"  ok       {permission}")

@@ -9,6 +9,7 @@ FOLDER = "cloudresourcemanager.googleapis.com/Folder"
 PROJECT = "cloudresourcemanager.googleapis.com/Project"
 HIERARCHY = "HIERARCHY"
 ANCESTRY = "ANCESTRY"
+ORGANIZATION = "ORGANIZATION"
 NODE = "cloudresourcemanager.googleapis.com/Node"
 
 # Only listings can be asked for in smaller scopes. Splitting a question would lose it.
@@ -92,6 +93,17 @@ class Hierarchy:
             for asset in self._snap.unit_assets(unit)
         ]
         return {str(a.data["name"]): str(a.data.get("projectId", "")) for a in (*found, *above)}
+
+    def titles(self) -> dict[str, str]:
+        """What people call these places: the ID of a project, the name of a folder, a domain."""
+        found = self.projects()
+        for unit in self._snap.units():
+            if unit.content in (HIERARCHY, ANCESTRY, ORGANIZATION):
+                for asset in self._snap.unit_assets(unit):
+                    name = str(asset.data.get("name", ""))
+                    if not name.startswith("projects/") and asset.data.get("displayName"):
+                        found[name] = str(asset.data["displayName"])
+        return {name: title for name, title in found.items() if title}
 
     def folders(self) -> list[str]:
         return [str(a.data["name"]) for a in self._snap.assets(FOLDER, HIERARCHY)[0]]

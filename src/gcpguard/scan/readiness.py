@@ -1,7 +1,7 @@
 """What can this account read, before a scan starts? Nothing of it is kept."""
 
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from gcpguard.scan.direct import Known
@@ -46,12 +46,36 @@ class Kind:
 
 
 @dataclass(frozen=True, slots=True)
+class Above:
+    """A folder or the organization over the scope. Its settings count for the scope too."""
+
+    node: str
+    title: str  # its name, when this account may see it
+    kinds: tuple[Kind, ...]
+
+    @property
+    def refused(self) -> tuple[Kind, ...]:
+        return tuple(kind for kind in self.kinds if kind.missing)
+
+    @property
+    def roles(self) -> tuple[str, ...]:
+        return roles_for(self.refused)
+
+
+def roles_for(kinds: Iterable[Kind]) -> tuple[str, ...]:
+    return tuple(sorted({role_for(p) for kind in kinds for p in kind.missing}))
+
+
+@dataclass(frozen=True, slots=True)
 class Readiness:
     scope: str
     inventory: bool  # everything in one listing, and nothing else is needed
     kinds: tuple[Kind, ...]
     looked_at: tuple[str, ...]  # the projects that were asked
     problem: str = ""
+    above: tuple[Above, ...] = ()  # from the nearest folder up to the organization
+    switch_on: tuple[str, ...] = ()  # services that are off in the project that pays
+    pays: str = ""
 
     @property
     def refused(self) -> tuple[Kind, ...]:
@@ -60,7 +84,11 @@ class Readiness:
     @property
     def roles(self) -> tuple[str, ...]:
         """The roles that would give what is missing."""
-        return tuple(sorted({role_for(p) for kind in self.refused for p in kind.missing}))
+        return roles_for(self.refused)
+
+    @property
+    def refused_above(self) -> int:
+        return sum(len(level.refused) for level in self.above)
 
     @property
     def sentence(self) -> str:
@@ -150,7 +178,78 @@ def _inventory_answers(google: Caller, scope: str) -> bool:
     return True
 
 
-def readiness(google: Caller, scope: str, types: Sequence[str]) -> Readiness:
+# What is set on a folder or an organization and counts for everything below it.
+_COUNT_BELOW: Final = (
+    ("*", IAM_POLICY),
+    ("orgpolicy.googleapis.com/Policy", ""),
+    ("iam.googleapis.com/PolicyV2", ""),
+    ("iam.googleapis.com/PolicyBinding", ""),
+    ("logging.googleapis.com/LogSink", ""),
+)
+_LEVELS = 12  # Google allows 10 folders above each other
+
+
+def _look_above(google: Caller, scope: str) -> tuple[Above, ...]:
+    """Asked before the scan, because a refusal up there surprises people later."""
+    found: list[Above] = []
+    node = scope
+    while len(found) < _LEVELS and not node.startswith("organizations/"):
+        try:
+            kind = node.split("/", 1)[0]
+            node = str(google.call(CRM, f"{kind}.get", name=node).get("parent", ""))
+        except Exception:
+            break  # what is further up cannot be seen by this account
+        if not node:
+            break
+        needs = {t: way[1] for t, _ in _COUNT_BELOW if (way := _needs(t, node.split("/", 1)[0]))}
+        try:
+            have = held(google, node, {*INVENTORY, *(p for n in needs.values() for p in n)})
+        except Exception:
+            have = set()
+        everything = have >= set(INVENTORY)
+        kinds = tuple(
+            Kind(t, missing=() if everything else tuple(p for p in needed if p not in have))
+            for t, needed in needs.items()
+        )
+        found.append(Above(node, _title(google, node), kinds))
+    return tuple(found)
+
+
+def _title(google: Caller, node: str) -> str:
+    try:
+        return str(
+            google.call(CRM, f"{node.split('/', 1)[0]}.get", name=node).get("displayName", "")
+        )
+    except Exception:
+        return ""
+
+
+def _off_where_it_is_paid(known: Known, pays: str, above: Sequence[Above]) -> tuple[str, ...]:
+    """Services that a question about a folder or an organization needs in the paying project."""
+    needed = {
+        way[0].api.split(".", 1)[0]
+        for level in above
+        for kind in level.kinds
+        if (way := _needs(kind.data_type, level.node.split("/", 1)[0]))
+    }
+    try:
+        on = known.switched_on(f"projects/{pays}") if pays and needed else None
+    except Exception:
+        on = None
+    if on is None:
+        return ()
+    return tuple(sorted(f"{n}.googleapis.com" for n in needed if f"{n}.googleapis.com" not in on))
+
+
+def readiness(google: Caller, scope: str, types: Sequence[str], pays: str = "") -> Readiness:
+    """Everything that this account can and cannot read, at the scope and above it."""
+    found = _readiness(google, scope, types)
+    above = () if found.problem else _look_above(google, scope)
+    off = _off_where_it_is_paid(Known(google), pays, above)
+    return replace(found, above=above, switch_on=off, pays=pays)
+
+
+def _readiness(google: Caller, scope: str, types: Sequence[str]) -> Readiness:
     known, kind = Known(google), scope.split("/", 1)[0]
     try:
         inventory = held(google, scope, INVENTORY) == set(INVENTORY)

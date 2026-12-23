@@ -13,6 +13,7 @@ from gcpguard.checks.engine import Context, load_checks, run_check, types_to_rea
 from gcpguard.model import Status
 from gcpguard.scan.direct import ALWAYS_THERE, DirectRoute, Known
 from gcpguard.scan.engine import Engine
+from gcpguard.scan.errors import classify
 from gcpguard.scan.google import GoogleCaller, places_of
 from gcpguard.scan.hierarchy import Hierarchy
 from gcpguard.scan.routes import all_routes
@@ -426,3 +427,40 @@ def test_a_blocked_project_is_never_asked_a_second_time() -> None:
     assert len(google.calls) == 1
     known.learn({P: "shop"})
     assert known.project_id(P) == "shop"
+
+
+def _policies_of_the_organization(second: Any) -> tuple[FakeGoogle, DirectRoute, Unit]:
+    """The API is off in the project that pays first, and on in the scanned one."""
+    org = "organizations/1"
+    google = FakeGoogle(
+        on("orgpolicy")
+        | {
+            ("projects.get", P): {"projectId": "shop"},
+            ("organizations.policies.list", org): [http(403, "SERVICE_DISABLED"), second],
+        }
+    )
+    known = Known(google)
+    known.payers.append(P)
+    kind = "orgpolicy.googleapis.com/Policy"
+    spec = next(s for s in DIRECT if s.data_type == kind and "organizations" in s.scopes)
+    return google, DirectRoute(google, spec, known), Unit(kind, "RESOURCE", f"{org}#self")
+
+
+def test_a_scanned_project_can_pay_for_a_question_about_the_organization() -> None:
+    google, route, unit = _policies_of_the_organization({"policies": []})
+    route.fetch(unit, "", "")
+    assert google.calls[-1][2]["gcp_payer"] == "shop"
+
+
+def test_the_real_refusal_is_told_when_the_service_did_answer() -> None:
+    _, route, unit = _policies_of_the_organization(http(403, "IAM_PERMISSION_DENIED"))
+    with pytest.raises(type(http(403))) as caught:
+        route.fetch(unit, "", "")
+    assert classify(caught.value).reason == "IAM_PERMISSION_DENIED"
+
+
+def test_a_project_that_may_not_pay_changes_nothing_about_the_reason() -> None:
+    _, route, unit = _policies_of_the_organization(http(403, "USER_PROJECT_DENIED"))
+    with pytest.raises(type(http(403))) as caught:
+        route.fetch(unit, "", "")
+    assert classify(caught.value).reason == "SERVICE_DISABLED"

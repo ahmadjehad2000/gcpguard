@@ -155,7 +155,7 @@ async def test_several_items_are_marked_as_meant_to_be_at_once(make_app: Make) -
         app.screen.query_one("#owner", Input).value = "ann@example.test"
         await press_button(pilot, "accept")
         await until(pilot, lambda: app.screen is screen and len(screen.job.actions) == 1)
-        assert len(screen.job.accepted) == number - 1
+        await until(pilot, lambda: len(screen.job.accepted) == number - 1)  # in the new report
         assert app.report is not None
         assert {r.check_id for r in app.report.having(Status.EXCEPTED)} == {key}
         await pilot.pause()

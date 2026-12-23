@@ -9,7 +9,7 @@ from gcpguard.scan.direct import DirectRoute, Known, fingerprint, gaps_in, say_g
 from gcpguard.scan.discover import SearchRoute
 from gcpguard.scan.errors import ErrorKind, classify
 from gcpguard.scan.google import Caller
-from gcpguard.scan.hierarchy import ANCESTRY, PROJECT
+from gcpguard.scan.hierarchy import ANCESTRY, ORGANIZATION, PROJECT
 from gcpguard.scan.table import (
     ACCESS_POLICY,
     CRM,
@@ -24,7 +24,7 @@ from gcpguard.scan.table import (
 from gcpguard.scan.units import ListChanged, NotHere, Page, Route
 from gcpguard.store import Asset, Unit
 
-MEMBERS, PREDEFINED, ORGANIZATION = "MEMBERS", "PREDEFINED", "ORGANIZATION"
+MEMBERS, PREDEFINED = "MEMBERS", "PREDEFINED"
 GROUP = "cloudidentity.googleapis.com/Group"
 ROLE = "iam.googleapis.com/Role"
 
@@ -202,7 +202,11 @@ class AncestryRoute:
     def fetch(self, unit: Unit, token: str, read_time: str) -> Page:
         kind = unit.scope.split("/", 1)[0]
         node = self._google.call(CRM, f"{kind}.get", name=unit.scope)
-        data = {key: node[key] for key in ("name", "parent", "projectId") if node.get(key)}
+        data = {
+            key: node[key]
+            for key in ("name", "parent", "projectId", "displayName")
+            if node.get(key)
+        }
         return Page((Asset(unit.scope, unit.data_type, "", (), data),))
 
 

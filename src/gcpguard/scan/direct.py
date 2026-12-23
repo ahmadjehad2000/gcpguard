@@ -24,6 +24,7 @@ ALWAYS_THERE = frozenset(
 # answer "permission denied" to a number, although the account has the permission.
 _BY_NUMBER = frozenset({"cloudresourcemanager", "iam/v2", "iam/v3", "orgpolicy", "serviceusage"})
 _USERS = {"firebaserules": ("firebaserules", "firestore", "firebasestorage")}
+_PAYERS = 3  # projects that are tried for a question about a folder or an organization
 _AT_ONCE = 8  # places that are asked at the same time
 # Every way in which Google's services say "OK, but some places did not reply".
 GAP_FIELDS = (
@@ -75,12 +76,14 @@ class Known:
         self._ids: dict[str, str] = {}
         self._on: dict[str, frozenset[str] | None] = {}
         self._blocked: dict[str, Exception] = {}  # by a security policy, so never asked again
+        self.payers: list[str] = []  # projects that may pay for questions about what is above
         self.walls: set[tuple[str, str]] = set()  # data type and project, shared by all routes
 
     def learn(self, ids: Mapping[str, str]) -> None:
         """IDs that the scan already knows from the folder walk."""
         with self._lock:
             self._ids.update({scope: name for scope, name in ids.items() if name})
+            self.payers += [scope for scope in sorted(ids) if scope not in self.payers]
 
     def _ask(self, scope: str, method: str, **params: Any) -> dict[str, Any]:
         api, _, name = method.partition(":")
@@ -205,26 +208,30 @@ class DirectRoute:
     # --- asking
 
     def _call(self, scope: str, api: str, method: str, **params: Any) -> dict[str, Any]:
-        """Ask, and let the scanned project pay when the API is off only in the paying one."""
+        """Ask, and let a scanned project pay when the API is off only in the paying one."""
         if payer := self._payers.get(scope):
             params["gcp_payer"] = payer
         try:
             return self._google.call(api, method, **params)
         except Exception as error:
-            if payer or not scope.startswith("projects/"):
+            if payer or classify(error).kind is not ErrorKind.API_OFF:
                 raise
-            if classify(error).kind is not ErrorKind.API_OFF:
-                raise
+            # A project pays for itself. A folder or an organization has no quota of its own.
+            itself = scope.startswith("projects/")
             service = f"{api.split('.', 1)[0]}.googleapis.com"
-            if service not in (self._known.switched_on(scope) or ()):
-                raise
-            own = self._known.project_id(scope)
-            try:
-                answer = self._google.call(api, method, **params, gcp_payer=own)
-            except Exception:
-                raise error from None  # the first refusal is the one to explain
-            self._payers[scope] = own
-            return answer
+            for project in [scope] if itself else self._known.payers[:_PAYERS]:
+                if service not in (self._known.switched_on(project) or ()):
+                    continue
+                own = self._known.project_id(project)
+                try:
+                    answer = self._google.call(api, method, **params, gcp_payer=own)
+                except Exception as second:
+                    if not itself and classify(second).reason == "IAM_PERMISSION_DENIED":
+                        raise  # the service answered, so this is the real reason
+                    continue
+                self._payers[scope] = own
+                return answer
+            raise  # the first refusal is the one to explain
 
     def _values(self, scope: str, over: str = "") -> _Names:
         named, version = scope, self._spec.api.replace(".", "/", 1)

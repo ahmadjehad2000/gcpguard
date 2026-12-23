@@ -14,6 +14,8 @@ First version, not released.
 - Reports as PDF, HTML, JSON, CSV, SARIF and JUnit
 - Terminal interface, with a setup for signing in, choosing a scope and checking access
 - Navigation with the arrow keys, Enter and Esc, links from every gap and control to its answers, and an example to look at before signing in
+- The scan says each cause once and in plain words, with names instead of numbers. The technical log is one key away
+- The check before the scan also looks at the folders and the organization above, and writes the text for an admin
 - Six ways to sign in, and saved connections that hold no secret
 - 61 of 63 kinds of data without Asset Inventory, and organization scans without rights on the organization
 - Logo: a goose in the shape of a G

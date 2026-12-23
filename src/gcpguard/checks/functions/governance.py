@@ -8,8 +8,7 @@ from typing import Any
 from gcpguard.checks.engine import Context, Seen, check_function, scope_resource
 from gcpguard.checks.functions.gke import everywhere
 from gcpguard.model import Completeness, Evidence, Resource
-from gcpguard.scan.hierarchy import ANCESTRY, NODE
-from gcpguard.scan.routes import ORGANIZATION
+from gcpguard.scan.hierarchy import ANCESTRY, NODE, ORGANIZATION
 from gcpguard.store import Asset
 
 POLICY = "orgpolicy.googleapis.com/Policy"

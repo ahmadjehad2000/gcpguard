@@ -2,11 +2,12 @@
 
 import json
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from gcpguard import plain
 from gcpguard.checks.coverage import Coverage, coverage
 from gcpguard.checks.engine import Context, load_checks, run_checks
 from gcpguard.identity.findings import Admin, IdentityFindings, find_identity_risks
@@ -30,6 +31,7 @@ from gcpguard.review.history import History
 from gcpguard.review.jobs import Job, make_jobs
 from gcpguard.review.plan import Action, make_plan
 from gcpguard.review.rules import Rule, check_rules
+from gcpguard.scan.hierarchy import Hierarchy
 from gcpguard.store import FINAL, Snapshot, Unit, UnitState
 
 SEVERITIES = tuple(Severity)
@@ -80,6 +82,7 @@ class Report:
     settings: Settings = field(default_factory=Settings)
     made: tuple[tuple[str, str], ...] = ()  # how the person signed in and what they chose
     switched_off: tuple[str, ...] = ()  # services whose leftovers nobody could see
+    names: tuple[tuple[str, str], ...] = ()  # what people call projects, folders and organizations
     routes: tuple[tuple[str, int], ...] = ()  # which way delivered how many data sets
 
     @property
@@ -180,7 +183,8 @@ def evaluate(
     now = now or datetime.now(UTC)
     raw, identity, risks = _answers(snapshot, settings, now)
     applied = apply_exceptions(raw, settings.exceptions, now.date())
-    results = tuple(sorted(applied.results, key=_order))
+    names = Hierarchy(snapshot).titles()
+    results = tuple(sorted(_in_words(applied.results, names), key=_order))
     checks = list(load_checks().values())
     states = Counter(snapshot.state(unit) for unit in snapshot.units())
     unfinished = sum(
@@ -208,7 +212,7 @@ def evaluate(
         jobs=tuple(make_jobs(plan, results, changes)),
         paths=risks.paths,
         admins=risks.admins,
-        coverage=coverage(snapshot, checks, results),
+        coverage=_covered(coverage(snapshot, checks, results), names),
         gaps=_gaps(results),
         units={state.value: states[state] for state in UnitState},
         events=tuple(snapshot.events()),
@@ -222,8 +226,9 @@ def evaluate(
         history=history,
         settings=settings,
         made=tuple((words, value) for key, words in _MADE if (value := snapshot.get_meta(key))),
-        switched_off=_switched_off(snapshot),
+        switched_off=_switched_off(snapshot, names),
         routes=_routes(snapshot),
+        names=tuple(sorted(names.items())),
     )
 
 
@@ -233,13 +238,34 @@ _MADE = (
 )  # fmt: skip
 
 
-def _switched_off(snapshot: Snapshot) -> tuple[str, ...]:
+def _in_words(results: Iterable[Result], names: Mapping[str, str]) -> Iterator[Result]:
+    """What is missing, with the names that people use."""
+    known: dict[tuple[Evidence, ...], tuple[Evidence, ...]] = {}
+    for result in results:
+        if not result.gaps:
+            yield result
+            continue
+        if result.evidence not in known:
+            known[result.evidence] = tuple(
+                e if e.complete else replace(e, missing=plain.gap(e.missing, names))
+                for e in result.evidence
+            )
+        yield replace(result, evidence=known[result.evidence])
+
+
+def _covered(found: Coverage, names: Mapping[str, str]) -> Coverage:
+    gaps = tuple(replace(e, missing=plain.gap(e.missing, names)) for e in found.gaps)
+    return replace(found, gaps=gaps)
+
+
+def _switched_off(snapshot: Snapshot, names: Mapping[str, str]) -> tuple[str, ...]:
     """One line per service, with the projects where it is off."""
     where: dict[str, set[str]] = {}
     for unit in snapshot.units(UnitState.OFF):
         service, found, _ = snapshot.unit_evidence(unit).missing.partition(" is switched off in ")
         if found:
-            where.setdefault(service, set()).add(unit.scope)
+            name = plain.service_name(service.removesuffix(".googleapis.com"))
+            where.setdefault(name, set()).add(plain.place_name(unit.scope, names))
     return tuple(
         f"{service}: off in {next(iter(places)) if len(places) == 1 else f'{len(places)} projects'}"
         for service, places in sorted(where.items())

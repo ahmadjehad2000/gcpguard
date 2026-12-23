@@ -15,7 +15,7 @@ from gcpguard.model import (
     Source,
     decide,
 )
-from gcpguard.scan.routes import ORGANIZATION
+from gcpguard.scan.hierarchy import ORGANIZATION
 
 _BASIC = (
     "roles/owner",

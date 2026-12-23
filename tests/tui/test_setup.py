@@ -168,7 +168,9 @@ async def test_what_is_refused_is_shown_and_an_admin_can_be_asked(
         await pilot.press("enter")
         await step(setup, pilot, 2)
         text = screen_text(app)
-        assert "redis.googleapis.com/Instance" in text and "never passed" in text
+        assert "Redis instances  needs the role Security Reviewer" in text
+        assert "Refused here (1)" in text and "redis.googleapis.com" not in text
+        assert "never passed" in text
         await pilot.click("#letter")
         await pilot.pause()
         letter = app.clipboard

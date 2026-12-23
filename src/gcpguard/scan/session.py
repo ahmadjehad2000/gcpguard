@@ -14,12 +14,13 @@ from gcpguard.scan.hierarchy import (
     FOLDER,
     HIERARCHY,
     NODE,
+    ORGANIZATION,
     PROJECT,
     Hierarchy,
     hierarchy_units,
     self_scope,
 )
-from gcpguard.scan.routes import GROUP, MEMBERS, ORGANIZATION, PREDEFINED, ROLE, all_routes
+from gcpguard.scan.routes import GROUP, MEMBERS, PREDEFINED, ROLE, all_routes
 from gcpguard.scan.table import ACCESS_POLICY, IAM_POLICY, NAMES, RESOURCE
 from gcpguard.scan.verify import verify_iam
 from gcpguard.store import FINAL, Snapshot, Unit, UnitState
@@ -158,6 +159,8 @@ async def scan(
     scope = snapshot.get_meta("scope")
     tree = Hierarchy(snapshot)
     known = Known(google)
+    if scope.startswith("projects/"):
+        known.payers.append(scope)
     known.walls.update((kind, node) for kind, node in json.loads(snapshot.get_meta(WALLS) or "[]"))
     routes = all_routes(google, known)
     expand = Expander(snapshot, tree)
@@ -165,11 +168,13 @@ async def scan(
     for units in (first_units(scope), main_units(scope, types)):
         snapshot.add_units(units)
         known.learn(tree.projects())
+        snapshot.tell("", "names", json.dumps(tree.titles()))
         engine = Engine(snapshot, routes, split=tree.split, expand=expand, walls=known.walls,
                         **engine_options)  # fmt: skip
         if control is not None:
             control.attach(engine)
         outcome = await engine.run()
+        snapshot.tell("", "names", json.dumps(tree.titles()))
         if outcome is not Outcome.FINISHED:
             return ScanEnd(outcome, complete=False)
         note_unlisted_projects(snapshot, tree)

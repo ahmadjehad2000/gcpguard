@@ -91,3 +91,38 @@ def test_a_missing_right_to_list_the_places_is_a_refusal_too() -> None:
     )
     refused = {k.data_type: k.missing for k in readiness(google, "projects/3", TYPES).refused}
     assert refused == {"cloudkms.googleapis.com/CryptoKey": ("cloudkms.keyRings.list",)}
+
+
+def _below_an_organization() -> dict[tuple[str, str], Any]:
+    return services("projects/3", "redis", "logging") | {
+        ("projects.get", "projects/3"): {"name": "projects/3", "parent": "folders/5"},
+        ("folders.get", "folders/5"): {"name": "folders/5", "parent": ORG, "displayName": "Shops"},
+        ("organizations.get", ORG): {"name": ORG, "displayName": "example.test"},
+    }
+
+
+def test_refusals_above_a_project_are_known_before_the_scan() -> None:
+    google = Rights({"projects/3": ALL, "folders/5": ALL}, _below_an_organization())
+    found = readiness(google, "projects/3", TYPES, "shop")
+    assert not found.refused
+    folder, top = found.above
+    assert (folder.title, folder.refused) == ("Shops", ())
+    assert (top.node, top.title) == (ORG, "example.test")
+    assert {k.data_type for k in top.refused} == {
+        "*", "orgpolicy.googleapis.com/Policy", "iam.googleapis.com/PolicyV2",
+        "iam.googleapis.com/PolicyBinding", "logging.googleapis.com/LogSink",
+    }  # fmt: skip
+    assert "roles/iam.denyReviewer" in top.roles and "roles/iam.securityReviewer" in top.roles
+
+
+def test_services_that_are_off_where_it_is_paid_are_named() -> None:
+    answers = _below_an_organization() | services("projects/shop", "logging", "iam")
+    found = readiness(Rights({"projects/3": ALL}, answers), "projects/3", TYPES, "shop")
+    assert "orgpolicy.googleapis.com" in found.switch_on
+    assert "logging.googleapis.com" not in found.switch_on
+
+
+def test_asset_inventory_on_the_organization_needs_nothing_else_there() -> None:
+    held = {"projects/3": ALL, "folders/5": {*INVENTORY}, ORG: {*INVENTORY}}
+    found = readiness(Rights(held, _below_an_organization()), "projects/3", TYPES)
+    assert found.refused_above == 0

@@ -100,7 +100,9 @@ class Rows(ScrollView, can_focus=True):
         self.post_message(self.Moved(self, self.current))
 
     def watch_cursor(self, old: int, new: int) -> None:
-        self.scroll_to_region(Region(0, new, 1, 1), animate=False, force=True)
+        above = new > 0 and new <= len(self._items) and isinstance(self._items[new - 1], Heading)
+        # A heading says what its first row is about, so both are shown.
+        self.scroll_to_region(Region(0, new - above, 1, 1 + above), animate=False, force=True)
         self.refresh()
         self._tell()
 

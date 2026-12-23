@@ -1,6 +1,7 @@
 """Set up a scan without leaving the interface: sign in, scope, access, options."""
 
-from collections.abc import Callable
+import shlex
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, ClassVar
@@ -20,15 +21,25 @@ from gcpguard.app import Options
 from gcpguard.checks.engine import load_checks, types_to_read
 from gcpguard.connections import Connection, ConnectionFile, new_id
 from gcpguard.doctor import grant_command
+from gcpguard.model import Status
+from gcpguard.plain import ROLES, data_name
 from gcpguard.review.lines import FileMistake
 from gcpguard.safetext import clean
 from gcpguard.scan.auth import NEEDS_FILE, WORDS, Way, check_file
 from gcpguard.scan.discover import Place, Visible, whoami
 from gcpguard.scan.errors import classify
-from gcpguard.scan.readiness import INVENTORY, REVIEWER, VIEWER, Kind, Readiness, readiness
+from gcpguard.scan.readiness import (
+    INVENTORY,
+    REVIEWER,
+    VIEWER,
+    Kind,
+    Readiness,
+    readiness,
+    roles_for,
+)
 from gcpguard.scan.session import resolve_scope
 from gcpguard.tui.keys import Hint, KeyBar
-from gcpguard.tui.look import Line, Say
+from gcpguard.tui.look import Line, Say, role_of
 from gcpguard.tui.rows import Heading, Rows
 
 STEPS = ("Sign in", "Scope", "Access", "Start")
@@ -99,24 +110,48 @@ def a_path(text: str) -> Path | None:
 
 def letter_to_admin(scope: str, member: str, ready: Readiness) -> str:
     """What to send to somebody who may change access. gcpguard never runs any of it."""
-    kind = scope.split("/", 1)[0]
-    roles = [REVIEWER, VIEWER, "roles/iam.denyReviewer", "roles/firebaserules.viewer"]
-    wanted = [r for r in roles if r in ready.roles] or [REVIEWER]
-    small = [grant_command(scope, member, role) for role in wanted]
-    full = grant_command(scope, member, "roles/cloudasset.viewer")
-    return "\n".join(
-        [
-            f"I want to check the security settings of {scope} with gcpguard, a tool that "
-            "only reads.",
-            "",
-            f"This lets me read what is missing now, below this {_KINDS[kind]}:",
-            *small,
-            "",
-            "Optional. This makes the scan faster and shows every kind of resource. "
+    order = [REVIEWER, VIEWER, "roles/iam.denyReviewer", "roles/firebaserules.viewer"]
+
+    def grants(node: str, roles: Sequence[str]) -> list[str]:
+        return [grant_command(node, member, role) for role in order if role in roles]
+
+    def list_of(kinds: Sequence[Kind]) -> list[str]:
+        return [f"  - {name}" for name in dict.fromkeys(data_name(k.data_type) for k in kinds)]
+
+    lines = [
+        f"I want to check the security settings of {scope} with gcpguard, a tool that only reads.",
+        "All roles below only allow reading.",
+    ]
+    if ready.refused or not ready.refused_above:
+        kind = _KINDS[scope.split("/", 1)[0]]
+        lines += ["", f"For this {kind}. It lets me read what is missing now:"]
+        lines += [*list_of(ready.refused), "", *grants(scope, ready.roles or (REVIEWER,))]
+    for level in ready.above:
+        if level.refused:
+            kind = _KINDS[level.node.split("/", 1)[0]]
+            name = level.title or level.node
+            lines += ["", f"For the {kind} {name} above it, because its settings count there too:",
+                      *list_of(level.refused),
+                      "", *grants(level.node, level.roles)]  # fmt: skip
+    if ready.switch_on:
+        lines += ["", f"This is switched off in {ready.pays}, which pays for my requests:",
+                  *(f"gcloud services enable {name} --project={shlex.quote(ready.pays)}"
+                    for name in ready.switch_on)]  # fmt: skip
+    if not ready.inventory:
+        lines += [
+            "", "Optional. This makes the scan faster and shows every kind of resource. "
             "The Cloud Asset API must be on in the project that pays for the requests:",
-            full,
-        ]
-    )
+            grant_command(scope, member, "roles/cloudasset.viewer"),
+        ]  # fmt: skip
+    return "\n".join(lines)
+
+
+@dataclass(frozen=True, slots=True)
+class Readable:
+    """One line of the access check."""
+
+    kind: Kind
+    state: str  # refused, off or ready
 
 
 class Setup(Screen[tuple[Connection, bool] | None]):
@@ -238,7 +273,7 @@ class Setup(Screen[tuple[Connection, bool] | None]):
         with Horizontal(classes="buttons"):
             yield Button("Next", compact=True, id="next")
             yield Button("Back", compact=True, id="back")
-            yield Button("Copy text for an admin", compact=True, id="letter", classes="hidden")
+            yield Button("Copy the text for an admin", compact=True, id="letter", classes="hidden")
             yield Button("Save only", compact=True, id="save", classes="hidden")
             yield Button("Cancel", compact=True, id="cancel")
         yield KeyBar()
@@ -525,31 +560,92 @@ class Setup(Screen[tuple[Connection, bool] | None]):
                 draft = replace(draft, pays=titles.get(below[0], ""))
                 google, _ = controller.connect(draft.options())
         types = types_to_read(load_checks().values())
-        return readiness(google, resolve_scope(google, draft.scope), types), draft.pays
+        pays = draft.pays or signed.quota_project
+        return readiness(google, resolve_scope(google, draft.scope), types, pays), draft.pays
 
     # --- 3: access
 
     def _show_access(self, ready: Readiness) -> None:
         self._ready = ready
-        self.query_one("#answer", Say).say(
-            (("What your account can read", "bold"),),
-            (ready.sentence,),
-            ((f"Looked at {len(ready.looked_at)} of the projects.", "quiet"),)
-            if len(ready.looked_at) > 1 else (),
-        )  # fmt: skip
-        self.query_one("#kinds", Rows).show_items(ready.refused)
-        note = (
-            "You can start now. What is refused will be unknown, never passed."
-            if ready.refused or ready.problem
-            else "You can start now."
-        )
-        inside = " Roles inside Kubernetes clusters need Asset Inventory."
-        self.query_one("#access-note", Say).say(
-            ((note + ("" if ready.inventory else inside), "quiet"),)
-        )
+        signs = self.app.signs  # type: ignore[attr-defined]
+        where = self._scope_title or self.draft.scope
+        lines: list[Line] = [((f"What you can read in {where}", "bold"),)]
+        if ready.problem:
+            lines += [((ready.problem, "unknown"),)]
+        elif ready.kinds:
+            total, good = len(ready.kinds), sum(kind.ready for kind in ready.kinds)
+            here, above = len(ready.refused), ready.refused_above
+            off = sum(kind.off for kind in ready.kinds)
+            width = max(10, min(40, self.size.width - 40))
+            full = width * good // total
+            lines.append(((signs.full * full, "pass"), (signs.light * (width - full), "line"),
+                          (f"  {good} of {total} kinds of data", "bold")))  # fmt: skip
+            parts = [f"{off} belong to services that are switched off"] if off else []
+            if here:
+                parts.append(f"{here} {'is' if here == 1 else 'are'} refused")
+            if above:
+                parts.append(f"{above} above it {'is' if above == 1 else 'are'} refused")
+            text = ", ".join(parts) + "." if parts else "Nothing is refused."
+            if ready.inventory and not above:
+                text = ready.sentence
+            lines.append(((text[0].upper() + text[1:], "unknown" if here or above else "quiet"),))
+        if len(ready.looked_at) > 1:
+            lines.append(((f"Looked at {len(ready.looked_at)} of the projects.", "quiet"),))
+        self.query_one("#answer", Say).say(*lines)
+        self.query_one("#kinds", Rows).show_items(self._access_rows(ready))
 
-    def _draw_kind(self, item: Kind, width: int) -> Line:
-        return (("refused  ", "unknown"), f"{item.data_type}  ", (", ".join(item.missing), "quiet"))
+    def _access_rows(self, ready: Readiness) -> list[Heading | Readable]:
+        """What needs a decision first, and what is fine at the end."""
+        rows: list[Heading | Readable] = []
+
+        def part(words: str, kinds: Sequence[Kind], state: str) -> None:
+            if kinds:
+                rows.append(Heading(f"{words} ({len(kinds)})"))
+                named = sorted(kinds, key=lambda kind: data_name(kind.data_type))
+                rows.extend(Readable(kind, state) for kind in named)
+
+        part("Refused here", ready.refused, "refused")
+        for level in ready.above:
+            kind = _KINDS[level.node.split("/", 1)[0]]
+            name = level.title or level.node.split("/", 1)[1]
+            words = f"Refused in the {kind} {name}, whose settings count here too"
+            part(words, level.refused, "refused")
+        part("Can be read", [k for k in ready.kinds if k.ready], "ready")
+        part("Switched off here, so there is nothing to read",
+             [k for k in ready.kinds if k.off], "off")  # fmt: skip
+        return rows
+
+    def _draw_kind(self, item: Readable, width: int) -> Line:
+        signs = self.app.signs  # type: ignore[attr-defined]
+        status = {"refused": Status.UNKNOWN, "ready": Status.PASS, "off": Status.NOT_APPLICABLE}
+        found = status[item.state]
+        needs = [ROLES.get(role, role) for role in roles_for([item.kind])]
+        note = f"  needs the role {' and '.join(needs)}" if needs else ""
+        return (
+            (f"{signs.of(found)} ", role_of(found)), data_name(item.kind.data_type),
+            (note, "quiet"),
+        )  # fmt: skip
+
+    @on(Rows.Moved, "#kinds")
+    def _explain_kind(self, event: Rows.Moved) -> None:
+        event.stop()
+        ready = self._ready
+        if ready is None:
+            return
+        lines: list[Line] = []
+        if isinstance(event.item, Readable) and event.item.kind.missing:
+            lines.append(((f"Missing: {', '.join(event.item.kind.missing)}", "quiet"),))
+        if ready.refused or ready.refused_above or ready.problem:
+            lines.append(("You can start now. What is refused will be unknown, never passed.",))
+            if ready.refused or ready.refused_above:
+                text = "To read it too, copy the text below and send it to an admin."
+                lines.append(((text, "quiet"),))
+        else:
+            lines.append(("You can start now.",))
+        if not ready.inventory:
+            text = "Roles inside Kubernetes clusters can only be read through Asset Inventory."
+            lines.append(((text, "quiet"),))
+        self.query_one("#access-note", Say).say(*lines)
 
     def _copy_letter(self) -> None:
         if self._ready is None:
@@ -589,8 +685,7 @@ class Setup(Screen[tuple[Connection, bool] | None]):
         if whole and len(projects) > 1:
             note = "This includes every project that you can see there, also production."
             lines.append((("Note     ", "quiet"), (note, "unknown")))
-        if ready is not None and ready.refused:
-            number = len(ready.refused)
+        if ready is not None and (number := len(ready.refused) + ready.refused_above):
             some = (
                 f"{number} kind{'' if number == 1 else 's'} of data that your account may not read"
             )

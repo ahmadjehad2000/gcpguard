@@ -247,6 +247,47 @@ async def test_menu_help_and_quit(make_app: Make) -> None:
     assert app.return_value == 0
 
 
+async def test_the_live_page_says_each_cause_once_and_in_plain_words(make_app: Make) -> None:
+    """The scan of a project below an organization that this account may not read."""
+    app = make_app()
+    kinds = ("compute.googleapis.com/Firewall", "sqladmin.googleapis.com/Instance",
+             "run.googleapis.com/Service")  # fmt: skip
+    async with app.run_test(size=(120, 30)) as pilot:
+        live = LiveScan("projects/shop")
+        await app.push_screen(live)
+        live.note("", "names", '{"projects/7": "shop", "organizations/9": "example.test"}')
+        for kind in kinds:
+            text = "inventory: permission denied (HTTP 403); next: direct:x.v1:things.list"
+            live.note(f"{kind}|RESOURCE|projects/7", "reroute", text)
+        for kind in ("orgpolicy.googleapis.com/Policy", "logging.googleapis.com/LogSink"):
+            unit = f"{kind}|RESOURCE|organizations/9#self"
+            why = "permission denied (IAM_PERMISSION_DENIED)"
+            live.note(unit, "reroute", f"direct:a.v2:b.list: {why}; next: smaller scopes")
+            live.note(unit, "failed", why)
+        live.note(f"{kinds[1]}|RESOURCE|projects/7", "done", "3")
+        live.paint()
+        await until(pilot, lambda: "Just read" in screen_text(app))
+        assert "Cloud SQL databases in shop" in screen_text(app)
+        assert "Reading: shop" in screen_text(app)
+        live.note(f"{kinds[0]}|RESOURCE|projects/7", "page", "10")
+        live.paint()
+        await until(pilot, lambda: "Now reading" in screen_text(app))
+        text = screen_text(app)
+        assert "Firewall rules in shop" in text
+        assert "Not readable in the organization example.test (2)" in text
+        assert "Organization policies, Log exports" in text
+        assert text.count("Asset Inventory is closed in shop") == 1
+        for word in ("googleapis", "403", "#self", "IAM_PERMISSION", "smaller scopes", "RESOURCE"):
+            assert word not in text
+        wanted = "will be unknown, never passed"
+        await until(pilot, lambda: wanted in " ".join(screen_text(app).split()))
+        await pilot.press("down")
+        await until(pilot, lambda: "Nothing is lost" in screen_text(app))
+        await pilot.press("d")  # the technical log is one key away
+        await until(pilot, lambda: "HTTP 403" in screen_text(app))
+        assert "googleapis.com/LogSink" in screen_text(app)
+
+
 async def test_the_live_page_logs_waits_and_refusals(make_app: Make) -> None:
     app = make_app()
     async with app.run_test(size=(120, 40)) as pilot:
@@ -258,7 +299,11 @@ async def test_the_live_page_logs_waits_and_refusals(make_app: Make) -> None:
         live.paint()
         await pilot.pause()
         text = screen_text(app)
-        assert "reading a/B" in text and "rate limit; 30 s" in text and "blocked" in text
+        assert "a/B in project 1" in text and "Short pause" in text and "Blocked: a/D" in text
+        assert not any("quit" in action for action in actions_on_screen(app))
+        await pilot.press("d")
+        await until(pilot, lambda: "rate limit; 30 s" in screen_text(app))
+        assert "blocked" in screen_text(app)
 
 
 async def test_without_any_scan_it_says_what_to_do(make_app: Make, tmp_path: Path) -> None:

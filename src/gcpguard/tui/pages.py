@@ -22,6 +22,7 @@ from gcpguard.export.words import SCALE, SWITCHED_OFF, coverage_words, how_it_ra
 from gcpguard.identity.paths import Path as Takeover
 from gcpguard.model import Result, Severity, Source, Status, worst
 from gcpguard.palette import SIGN, WORD
+from gcpguard.plain import unit_name
 from gcpguard.report import Gap, Report
 from gcpguard.review.jobs import Job, item_name
 from gcpguard.review.plan import Action
@@ -918,6 +919,7 @@ class HowItRan(Page):
     number, label = 9, "How it ran"
 
     def items(self, report: Report) -> Sequence[Any]:
+        self._names = dict(report.names)
         rows: list[Any] = [Heading("Summary"), *how_it_ran(report), Heading("Coverage"),
                            *report.coverage.rows,
                            Heading(f"Log ({len(report.events):,})")]  # fmt: skip
@@ -927,7 +929,9 @@ class HowItRan(Page):
         if isinstance(item, tuple) and len(item) == 2:
             return ((f"{item[0]:34}", "quiet"), item[1])
         if isinstance(item, tuple):
-            return ((f"{item[0][11:19]} ", "quiet"), (f"{item[2]:9} ", "bold"), item[3])
+            what = unit_name(item[1], self._names) if "|" in item[1] else ""
+            return ((f"{item[0][11:19]} ", "quiet"), (f"{item[2]:9} ", "bold"),
+                    f"{what}  " if what else "", (item[3], "quiet"))  # fmt: skip
         role = "unknown" if item.state in ("not covered", "could not be read") else "quiet"
         return (
             f"{item.service:28}",

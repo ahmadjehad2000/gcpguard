@@ -58,7 +58,7 @@ async def test_unknown_answers_name_their_gap_once(tmp_path: Path) -> None:
     cloud.before = before
     with await snapshot(tmp_path / "a.sqlite", cloud) as snap:
         report = evaluate(snap, now=NOW)
-    gaps = [gap for gap in report.gaps if "container.googleapis.com/Cluster" in gap.missing]
+    gaps = [gap for gap in report.gaps if "Kubernetes clusters in" in gap.missing]
     assert gaps and all(gap.checks > 5 and gap.how_to_clear for gap in gaps)
     assert not report.complete
 
