@@ -29,6 +29,7 @@ from gcpguard.app import Options
 from gcpguard.scan.auth import SignIn
 from gcpguard.scan.discover import Place
 from gcpguard.tui.app import GcpguardApp
+from gcpguard.tui.job import JobScreen, Take
 from gcpguard.tui.pages import Detail
 from gcpguard.tui.setup import Setup
 from gcpguard.tui.windows import LiveScan, ReportSaved
@@ -54,7 +55,7 @@ class Film:
 
 
 async def play(film: Film) -> None:
-    cloud = demo_cloud(hostile=False)
+    cloud = demo_cloud(hostile=False, busy=True)
     cloud.refused = {"cloudasset.assets.listResource"}
     controller.connect = lambda _: (cloud, SignIn(None, "shop-prod", ME))
     gcloud.accounts = lambda: [gcloud.Account(ME, True)]
@@ -111,10 +112,22 @@ async def play(film: Film) -> None:
             await pilot.pause(0.05)
         await pilot.press("escape")
         await film.take(app, pilot, "The answer in one sentence, and what to do first", 4.5)
+        await pilot.press("2")
+        rows = app.page.rows
+        rows.select(next(j for j in rows.items if j.key == "run.public_ingress"))
         await pilot.press("enter")
-        await film.take(
-            app, pilot, "Enter leads to the fix. You decide, gcpguard never runs it", 4.5
-        )
+        while not isinstance(app.screen, JobScreen):
+            await pilot.pause(0.05)
+        await pilot.press("space", "down", "space", "down", "space", "down")
+        await film.take(app, pilot, "Ten services, one job. You choose what to fix", 4.5)
+        await pilot.press("c")
+        while not isinstance(app.screen, Take):
+            await pilot.pause(0.05)
+        await film.take(app, pilot, "Take it with you. gcpguard never runs it", 4)
+        await pilot.press("escape")
+        await pilot.pause(0.3)
+        await pilot.press("escape")
+        await pilot.pause(0.3)
         await pilot.press("3", "down", "enter")
         while not isinstance(app.focused, Detail):
             await pilot.pause(0.05)

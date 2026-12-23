@@ -16,7 +16,7 @@
 It shows who can take over your cloud, what to fix first, and what nobody could check.</p>
 
 <p align="center">
-  <img src="docs/images/demo.gif" width="860" alt="From the first start to the fix: sign in, pick a project, scan, read the answer in one sentence, open the fix, and see a takeover path. All data is invented.">
+  <img src="docs/images/demo.gif" width="860" alt="From the first start to the fix: sign in, pick a project, scan, read the answer in one sentence, choose what to fix in a job, take it along as a script, and see a takeover path. All data is invented.">
 </p>
 
 <p align="center"><sub>Real screens, invented company. A real project took about three minutes in our test.</sub></p>
@@ -55,6 +55,20 @@ A list of roles does not tell you who can become an admin. gcpguard follows inhe
 
 ![A contractor becomes the build account, then the deploy account, then the administrator of the organization. One grant is marked: cut here, it closes 2 paths](docs/images/takeover-path.svg)
 
+## Fix it in jobs, not in hundreds of rows
+
+The same change on 46 networks is one job. You choose the items, mark the rest as meant to be, and take the result with you.
+
+![A job: Cloud Run services that are open to the internet. Nothing is chosen for you, because some of them may be websites](docs/images/job.svg)
+
+| Take it as | What you get |
+|---|---|
+| **A script** | PowerShell or bash. It shows each command, asks before it runs, and ends at the first error. You start it, gcpguard never does |
+| **A code change** | The Terraform setting for 75 of the 136 checks, each compared with the provider's own description |
+| **A ticket** | What is wrong, where, what to know before you start, and how to check it, for a colleague who has never seen gcpguard |
+
+Where a change could stop something that works today, such as a public website, **nothing is chosen for you**. And no box says “done”: only the next scan can.
+
 ## From the verdict to the fix with one key
 
 ![The first page: one sentence, the proven-safe range, what to do first, what changed and what could not be seen](docs/images/overview.svg)
@@ -63,17 +77,19 @@ A list of roles does not tell you who can become an admin. gcpguard follows inhe
 |---|---|
 | `↑` `↓` | Choose |
 | `←` `→` | Go between pages, list and details |
-| `Enter` | Go deeper: from the verdict to the fix, from a gap to its answers |
+| `Enter` | Go deeper: from the verdict to the job, from a gap to its answers |
+| `Space` | In a job: choose an item. `a` chooses all or none |
+| `x` | Mark it as meant to be, with a reason, an owner and an end date |
 | `Esc` | Go back |
 | `/` | Search everything, from every page |
-| `c` | Copy the fix for bash or PowerShell. It is never run for you |
+| `c` | Copy the fix, or take a whole job with you. It is never run for you |
 
 The bottom line always shows what works right now.
 
 ## What you get
 
 - **136 checks in 36 services:** IAM, GKE, Cloud Run, firewalls, Cloud SQL, Redis, BigQuery, organization policies and [more](docs/checks.md)
-- **An action plan** that starts with the change that closes the most, and says what it may break
+- **An action plan in jobs**, most useful first, with what to know before you start
 - **A report for every reader:** [PDF](docs/sample-report/report.pdf) for the manager, HTML, JSON and CSV for the team, SARIF and JUnit for the build system
 - **What changed since the last scan:** new, fixed, lost from view, back in view
 - **Your own rules**, and accepted risks that end on a date
@@ -131,7 +147,7 @@ rules:
     org_policy_enforced: {constraint: iam.disableServiceAccountKeyCreation, on: organizations/123456789}
 ```
 
-An accepted risk needs a reason, an owner and an end within 365 days. Press `x` in the interface, or write it by hand:
+An accepted risk needs a reason, an owner and an end within 365 days. Press `x` in the interface, for one item or for many, or write it by hand:
 
 ```yaml
 # exceptions.yaml

@@ -29,11 +29,15 @@ Tests never use the network, and the test setup blocks it. On Windows you can al
      reason: Everything in the network can read and change the data.
      fix: gcloud redis instances update {name} --region={location} --project={project} --enable-auth
      warning: Clients that do not send the password lose access at once.
+     job: Ask for a password in Redis
+     choose_first: true
    ```
 
 2. Add a pass, a fail and an unknown case to `tests/checks/cases.yaml`.
-3. Run `uv run python tools/verify_schema.py`. It compares your fields and values with Google's own API descriptions. If something cannot be verified, set `verified: false` and say why in `unverified_because`.
-4. Run `uv run python tools/list_checks.py` to update `docs/checks.md`.
+3. Give the check a `job`, a short instruction that fits one resource or fifty. Set `choose_first: true` when the change can stop something that works today. A test asks for both.
+4. If one Terraform setting makes the change, name it under `terraform`, and run `tools/verify_terraform.py`.
+5. Run `uv run python tools/verify_schema.py`. It compares your fields and values with Google's own API descriptions. If something cannot be verified, set `verified: false` and say why in `unverified_because`.
+6. Run `uv run python tools/list_checks.py` to update `docs/checks.md`.
 
 Think hard about `missing`. Google leaves out `false`, `0` and empty fields, so a missing field is an answer, and the wrong choice makes a wrong PASS.
 

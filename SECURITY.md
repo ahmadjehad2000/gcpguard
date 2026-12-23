@@ -22,7 +22,7 @@ Nothing has been released yet. After the first release, the newest version gets 
 |---|---|
 | Changing the cloud | One caller for all requests. It checks each method in Google's API description and refuses everything that is not a read |
 | Secrets in files | Removed in memory before saving. Values of environment variables, scripts and command lines are always removed, whether or not they look secret |
-| Hostile names | No markup is parsed in the terminal or the PDF. HTML is escaped, has no script and a strict content policy. CSV formulas are disarmed. Values in commands are quoted for bash and PowerShell |
+| Hostile names | No markup is parsed in the terminal or the PDF. HTML is escaped, has no script and a strict content policy. CSV formulas are disarmed. Values in commands are quoted for bash and PowerShell. In a saved script every argument is quoted on its own, and names with characters that a prompt could misread are left out. Names in tickets are shown as code |
 | Sign-ins | gcpguard sees no password. Tokens are never written, logged or put into arguments. A browser sign-in is kept in a private folder, apart from your own gcloud, and is revoked when you delete the connection |
 | The wrong identity | Before a scan, Google is asked who is signed in. If gcloud answers for somebody else, the scan does not start. The report names the person in the token |
 | Hostile sign-in files | Only the expected kind of file is accepted. Workload identity files that start a program, or that send tokens anywhere but to Google, are refused. The address where such a file gets its first token is shown before it is used |

@@ -14,6 +14,14 @@
 - Conditions are not evaluated. A path that depends on one is UNKNOWN.
 - A scan of one project or folder cannot see who controls accounts of other projects. It says so.
 
+**Jobs, scripts and code changes**
+
+- gcpguard cannot know what is meant to be public. In jobs that can stop something, it chooses nothing, but the choice is yours.
+- For some checks no single command makes the change, for example when a setting can only be chosen for a new cluster. These are tickets only.
+- Names with characters that a command prompt could misread are left out of scripts. The script lists them.
+- Terraform settings are named for 75 of the 136 checks. Names, kinds of value and listed values were compared with version 7.46.2 of the provider. Nobody applied them. gcpguard does not read your code, so it cannot say in which file a resource is.
+- A script runs with the account of your terminal, which can be another one than the scan used.
+
 **Without Asset Inventory**
 
 - 61 of the 63 kinds of data have a direct route. Roles inside Kubernetes clusters do not. They are UNKNOWN when a project has a cluster.

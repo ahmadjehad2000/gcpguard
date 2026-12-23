@@ -104,6 +104,17 @@ async def pictures(folder: Path) -> None:
             await pilot.press(*keys)
             await pilot.pause(0.3)
             (folder / f"{name}.svg").write_text(app.export_screenshot(), encoding="utf-8")
+    app = GcpguardApp(library=clean)
+    async with app.run_test(size=(116, 22)) as pilot:
+        while app.report is None:
+            await pilot.pause(0.05)
+        await pilot.press("2")
+        app.page.rows.select(next(j for j in app.report.jobs if j.key == "run.public_ingress"))
+        await pilot.press("enter")
+        await pilot.pause(0.3)
+        await pilot.press("space", "down", "space", "down", "space", "down")
+        await pilot.pause(0.3)
+        (folder / "job.svg").write_text(app.export_screenshot(), encoding="utf-8")
 
 
 async def setup_picture(folder: Path) -> None:

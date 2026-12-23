@@ -9,7 +9,8 @@ First version, not released.
 - Scanner with resume, polite limits, other routes and a result for everything that could not be read
 - Identity engine with takeover paths of up to 4 steps
 - 136 checks of settings and 7 of access, Prowler 5.55.0 as a separate program
-- Action plan, own rules, accepted risks, comparison of scans, access history
+- Action plan in jobs: choose the items, mark the rest as meant to be, and take the result along as a script that asks before each command, as a Terraform setting or as a ticket
+- Own rules, accepted risks, comparison of scans, access history
 - Reports as PDF, HTML, JSON, CSV, SARIF and JUnit
 - Terminal interface, with a setup for signing in, choosing a scope and checking access
 - Navigation with the arrow keys, Enter and Esc, links from every gap and control to its answers, and an example to look at before signing in

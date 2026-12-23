@@ -5,7 +5,7 @@ sign in ─► scan engine ─► snapshot (SQLite) ─► judge ─► report �
                 │                                  │
                 └─ routes: Asset Inventory,        ├─ identity engine: access and takeover paths
                    smaller scopes, direct APIs     ├─ checks.yaml and functions
-                                                   ├─ rules, exceptions, comparison
+                                                   ├─ rules, exceptions, comparison, jobs
                                                    └─ Prowler's findings
 ```
 
