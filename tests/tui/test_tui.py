@@ -33,11 +33,10 @@ async def ready(pilot: Pilot[int]) -> GcpguardApp:
 
 async def until(pilot: Pilot[int], happened: Callable[[], bool]) -> None:
     """Wait for something to be true instead of guessing how long it takes."""
-    for _ in range(300):
-        if happened():
-            return
+    end = time.monotonic() + 30  # the machines of GitHub can be ten times slower than a desk
+    while not happened():
+        assert time.monotonic() < end, "it never happened"
         await pilot.pause(0.02)
-    raise AssertionError("it never happened")
 
 
 def screen_text(app: GcpguardApp) -> str:
