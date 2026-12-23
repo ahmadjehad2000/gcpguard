@@ -34,7 +34,7 @@ from gcpguard.safetext import clean
 from gcpguard.scan.auth import Way
 from gcpguard.scan.engine import Outcome
 from gcpguard.store import Snapshot
-from gcpguard.tui.job import JobScreen
+from gcpguard.tui.job import JobScreen, without
 from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import THEMES, PlainScrollBar, Say, Signs
 from gcpguard.tui.pages import PAGES, AllResults, Count, Detail, Lead, Page
@@ -164,6 +164,7 @@ class GcpguardApp(App[int]):
         self._engine_options = engine_options or {}
         self._trail: list[tuple[int, Any]] = []  # pages and rows that a link came from
         self._ticks: dict[str, bool] = {}  # what a person chose in the jobs
+        self._decided: set[str] = set()  # accepted, but the report does not know it yet
         self._answers: dict[str, dict[str, str]] = {}  # what they filled in, for each job
         self._example: Library | None = None  # invented data, for somebody who only looks
         self._real: Library | None = None
@@ -266,12 +267,13 @@ class GcpguardApp(App[int]):
 
     def show(self, report: Report) -> None:
         self.report = report
+        self._decided -= {result.key for result in report.having(Status.EXCEPTED)}
         self._brand()
         for page in self.screen_stack[0].query(Page):
             page.load(report)
-        for screen in self.screen_stack:
+        for screen in list(self.screen_stack):
             if isinstance(screen, JobScreen):
-                screen.reload(report)
+                screen.reload(report, self._decided)
         self.refresh_bindings()
 
     def say(self, text: str, *, bad: bool = False) -> None:
@@ -356,7 +358,11 @@ class GcpguardApp(App[int]):
         lead = self.page.leads_to(item) if item else None
         if isinstance(item, Job):
             answers = self._answers.setdefault(item.key, {})
-            self.push_screen(JobScreen(item, self._ticks, answers))
+            job = without(item, self._decided)
+            if job.actions:
+                self.push_screen(JobScreen(job, self._ticks, answers))
+            else:
+                self.say("Every item of this job is decided.")
         elif lead is not None:
             self.follow(lead)
         elif self.page.query(Detail) and not self.page.query_one(Detail).has_focus:
@@ -549,6 +555,10 @@ class GcpguardApp(App[int]):
                 self.say(str(error), bad=True)
                 return
             self.say(f"Accepted until {expires}. Saved in {file.path}")
+            self._decided.update(result.key for result in results)
+            for screen in list(self.screen_stack):
+                if isinstance(screen, JobScreen):
+                    screen.decided(results)
             self.load_scan()
 
         self.push_screen(AcceptRisk(results, clock().date(), items), done)

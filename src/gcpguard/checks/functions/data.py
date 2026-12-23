@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from datetime import date
 from typing import Any
 
-from gcpguard.checks.engine import Context, Seen, check_function
+from gcpguard.checks.engine import Context, Seen, check_function, load_checks
 from gcpguard.checks.functions.gke import everywhere
 from gcpguard.checks.functions.governance import own_domains, policy_state
 from gcpguard.store import Asset
@@ -145,9 +145,31 @@ def filestore_root_access(asset: Asset, context: Context) -> Iterator[Seen]:
         yield Seen(bool(loose), f"share {name}: every client keeps root rights", part=name)
 
 
+def push_settings(push: dict[str, Any]) -> tuple[str, tuple[tuple[str, str], ...]]:
+    """gcloud replaces all push settings at once, so the others have to be repeated."""
+    more, values = "", []
+    token = push.get("oidcToken") or {}
+    if account := token.get("serviceAccountEmail"):
+        more += " --push-auth-service-account={push_account}"
+        values.append(("push_account", str(account)))
+        if audience := token.get("audience"):
+            more += " --push-auth-token-audience={push_audience}"
+            values.append(("push_audience", str(audience)))
+    if (wrapper := push.get("noWrapper")) is not None:
+        more += " --push-no-wrapper"
+        more += " --push-no-wrapper-write-metadata" if wrapper.get("writeMetadata") else ""
+    return more, tuple(values)
+
+
 @check_function("pubsub.push_without_identity")
 def push_without_identity(asset: Asset, context: Context) -> Seen:
     push = asset.data.get("pushConfig") or {}
     if not push.get("pushEndpoint"):
         return Seen(False, applicable=False)
-    return Seen(not push.get("oidcToken"), "the receiver cannot check who sends the messages")
+    more, _ = push_settings(push)
+    address = str(push["pushEndpoint"])
+    # Behind a question mark a secret may have been cut out, so a person has to give the address.
+    values = () if "?" in address else (("your_endpoint", address),)
+    return Seen(not push.get("oidcToken"), "the receiver cannot check who sends the messages",
+                values=values,
+                fix=load_checks()["pubsub.push_without_identity"].fix + more)  # fmt: skip

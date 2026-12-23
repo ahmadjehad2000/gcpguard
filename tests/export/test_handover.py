@@ -137,12 +137,12 @@ LOGS = [fail("network.firewall_logs_off", n) for n in ("r1", "r2", "r3", "r4")]
 @pytest.mark.parametrize(
     ("answers", "ran", "code", "words"),
     [
-        ("y\ny\ny\ny\n", ["r1", "r2", "r3", "r4"], 0, "4 run, 0 left out, 0 not reached"),
-        ("n\ny\nn\ny\n", ["r2", "r4"], 0, "2 run, 2 left out, 0 not reached"),
-        ("n\na\n", ["r2", "r3", "r4"], 0, "3 run, 1 left out, 0 not reached"),
-        ("y\ns\n", ["r1"], 0, "1 run, 0 left out, 3 not reached"),
-        ("", [], 0, "0 run, 0 left out, 4 not reached"),
-        ("what\nis\nthis\ny\n", [], 0, "0 run, 0 left out, 4 not reached"),
+        ("y\ny\ny\ny\n", ["r1", "r2", "r3", "r4"], 0, "4 run, 0 failed, 0 left out, 0 not reached"),
+        ("n\ny\nn\ny\n", ["r2", "r4"], 0, "2 run, 0 failed, 2 left out, 0 not reached"),
+        ("n\na\n", ["r2", "r3", "r4"], 0, "3 run, 0 failed, 1 left out, 0 not reached"),
+        ("y\ns\n", ["r1"], 0, "1 run, 0 failed, 0 left out, 3 not reached"),
+        ("", [], 0, "0 run, 0 failed, 0 left out, 4 not reached"),
+        ("what\nis\nthis\ny\n", [], 0, "0 run, 0 failed, 0 left out, 4 not reached"),
     ],
     ids=["yes", "some", "all", "stop", "no answer", "nonsense"],
 )
@@ -166,7 +166,7 @@ def test_a_script_ends_at_the_first_error(shell: str, tmp_path: Path) -> None:
     assert code == 1
     assert len(calls) == 2, out
     assert "failed with code 7" in out
-    assert "1 run, 0 left out, 2 not reached" in out
+    assert "1 run, 1 failed, 0 left out, 1 not reached" in out
 
 
 @WITH_SHELL
@@ -232,7 +232,8 @@ def test_there_is_no_script_while_something_is_missing() -> None:
 
 
 @pytest.mark.parametrize(
-    "answer", ["a b\nc", "a & b", "a|b", '"', "%X%", "`x`", "a\u202eb", "~/x", "--y"]
+    "answer",
+    ["a b\nc", "a & b", "a|b", '"', "%X%", "`x`", "a\u202eb", "~/x", "--y", "C:\\my code\\"],
 )
 def test_an_answer_with_odd_characters_is_refused(answer: str) -> None:
     job = job_of(fail("scheduler.no_identity", "a"))
@@ -253,12 +254,65 @@ def test_different_variables_never_share_one_secret() -> None:
         return fail("run.secret_in_variables", name, your_variable=variable)
 
     same = job_of(item("a", "API_KEY"), item("b", "API_KEY"))
-    assert not problem(same.actions, {"secret": "api-key"})
+    assert "right for all" in problem(same.actions, {"secret": "api-key"})
+    assert not problem(same.actions, {"secret": "api-key", "shared": "yes"})
     mixed = job_of(item("a", "API_KEY"), item("a", "DB_PASSWORD"))
-    assert "own value" in problem(mixed.actions, {"secret": "api-key"})
+    assert "different secrets" in problem(mixed.actions, {"secret": "api-key", "shared": "yes"})
+    # A ticket is no way around it.
+    assert "=api-key:latest" not in ticket(
+        mixed, mixed.actions, {"secret": "api-key", "shared": "y"}
+    )
     text = make(mixed, "posix", secret="{name}-{variable}")
     assert "--update-secrets=API_KEY=a-API_KEY:latest" in text
     assert "--update-secrets=DB_PASSWORD=a-DB_PASSWORD:latest" in text
+
+
+@pytest.mark.parametrize(
+    ("check", "blank"),
+    [("filestore.root_access", "flags_file"), ("functions.old_runtime", "runtime"),
+     ("sql.old_version", "version"), ("logging.audit_excluded", "exclusion")],
+)  # fmt: skip
+def test_one_answer_for_several_items_needs_a_person(check: str, blank: str) -> None:
+    job = job_of(fail(check, "a", owner="project=p"), fail(check, "b", owner="project=p"))
+    answers = {name: "{name}" for name in blanks(job.actions)} | {blank: "same"}
+    assert problem(job.actions, answers)
+    assert not problem(job.actions[:1], answers)
+
+
+def test_an_unknown_part_of_an_answer_is_refused() -> None:
+    job = job_of(fail("functions.plain_http", "f"))
+    assert "Only {name}" in problem(job.actions, {"source": "./{cluster}"})
+
+
+@WITH_SHELL
+def test_a_backslash_at_the_end_swallows_nothing(shell: str, tmp_path: Path) -> None:
+    job = job_of(*(fail("network.firewall_logs_off", n) for n in ("a b\\", "plain", "x\\")))
+    text = make(job, "posix" if shell == "bash" else "powershell")
+    code, calls, out = run(shell, text, tmp_path, "a\n")
+    assert (code, names(calls)) == (0, ["plain"]), out
+    assert text.count("#   //x/") == 2, "the others are listed for a person"
+
+
+def test_control_characters_never_reach_the_terminal() -> None:
+    job = job_of(fail("balancing.no_redirect", "a\x1b[2J\nb"))
+    text = make(job, "posix", url_map="m", redirect_file="r.yaml")
+    assert "\x1b" not in text and "\\x1b[2J" in text
+
+
+def test_access_that_was_accepted_is_named_in_script_and_ticket() -> None:
+    values = {"grant_node": "//run.googleapis.com/projects/p/locations/l/services/web",
+              "grant_role": "roles/run.invoker", "grant_member": "allUsers"}  # fmt: skip
+
+    def result(check: str) -> Result:
+        return decide(
+            check, Resource(values["grant_node"], "run", "projects/3"), True, FULL,
+            severity=Severity.HIGH, part="allUsers", source=Source.IDENTITY,
+            values=tuple(values.items()),
+        )  # fmt: skip
+
+    job = job_of(result("identity.takeover_path"), accept(result("identity.public_access"), "shop"))
+    assert "somebody accepted this access: shop" in make(job, "posix")
+    assert "Somebody accepted this access" in ticket(job, job.actions, {})
 
 
 def test_a_change_without_one_command_is_no_script() -> None:

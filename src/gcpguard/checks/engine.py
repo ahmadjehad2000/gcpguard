@@ -235,6 +235,20 @@ def look(check: Check, asset: Asset, now: datetime) -> Seen:
     return Seen(None if None in answers else False, shown, fact=True)
 
 
+def _looks(check: Check, asset: Asset, now: datetime) -> Iterator[Seen]:
+    """Each node pool is changed by its own command, so each one gets its own answer."""
+    pools = asset.data.get("nodePools") if check.field.startswith("nodePools[].") else None
+    if not pools:
+        yield look(check, asset, now)
+        return
+    for pool in pools:
+        seen = look(check, dataclasses.replace(asset, data={"nodePools": [pool]}), now)
+        name = str(pool.get("name", ""))
+        detail = f"node pool {name}: {seen.detail}" if name and seen.detail else seen.detail
+        values = (("your_pool", name),) if name else ()
+        yield dataclasses.replace(seen, detail=detail, part=name, values=values)
+
+
 # --- running
 
 
@@ -342,7 +356,7 @@ def run_check(check: Check, context: Context) -> list[Result]:
             answer = (
                 function(asset, context, **check.args)
                 if function
-                else look(check, asset, context.now)
+                else _looks(check, asset, context.now)
             )
             for seen in _many(answer):
                 add(seen, _resource(asset, kind), own)

@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from gcpguard.checks.engine import fix_command, load_checks, names_in, quote
+from gcpguard.checks.engine import fill, fix_command, load_checks, names_in, quote
 
 HOSTILE = [
     "a; rm -rf ~",
@@ -80,7 +80,7 @@ def _secret_fixes(kind: str, data: dict[str, object], check: str) -> list[str]:
     places = load_checks()[check].args["places"]
     names = names_in(f"//{kind}/projects/p/locations/l/services/api")
     return [
-        fix_command(load_checks()[check], names | dict(seen.values))
+        fill(seen.fix or load_checks()[check].fix, names | dict(seen.values))
         for seen in secrets_in(asset, None, places)  # type: ignore[arg-type]
         if seen.violated
     ]
@@ -122,4 +122,76 @@ def test_a_variable_with_an_odd_name_is_left_to_the_person(name: str) -> None:
 def test_build_variables_of_a_function_are_not_mixed_up_with_the_others() -> None:
     data = {"buildConfig": {"environmentVariables": {"NPM_TOKEN": "abcdef"}}}
     (fix,) = _secret_fixes("cloudfunctions.googleapis.com", data, "functions.secret_in_variables")
-    assert "NPM_TOKEN" not in fix
+    assert fix.startswith("gcloud functions describe "), "no command changes a build variable"
+
+
+def _fixes(check: str, data: dict[str, object]) -> list[str]:
+    from datetime import UTC, datetime
+
+    from gcpguard.checks.engine import FUNCTIONS, _looks, _many
+    from gcpguard.store import Asset
+
+    found = load_checks()[check]
+    asset = Asset("//x/projects/p/locations/l/things/t", found.types[0], "projects/3", (), data)
+    function = FUNCTIONS.get(found.function)
+    answer = _many(function(asset, None)) if function else _looks(found, asset, datetime.now(UTC))
+    names = names_in(asset.name) | {"cluster": "c"}
+    return [
+        fill(seen.fix or found.fix, names | dict(seen.values)) for seen in answer if seen.violated
+    ]
+
+
+@pytest.mark.parametrize(
+    ("version", "backups", "wanted", "never"),
+    [
+        ("MYSQL_8_4", True, "--enable-bin-log", "point-in-time"),
+        ("POSTGRES_16", True, "--enable-point-in-time-recovery", "backup-start"),
+        ("POSTGRES_16", False, "--backup-start-time=02:00", "bin-log"),
+    ],
+)
+def test_recovery_uses_the_flags_of_the_database(
+    version: str, backups: bool, wanted: str, never: str
+) -> None:
+    data = {"databaseVersion": version, "settings": {"backupConfiguration": {"enabled": backups}}}
+    (fix,) = _fixes("sql.no_recovery", data)
+    assert wanted in fix and never not in fix
+
+
+def test_a_new_push_address_keeps_the_sign_in() -> None:
+    token = {"serviceAccountEmail": "a@p.iam.gserviceaccount.com", "audience": "shop"}
+    push = {
+        "pushEndpoint": "http://x.test/in",
+        "oidcToken": token,
+        "noWrapper": {"writeMetadata": True},
+    }
+    (fix,) = _fixes("pubsub.plain_http", {"pushConfig": push})
+    for flag in ("--push-auth-service-account=a@p.iam.gserviceaccount.com",
+                 "--push-auth-token-audience=shop", "--push-no-wrapper-write-metadata"):  # fmt: skip
+        assert flag in fix
+
+
+@pytest.mark.parametrize(
+    ("address", "shown"),
+    [
+        ("https://x.test/in", "https://x.test/in"),
+        ("https://x.test/in?token=[removed]", "YOUR_ENDPOINT"),
+    ],
+)
+def test_the_push_address_is_kept_unless_a_secret_was_cut_out(address: str, shown: str) -> None:
+    (fix,) = _fixes("pubsub.push_without_identity", {"pushConfig": {"pushEndpoint": address}})
+    assert f"--push-endpoint={shown} " in fix
+
+
+def test_every_node_pool_gets_its_own_command() -> None:
+    off = {"management": {}, "networkConfig": {"enablePrivateNodes": False}}
+    good = {"management": {"autoUpgrade": True}, "networkConfig": {"enablePrivateNodes": True}}
+    pools = [{"name": "a"} | off, {"name": "fine"} | good, {"name": "b"} | off]
+    for check in ("gke.auto_upgrade_off", "gke.public_nodes"):
+        fixes = _fixes(check, {"nodePools": pools})
+        assert [fix.split()[4] for fix in fixes] == ["a", "b"]
+
+
+def test_every_exclusion_gets_its_own_command() -> None:
+    bad = [{"name": n, "filter": 'logName:"cloudaudit.googleapis.com"'} for n in ("ex1", "ex2")]
+    fixes = _fixes("logging.audit_excluded", {"exclusions": bad})
+    assert [fix.rsplit("=", 1)[1] for fix in fixes] == ["ex1", "ex2"]

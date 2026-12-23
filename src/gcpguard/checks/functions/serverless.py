@@ -26,7 +26,10 @@ def secrets_in(asset: Asset, context: Context, places: list[str]) -> Iterator[Se
         name = _variable(hit.path, places)
         known = {"your_variable": name, "your_key": name, "container": _container(asset, hit.path)}
         values = tuple((key, value) for key, value in known.items() if value)
-        yield Seen(True, f"{hit.kind} at {hit.path}", part=hit.path, values=values)
+        # Only a new build changes these, so the command just shows them.
+        look = "gcloud functions describe {name} --region={location} --project={project}"
+        fix = look if hit.path.startswith("buildConfig.") else ""
+        yield Seen(True, f"{hit.kind} at {hit.path}", part=hit.path, values=values, fix=fix)
     if not hits:
         yield Seen(False)
 

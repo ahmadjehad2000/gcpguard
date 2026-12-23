@@ -12,6 +12,7 @@ import yaml
 from gcpguard.model import Result, Status, accept
 from gcpguard.private import make_private_dir, make_private_file
 from gcpguard.review.lines import Entry, FileMistake, mistake, only_keys, read_entries
+from gcpguard.safetext import clean
 
 LONGEST = 365
 _KEYS = {"check", "resource", "part", "reason", "owner", "expires"}
@@ -79,6 +80,15 @@ class _Plain(yaml.SafeDumper):
         return True
 
 
+def _text(dumper: yaml.SafeDumper, text: str) -> yaml.Node:
+    # Line ends and invisible characters only survive between quotes.
+    style = '"' if clean(text) != text else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", text, style=style)
+
+
+_Plain.add_representer(str, _text)
+
+
 class ExceptionFile:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -136,18 +146,19 @@ class ExceptionFile:
             old = f"{_HEADER}exceptions:\n"
         # Keep the file as its author wrote it, and only add to its end.
         text = old.rstrip("\n") + "\n" + "".join(f"  {line}\n" for line in added.splitlines())
-        many = len(known) + len(entries)
-        if not self._replace(text, many, today):
+        wanted = [(e.check, e.resource, e.part) for e in known]
+        wanted += [(str(e["check"]), str(e["resource"]), str(e.get("part", ""))) for e in entries]
+        if not self._replace(text, wanted, today):
             # The list is written in another style. Then write all of it in ours.
             every = [dict(e) for e in read_entries(self.path, "exceptions")]
             text = yaml.dump(
                 {"exceptions": [*every, *entries]}, Dumper=_Plain, allow_unicode=True,
                 sort_keys=False, width=1000,
             )  # fmt: skip
-            if not self._replace(_HEADER + text, many, today):
+            if not self._replace(_HEADER + text, wanted, today):
                 raise FileMistake(f"{self.path} could not be changed. Add the exception by hand")
 
-    def _replace(self, text: str, entries: int, today: date) -> bool:
+    def _replace(self, text: str, wanted: list[tuple[str, str, str]], today: date) -> bool:
         """Put new text in place of the file, but only if it reads back correctly."""
         if not self.path.parent.exists():
             make_private_dir(self.path.parent)
@@ -155,7 +166,8 @@ class ExceptionFile:
         make_private_file(draft)
         draft.write_text(text, encoding="utf-8", newline="\n")
         try:
-            good = len(ExceptionFile(draft).read(today)) == entries
+            found = ExceptionFile(draft).read(today)
+            good = [(e.check, e.resource, e.part) for e in found] == wanted
         except FileMistake:
             good = False
         if good:

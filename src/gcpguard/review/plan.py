@@ -116,6 +116,8 @@ def make_plan(results: Iterable[Result]) -> list[Action]:
             known = tuple(values.get(name.removeprefix("opt_"), "") for name in used)
             # Without any name in it, the same words can still mean different changes.
             key = (template, *known) if any(known) else (template, result.check_id, result.part)
+            if any(name.startswith("your_") and not values.get(name) for name in used):
+                key = (*key, result.part)  # one answer solves one problem, not its neighbour
         elif result.source is Source.IDENTITY:
             key = (title,)
         else:

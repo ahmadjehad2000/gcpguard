@@ -48,20 +48,21 @@ def control_plane_any_ip(asset: Asset, context: Context) -> Seen:
 
 
 @check_function("gke.public_nodes")
-def public_nodes(asset: Asset, context: Context) -> Seen:
+def public_nodes(asset: Asset, context: Context) -> Iterator[Seen]:
     data = asset.data
     default = data.get("networkConfig", {}).get("defaultEnablePrivateNodes")
     if default is None:
         default = data.get("privateClusterConfig", {}).get("enablePrivateNodes", False)
     pools = data.get("nodePools", ())
-    public = [
-        p.get("name", "?")
-        for p in pools
-        if not p.get("networkConfig", {}).get("enablePrivateNodes", default)
-    ]
     if not pools:
-        return Seen(not default, "nodes get public addresses by default" if not default else "")
-    return Seen(bool(public), f"node pools: {', '.join(public)}" if public else "")
+        yield Seen(not default, "nodes get public addresses by default" if not default else "",
+                   fix="" if default else "gcloud container clusters update {name} "
+                   "--location={location} --project={project} --enable-private-nodes")  # fmt: skip
+    for pool in pools:
+        name = str(pool.get("name", "?"))
+        public = not pool.get("networkConfig", {}).get("enablePrivateNodes", default)
+        yield Seen(public, f"node pool {name}" if public else "", part=name,
+                   values=(("your_pool", name),))  # fmt: skip
 
 
 @check_function("gke.default_account")

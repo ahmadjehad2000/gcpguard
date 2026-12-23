@@ -115,6 +115,17 @@ def test_many_can_be_accepted_in_one_step(tmp_path: Path) -> None:
     assert "&id" not in text and "*id" not in text
 
 
+@pytest.mark.parametrize(
+    "name", ["a\x85b", "a\u2028b", "a\nb", " a ", "a: #b", "\u202eab", "مشروع"]
+)
+def test_a_name_with_odd_characters_is_really_accepted(tmp_path: Path, name: str) -> None:
+    file = ExceptionFile(tmp_path / "e.yaml")
+    result = fail("redis.no_auth", name)
+    file.add(result, reason="x", owner="y", expires=date(2027, 6, 1), today=TODAY)
+    done = apply_exceptions([result], file.read(TODAY), TODAY)
+    assert done.results[0].status is Status.EXCEPTED
+
+
 def test_accepting_many_is_all_or_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "e.yaml"
     path.write_text(GOOD, encoding="utf-8")

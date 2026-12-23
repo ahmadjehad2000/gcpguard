@@ -1,19 +1,34 @@
 """A job: choose, mark as meant to be, and take it along. All of it by keyboard."""
 
+import threading
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 from test_tui import SIZES, actions_on_screen, ready, screen_text, until
 from textual.pilot import Pilot
 from textual.widgets import Button, Input
 
+from gcpguard import app as controller
 from gcpguard.export.handover import blanks
-from gcpguard.model import Status
-from gcpguard.review.jobs import Job, by_hand
+from gcpguard.model import (
+    Completeness,
+    Evidence,
+    Resource,
+    Result,
+    Severity,
+    Source,
+    Status,
+    decide,
+)
+from gcpguard.review.jobs import Job, by_hand, make_jobs
+from gcpguard.review.plan import make_plan
 from gcpguard.tui.app import GcpguardApp
 from gcpguard.tui.job import JobScreen, Take, Taken
 from gcpguard.tui.look import Say
+from gcpguard.tui.setup import Tick
 from gcpguard.tui.windows import AcceptRisk
 
 Make = Callable[..., GcpguardApp]
@@ -210,3 +225,136 @@ async def test_the_window_shows_its_buttons_on_a_small_screen(make_app: Make) ->
         await until(pilot, lambda: "Ticket" in screen_text(app))
         for word in ("PowerShell", "Bash", "Code change", "Ticket"):
             assert word in screen_text(app)
+
+
+async def accept(pilot: Pilot[int]) -> None:
+    app = pilot.app
+    await pilot.press("x")
+    await until(
+        pilot, lambda: isinstance(app.screen, AcceptRisk) and bool(app.screen.query("#owner"))
+    )
+    await pilot.pause()
+    app.screen.query_one("#reason", Input).value = "test systems"
+    app.screen.query_one("#owner", Input).value = "ann@example.test"
+    await press_button(pilot, "accept")
+
+
+@pytest.fixture
+def slow_judge(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
+    """Judging a big scan again takes a while. Here it waits until a test lets it go."""
+    go = threading.Event()
+    go.set()
+    real = controller.judge
+
+    def judge(*args: Any) -> Any:
+        go.wait(20)
+        return real(*args)
+
+    monkeypatch.setattr("gcpguard.tui.app.judge", judge)
+    return go
+
+
+async def test_accepted_items_leave_before_the_new_report_is_there(
+    make_app: Make, tmp_path: Path, slow_judge: threading.Event
+) -> None:
+    app = make_app()
+    async with app.run_test(size=(120, 45)) as pilot:
+        screen = await open_job(pilot, lambda job: easy(job) and len(job.actions) > 2)
+        first, *others = screen.job.actions
+        slow_judge.clear()
+        await pilot.press("space")
+        await accept(pilot)
+        await until(pilot, lambda: app.screen is screen)
+        assert screen.job.actions == (first,), "the report still calls the others open"
+        await pilot.press("a", "c")
+        await until(pilot, lambda: isinstance(app.screen, Take) and bool(app.screen.query(Button)))
+        await pilot.pause()
+        await press_button(pilot, "posix")
+        await until(pilot, lambda: isinstance(app.screen, Taken))
+        (path,) = (tmp_path / "reports").iterdir()
+        text = path.read_text(encoding="utf-8")
+        for action in others:
+            assert dict(action.values)["name"] not in text
+        slow_judge.set()
+        await until(pilot, lambda: bool(screen.job.accepted))
+        assert screen.job.actions and len(screen.job.actions) == 1
+
+
+async def test_a_job_ends_when_all_of_it_is_accepted(
+    make_app: Make, slow_judge: threading.Event
+) -> None:
+    app = make_app()
+    async with app.run_test(size=(120, 45)) as pilot:
+        await open_job(pilot, easy)
+        slow_judge.clear()
+        await accept(pilot)
+        await until(pilot, lambda: len(app.screen_stack) == 1)
+        await pilot.press("enter")  # the page still shows the old report
+        await pilot.pause()
+        assert len(app.screen_stack) == 1, "a decided job does not open again"
+        app.report = None
+        slow_judge.set()
+        await ready(pilot)
+        await pilot.press("escape", "escape")
+        assert app.is_running
+
+
+async def test_a_new_report_closes_a_window_of_a_job_that_is_gone(make_app: Make) -> None:
+    app = make_app()
+    async with app.run_test(size=(120, 45)) as pilot:
+        screen = await open_job(pilot, easy)
+        await pilot.press("c")
+        await until(pilot, lambda: isinstance(app.screen, Take))
+        assert app.report is not None
+        app.show(
+            replace(app.report, jobs=tuple(j for j in app.report.jobs if j.key != screen.job.key))
+        )
+        await until(pilot, lambda: len(app.screen_stack) == 1)
+        await pilot.press("escape")
+        assert app.is_running
+
+
+async def test_a_no_is_never_forgotten(make_app: Make) -> None:
+    app = make_app()
+    async with app.run_test(size=(120, 45)) as pilot:
+        screen = await open_job(pilot, easy)
+        one, two, *_ = screen.job.actions
+        await pilot.press("space")
+        assert not screen.is_chosen(one)
+        both = replace(one, closes=(*one.closes, *two.closes))
+        assert not screen.is_chosen(both), "another failure behind the item changes nothing"
+        fresh = replace(two.closes[0], part="new since the last scan")
+        assert screen.is_chosen(replace(two, closes=(fresh,)))
+        await pilot.press("a", "a")
+        assert screen.chosen == []
+        assert not screen.is_chosen(replace(two, closes=(fresh,))), "none of this job stays none"
+
+
+async def test_one_value_for_many_needs_the_box(make_app: Make) -> None:
+    app = make_app()
+    async with app.run_test(size=(80, 24)) as pilot:
+        await ready(pilot)
+        env = "your_variable", "API_KEY"
+        results = [secret(name, env) for name in ("cart", "stock")]
+        (job,) = make_jobs(make_plan(results), results)
+        app.push_screen(JobScreen(job, {}, {}))
+        await until(pilot, lambda: isinstance(app.screen, JobScreen) and app.focused is not None)
+        await pilot.press("a", "c")
+        await until(pilot, lambda: isinstance(app.screen, Take) and isinstance(app.focused, Input))
+        app.screen.query_one(Input).value = "shared-key"
+        await press_button(pilot, "posix")
+        assert "tick the box" in app.screen.query_one("#mistake", Say).plain
+        app.screen.query_one(Tick).focus()
+        await pilot.press("space")
+        await press_button(pilot, "posix")
+        await until(pilot, lambda: isinstance(app.screen, Taken))
+        assert app.screen._text.count("=shared-key:latest'") == 4  # type: ignore[attr-defined]
+
+
+def secret(name: str, variable: tuple[str, str]) -> Result:
+    resource = Resource(f"//run.googleapis.com/projects/p/locations/l/services/{name}", "run", "p")
+    values = (("location", "l"), ("name", name), ("project", "p"), variable)
+    return decide(
+        "run.secret_in_variables", resource, True, (Evidence("u", Completeness.COMPLETE),),
+        severity=Severity.HIGH, values=values, source=Source.NATIVE, part=variable[1],
+    )  # fmt: skip

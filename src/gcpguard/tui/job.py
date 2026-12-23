@@ -1,6 +1,7 @@
 """One job: choose what to fix, mark the rest as meant to be, and take the result with you."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -14,7 +15,9 @@ from textual.widgets import Button, Input
 
 from gcpguard.export.handover import (
     BLANKS,
+    SHARED,
     HandoverError,
+    asks_to_share,
     blanks,
     code_change,
     example,
@@ -32,13 +35,16 @@ from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import Line, Say, role_of
 from gcpguard.tui.pages import LETTER, SHELL, Detail, explain_action, explain_result, weight
 from gcpguard.tui.rows import Heading, Rows
+from gcpguard.tui.setup import Tick
 from gcpguard.tui.windows import Window, open_outside
 
 WIDE = 100
 
 
-def tick_key(action: Action) -> str:
-    return "|".join(sorted(result.key for result in action.closes))
+def without(job: Job, decided: Container[str]) -> Job:
+    """The job without what was accepted a moment ago. The next report will say the same."""
+    left = tuple(a for a in job.actions if not any(r.key in decided for r in a.closes))
+    return replace(job, actions=left)
 
 
 class JobScreen(Screen[None]):
@@ -99,17 +105,37 @@ class JobScreen(Screen[None]):
     # --- what is chosen
 
     def is_chosen(self, action: Action) -> bool:
-        return self._ticks.get(tick_key(action), not self.job.choose_first)
+        """One "no" to any of its failures counts. A new item of a careful job is never chosen."""
+        said = [self._ticks.get(result.key) for result in action.closes]
+        if False in said:
+            return False
+        if None in said:
+            return not self.job.choose_first and self._ticks.get(self._whole, True)
+        return True
+
+    @property
+    def _whole(self) -> str:
+        """Where "none of this job" is kept, which also counts for items that come later."""
+        return f"job:{self.job.key}"
 
     @property
     def chosen(self) -> list[Action]:
         return [action for action in self.job.actions if self.is_chosen(action)]
 
-    def reload(self, report: Report) -> None:
+    def reload(self, report: Report, decided: Container[str] = ()) -> None:
         """The same job after a decision. Without open items there is nothing left to do here."""
         job = next((j for j in report.jobs if j.key == self.job.key), None)
-        if job is None:
+        self._show(without(job, decided) if job else None)
+
+    def decided(self, results: Sequence[Result]) -> None:
+        """Take accepted items away at once. Judging again can take a while."""
+        self._show(without(self.job, {result.key for result in results}))
+
+    def _show(self, job: Job | None) -> None:
+        if job is None or not job.actions:
             self.app.say("Every item of this job is decided.")  # type: ignore[attr-defined]
+            while self.app.screen is not self:  # a window on top belongs to this job
+                self.app.pop_screen()
             self.dismiss(None)
             return
         at, self.job = self.rows.cursor, job
@@ -158,7 +184,11 @@ class JobScreen(Screen[None]):
             words = f"  until {until}"
             return ((f"{sign}   ", role_of(Status.EXCEPTED)), item.resource.short, (words, "quiet"))
         ticked = self.is_chosen(item)
-        where = dict(item.closes[0].values).get("project", "")
+        values = dict(item.closes[0].values)
+        places = [values.get("project", ""), values.get("location", "")]
+        where = ", ".join(place for place in places if place and place != "global")
+        if self.job.accepted_elsewhere(item):
+            where = f"somebody accepted this access  {where}"
         return (
             ("[x] " if ticked else "[ ] ", "bold" if ticked else "quiet"),
             item_name(item), (f"  {where}" if where else "", "quiet"),
@@ -175,6 +205,8 @@ class JobScreen(Screen[None]):
             lines = [((item_name(action), "bold"),), ((action.closes[0].resource.name, "quiet"),)]
             details = dict.fromkeys(result.detail for result in action.closes if result.detail)
             lines += [(detail,) for detail in list(details)[:20]]
+            if why := self.job.accepted_elsewhere(action):
+                lines += [(), (("Somebody accepted this access", "unknown"),), (why,)]
             lines += [(), *explain_action(action, copies=False)]
             if self.job.reason:
                 lines += [(), (("Why it matters", "bold"),), (self.job.reason,)]
@@ -191,14 +223,16 @@ class JobScreen(Screen[None]):
     def action_tick(self) -> None:
         item = self.rows.current
         if isinstance(item, Action):
-            self._ticks[tick_key(item)] = not self.is_chosen(item)
+            wanted = not self.is_chosen(item)
+            self._ticks.update({result.key: wanted for result in item.closes})
             self.rows.refresh()
             self._tell()
 
     def action_all(self) -> None:
         wanted = len(self.chosen) < len(self.job.actions)
+        self._ticks[self._whole] = wanted
         for action in self.job.actions:
-            self._ticks[tick_key(action)] = wanted
+            self._ticks.update({result.key: wanted for result in action.closes})
         self.rows.refresh()
         self._tell()
 
@@ -221,9 +255,12 @@ class JobScreen(Screen[None]):
             self.app.say("Choose what to fix first.")  # type: ignore[attr-defined]
             return
 
+        shown = {result.key for action in chosen for result in action.closes}
+
         def done(kind: str | None) -> None:
-            if kind:
-                self._take(kind, chosen)
+            if kind:  # a new report may have come while the window was open
+                still = [a for a in self.chosen if all(r.key in shown for r in a.closes)]
+                self._take(kind, still)
 
         self.app.push_screen(Take(self.job, chosen, self._answers), done)
 
@@ -240,7 +277,7 @@ class JobScreen(Screen[None]):
             self.app.say(str(error), bad=True)  # type: ignore[attr-defined]
             return
         scripted = kind in ("powershell", "posix")
-        rest = not_in_script(chosen, self._answers) if scripted else 0
+        rest = not_in_script(self.job, chosen, self._answers) if scripted else 0
         self.app.push_screen(Taken(kind, path, text, rest))
 
 
@@ -276,6 +313,9 @@ class Take(Window):
                 hint = example(name) if number > 1 else ""
                 yield Say((BLANKS[name], (f". {hint}" if hint else "", "quiet")))
                 yield Input(self._answers.get(name, ""), id=f"blank-{name}", max_length=500)
+            if asks_to_share(self._chosen):
+                ticked = bool(self._answers.get(SHARED))
+                yield Tick("One value is right for all of them", ticked, id="shared")
             if self._no_script:
                 yield Say((("No single command makes this change.", "quiet"),))
             yield Say(("gcpguard saves a file, and never runs it.",))
@@ -303,6 +343,8 @@ class Take(Window):
         kind = str(event.button.id)
         for name in self._blanks:
             self._answers[name] = self.query_one(f"#blank-{name}", Input).value.strip()
+        for tick in self.query(Tick):
+            self._answers[SHARED] = "yes" if tick.value else ""
         if kind in ("powershell", "posix") and (wrong := problem(self._chosen, self._answers)):
             self.query_one("#mistake", Say).say(((wrong, "fail"),))
             return
@@ -355,4 +397,4 @@ class Taken(Window):
             self.app.notify(f"Open it yourself: {self._path.parent}", markup=False)
 
 
-__all__ = ["JobScreen", "Take", "Taken", "tick_key"]
+__all__ = ["JobScreen", "Take", "Taken", "without"]

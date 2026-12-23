@@ -3,7 +3,8 @@
 from collections.abc import Iterator
 from typing import Any
 
-from gcpguard.checks.engine import Context, Seen, check_function
+from gcpguard.checks.engine import Context, Seen, check_function, load_checks
+from gcpguard.checks.functions.data import push_settings
 from gcpguard.checks.functions.gke import everywhere
 from gcpguard.checks.functions.serverless import is_default_account
 from gcpguard.store import Asset
@@ -197,7 +198,12 @@ def recovery_off(asset: Asset, context: Context) -> Seen:
     # MySQL calls the same thing a binary log.
     key = "binaryLogEnabled" if str(data.get("databaseVersion", "")).startswith("MYSQL") else ""
     on = backup.get("pointInTimeRecoveryEnabled") is True or (bool(key) and backup.get(key) is True)
-    return Seen(not on, "data can only be restored to the last backup")
+    command = load_checks()["sql.no_recovery"].fix
+    if key:
+        command = command.replace("--enable-point-in-time-recovery", "--enable-bin-log")
+    if backup.get("enabled") is not True:
+        command += " --backup-start-time=02:00"  # without backups there is nothing to recover from
+    return Seen(not on, "data can only be restored to the last backup", fix=command)
 
 
 @check_function("sql.password_policy")
@@ -273,4 +279,6 @@ def pubsub_plain_http(asset: Asset, context: Context) -> Seen:
     address = str(_at(asset.data, "pushConfig.pushEndpoint") or "")
     if not address:
         return Seen(False, applicable=False)
-    return Seen(address.lower().startswith("http:"), "messages are sent to an http:// address")
+    more, values = push_settings(_at(asset.data, "pushConfig") or {})
+    return Seen(address.lower().startswith("http:"), "messages are sent to an http:// address",
+                values=values, fix=load_checks()["pubsub.plain_http"].fix + more)  # fmt: skip

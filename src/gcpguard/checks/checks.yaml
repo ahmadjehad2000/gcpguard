@@ -52,11 +52,12 @@
     - container.v1:Cluster.nodePools.networkConfig.enablePrivateNodes
   finding: Kubernetes nodes have public addresses
   job: Give Kubernetes nodes private addresses only
+  choose_first: true
   terraform:
-    - 'google_container_cluster.private_cluster_config.enable_private_nodes = true'
+    - 'google_container_node_pool.network_config.enable_private_nodes = true'
   reason: Every node can be reached and probed from the internet.
-  fix: gcloud container clusters update {name} --location={location} --project={project}
-    --enable-private-nodes
+  fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location}
+    --project={project} --enable-private-nodes
   warning: Nodes are recreated, and they need Cloud NAT to reach the internet.
 
 - id: gke.legacy_abac
@@ -105,6 +106,7 @@
   schema: ["container.v1:Cluster.nodePools.config.workloadMetadataConfig.mode"]
   finding: Pods can read the metadata of their node
   job: Hide the node metadata from pods
+  choose_first: true
   terraform:
     - 'google_container_node_pool.node_config.workload_metadata_config.mode = "GKE_METADATA"'
   reason: The metadata server hands out access tokens of the node's service account.
@@ -135,6 +137,7 @@
   schema: ["container.v1:Cluster.nodePools.config.kubeletConfig.insecureKubeletReadonlyPortEnabled"]
   finding: The kubelet answers without a password on port 10255
   job: Close the kubelet port without a password
+  choose_first: true
   terraform:
     - 'google_container_node_pool.node_config.kubelet_config.insecure_kubelet_readonly_port_enabled = "FALSE"'
   reason: Any pod can list the workloads and settings of its node.
@@ -258,6 +261,7 @@
     - run.v1:Service.spec.template.spec.containers.env.value
   finding: A secret is stored in an environment variable of a Cloud Run service
   job: Move secrets out of Cloud Run variables
+  choose_first: true
   terraform:
     - 'google_cloud_run_v2_service.template.containers.env.name = "YOUR_VARIABLE"'
     - 'google_cloud_run_v2_service.template.containers.env.value_source.secret_key_ref.secret = "YOUR_SECRET"'
@@ -295,6 +299,7 @@
   schema: ["run.v2:GoogleCloudRunV2Job.template.template.containers.env.value"]
   finding: A secret is stored in an environment variable of a Cloud Run job
   job: Move secrets out of Cloud Run job variables
+  choose_first: true
   terraform:
     - 'google_cloud_run_v2_job.template.template.containers.env.name = "YOUR_VARIABLE"'
     - 'google_cloud_run_v2_job.template.template.containers.env.value_source.secret_key_ref.secret = "YOUR_SECRET"'
@@ -316,6 +321,7 @@
     - cloudfunctions.v2:Function.buildConfig.environmentVariables
   finding: A secret is stored in an environment variable of a function
   job: Move secrets out of function variables
+  choose_first: true
   terraform:
     - 'google_cloudfunctions2_function.service_config.secret_environment_variables.key = "YOUR_VARIABLE"'
     - 'google_cloudfunctions2_function.service_config.secret_environment_variables.project_id = "YOUR_PROJECT"'
@@ -373,6 +379,7 @@
     - cloudfunctions.v2:Function.serviceConfig.securityLevel
   finding: The function accepts connections without encryption
   job: Make functions refuse plain HTTP
+  choose_first: true
   reason: Tokens and data can be read on the way.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --security-level=secure-always
@@ -437,7 +444,8 @@
   reason: Remote administration is the usual way in for ransomware.
   fix: gcloud compute firewall-rules update {name} --project={project}
     --source-ranges=35.235.240.0/20
-  warning: The new range is Identity-Aware Proxy. People must then connect through IAP.
+  warning: The new range is Identity-Aware Proxy, and people must then connect through it. It counts
+    for every port of the rule, so a website behind the same rule closes too.
 
 - id: network.policy_open
   tier: 1
@@ -692,12 +700,14 @@
     - pubsub.v1:Subscription.pushConfig.oidcToken.serviceAccountEmail
   finding: Pub/Sub sends messages without proof of who is sending
   job: Let Pub/Sub prove who is sending
+  choose_first: true
   terraform:
     - 'google_pubsub_subscription.push_config.oidc_token.service_account_email = "YOUR_ACCOUNT"'
   reason: Anyone who finds the address can send false messages.
   fix: gcloud pubsub subscriptions update {name} --project={project}
     --push-endpoint={your_endpoint} --push-auth-service-account={your_account}
-  warning: The receiver must also check the token.
+  warning: The receiver must also check the token. All push settings are replaced by those in the
+    command.
 
 - id: iam.uploaded_key
   tier: 1
@@ -895,6 +905,7 @@
   schema: *orgpolicy
   finding: Service account keys may be uploaded
   job: Forbid uploading service account keys
+  choose_first: true
   reason: Uploading a key is a quiet way to keep access.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Existing uploaded keys keep working.
@@ -912,6 +923,7 @@
   schema: *orgpolicy
   finding: Default service accounts become editors automatically
   job: Stop making default accounts editors
+  choose_first: true
   reason: Every new project then starts with a shared account that can change everything.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: It affects new projects only. Existing grants stay until you remove them.
@@ -973,6 +985,7 @@
   schema: *orgpolicy
   finding: Buckets may use access lists on single files
   job: Forbid access lists on single files
+  choose_first: true
   reason: Access lists are easy to miss and can publish single files.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: It affects new buckets only.
@@ -987,6 +1000,7 @@
   schema: *orgpolicy
   finding: Machines may get public addresses
   job: Forbid public addresses on machines
+  choose_first: true
   reason: Every new machine can be placed directly on the internet.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Existing addresses stay. Machines need Cloud NAT to reach the internet.
@@ -1001,6 +1015,7 @@
   schema: *orgpolicy
   finding: Cloud SQL databases may get public addresses
   job: Forbid public addresses on Cloud SQL
+  choose_first: true
   reason: A database can be put on the internet with one click.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Existing public addresses stay until you remove them.
@@ -1015,6 +1030,7 @@
   schema: *orgpolicy
   finding: Cloud SQL databases may accept any network
   job: Forbid open networks on Cloud SQL
+  choose_first: true
   reason: A database can be opened to every address.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Existing entries stay until you remove them.
@@ -1046,9 +1062,11 @@
   - container.v1:Cluster.networkConfig.datapathProvider
   finding: Pods can talk to each other without limits
   job: Limit which pods may talk to each other
+  choose_first: true
   reason: One broken pod can reach every other one.
   fix: gcloud container clusters update {name} --location={location} --project={project} --enable-network-policy
-  warning: Nodes are recreated. Dataplane V2 has this built in, but only for new clusters.
+  warning: First switch on the add-on with --update-addons=NetworkPolicy=ENABLED. Nodes are recreated,
+    and policies that exist already start to count. Dataplane V2 has this built in, but only for new clusters.
 
 - id: gke.secrets_plain
   tier: 2
@@ -1059,6 +1077,7 @@
   - container.v1:Cluster.databaseEncryption.state
   finding: Kubernetes secrets are not encrypted with your own key
   job: Encrypt Kubernetes secrets with your own key
+  choose_first: true
   terraform:
     - 'google_container_cluster.database_encryption.state = "ENCRYPTED"'
     - 'google_container_cluster.database_encryption.key_name = "YOUR_KEY"'
@@ -1095,6 +1114,7 @@
   - container.v1:Cluster.releaseChannel.channel
   finding: The cluster is in no release channel
   job: Put clusters into a release channel
+  choose_first: true
   terraform:
     - 'google_container_cluster.release_channel.channel = "REGULAR"'
   reason: Security updates then depend on somebody remembering them.
@@ -1128,6 +1148,7 @@
   - container.v1:Cluster.shieldedNodes.enabled
   finding: Shielded nodes are off
   job: Switch on Shielded Nodes
+  choose_first: true
   terraform:
     - 'google_container_cluster.enable_shielded_nodes = true'
   reason: A stolen node identity can be used to join the cluster.
@@ -1160,6 +1181,7 @@
   - container.v1:Cluster.nodePools.management.autoUpgrade
   finding: Nodes are not updated automatically
   job: Update nodes automatically
+  choose_first: true
   terraform:
     - 'google_container_node_pool.management.auto_upgrade = true'
   reason: Known flaws stay open.
@@ -1178,6 +1200,7 @@
   - container.v1:Cluster.nodePools.management.autoRepair
   finding: Broken nodes are not repaired automatically
   job: Repair nodes automatically
+  choose_first: true
   terraform:
     - 'google_container_node_pool.management.auto_repair = true'
   reason: Workloads stay on nodes that no longer answer.
@@ -1214,6 +1237,7 @@
   - cloudfunctions.v2:Function.buildConfig.runtime
   finding: The function uses a runtime without support
   job: Move functions to a supported runtime
+  choose_first: true
   reason: Flaws in the language are no longer fixed.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project} --runtime={your_runtime}
   warning: This deploys the code from the folder that you name as source. Use the right version. Test the code with the new version first.
@@ -1386,6 +1410,7 @@
   - certificatemanager.v1:Certificate.managed
   finding: A certificate in Certificate Manager ends within 30 days
   job: Renew certificates in Certificate Manager
+  choose_first: true
   reason: The site stops working for everyone when it ends.
   fix: gcloud certificate-manager certificates update {name} --location={location} --project={project}
     --certificate-file={your_file} --private-key-file={your_key_file}
@@ -1452,12 +1477,14 @@
   - sqladmin.v1:DatabaseInstance.instanceType
   finding: Point-in-time recovery is off
   job: Switch on point-in-time recovery
+  choose_first: true
   terraform:
     - 'google_sql_database_instance.settings.backup_configuration.enabled = true'
     - 'google_sql_database_instance.settings.backup_configuration.point_in_time_recovery_enabled = true'
   reason: After a mistake or an attack, a day of data can be lost.
   fix: gcloud sql instances patch {name} --project={project} --enable-point-in-time-recovery
-  warning: The database can restart. MySQL uses --enable-bin-log instead.
+  warning: The database can restart, and backups cost money. In Terraform, MySQL uses
+    binary_log_enabled instead.
 
 - id: sql.no_password_policy
   tier: 2
@@ -1484,6 +1511,7 @@
   - sqladmin.v1:DatabaseInstance.databaseVersion
   finding: The database version is out of regular support
   job: Move databases to a supported version
+  choose_first: true
   reason: Flaws are fixed late, or only for extra money.
   fix: gcloud sql instances patch {name} --project={project} --database-version={your_version}
   warning: Try the upgrade on a copy first. It cannot be undone.
@@ -1557,7 +1585,7 @@
   schema:
   - spanner.v1:Instance.defaultBackupScheduleType
   finding: New Spanner databases get no backup schedule
-  job: Schedule backups for Spanner databases
+  job: Schedule backups for new Spanner databases
   terraform:
     - 'google_spanner_instance.default_backup_schedule_type = "AUTOMATIC"'
   reason: Lost data cannot be restored.
@@ -1700,11 +1728,13 @@
   - pubsub.v1:Subscription.pushConfig.pushEndpoint
   finding: Pub/Sub sends messages over plain HTTP
   job: Send Pub/Sub messages over HTTPS
+  choose_first: true
   terraform:
     - 'google_pubsub_subscription.push_config.push_endpoint = "YOUR_HTTPS_ENDPOINT"'
   reason: Messages can be read and changed on the way.
   fix: gcloud pubsub subscriptions update {name} --project={project} --push-endpoint={your_https_endpoint}
-  warning: The receiver must support HTTPS.
+  warning: The receiver must support HTTPS. All push settings are replaced by
+    those in the command.
 
 - id: scheduler.plain_http
   tier: 2
@@ -1717,6 +1747,7 @@
   - cloudscheduler.v1:Job.httpTarget.uri
   finding: A scheduled job calls a plain HTTP address
   job: Call scheduled jobs over HTTPS
+  choose_first: true
   terraform:
     - 'google_cloud_scheduler_job.http_target.uri = "YOUR_HTTPS_ADDRESS"'
   reason: The request can be read and changed on the way.
@@ -1894,6 +1925,7 @@
   - appengine.v1:Version.serviceAccount
   finding: App Engine runs as the default account
   job: Give App Engine an account of its own
+  choose_first: true
   reason: The default account is shared and often an editor of the project.
   fix: gcloud app deploy {your_app_yaml} --project={project} --service-account={your_account}
   warning: The new account needs the rights that the app really uses.
@@ -2109,6 +2141,7 @@
   - workstations.v1:WorkstationConfig.host.gceInstance.disablePublicIpAddresses
   finding: Workstations have public addresses
   job: Take public addresses away from workstations
+  choose_first: true
   terraform:
     - 'google_workstations_workstation_config.host.gce_instance.disable_public_ip_addresses = true'
   reason: The machines of your developers can be reached from the internet.
@@ -2231,6 +2264,7 @@
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
   finding: New projects get a default network
   job: Stop creating default networks
+  choose_first: true
   reason: That network has open firewall rules from the start.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: It affects new projects only.
@@ -2250,6 +2284,7 @@
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
   finding: The serial console of machines may be opened
   job: Forbid the serial console
+  choose_first: true
   reason: It can be reached without a firewall rule.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Repairs through the serial console need an exception.

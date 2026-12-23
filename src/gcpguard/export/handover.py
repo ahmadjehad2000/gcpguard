@@ -51,14 +51,18 @@ BLANKS: dict[str, str] = {
 }
 # One value for all would be wrong: the same code in every function, one address for every job.
 _DIFFERENT = {
-    "app_yaml", "conditions_file", "endpoint", "file", "https_address", "https_endpoint",
-    "key_file", "policies_file", "policy_file", "source", "url_map", "variable",
+    "app_yaml", "conditions_file", "endpoint", "file", "flags_file", "https_address",
+    "https_endpoint", "key_file", "policies_file", "policy_file", "source", "url_map", "variable",
 }  # fmt: skip
+# Here one value can be right for all, but only a person can say so.
+_ASK = {"exclusion", "key", "pool", "runtime", "secret", "version"}
+SHARED = "shared"  # the answer that says so
 _BLANK = re.compile(r"\{your_(\w+)\}")
 _PART = re.compile(r"\{(name|project|location|variable)\}")
 # Command prompts give these a meaning, even inside an argument. At the start, a name could be
 # read as an option or as a file, and PowerShell 7 turns ~ into the home folder.
-_ODD = re.compile(r"[&|<>^%\"`!]|^[~@-]")
+# The old PowerShell joins an argument that ends with \ to the next one.
+_ODD = re.compile(r"[&|<>^%\"`!]|^[~@-]|\\$")
 NOBODY = "gcpguard did not run any of this."
 
 
@@ -75,6 +79,7 @@ class Change:
     argv: tuple[str, ...]  # empty when a person has to do it
     warning: str
     advice: str
+    accepted: str  # why somebody accepted this access in another job
 
 
 def blanks(actions: Iterable[Action]) -> tuple[str, ...]:
@@ -92,10 +97,15 @@ def blanks(actions: Iterable[Action]) -> tuple[str, ...]:
 def example(blank: str) -> str:
     """How one answer can fit many items."""
     if blank == "secret":
-        return "For different secrets, write {name} or {variable} in it"
+        return "To name a different one for each, write {name} or {variable} in it"
     if blank in _DIFFERENT:
         return "Write {name} where the name of each item goes"
-    return "The same for all"
+    return "" if blank in _ASK else "The same for all"
+
+
+def asks_to_share(actions: Sequence[Action]) -> bool:
+    """Whether a person has to say that one answer is right for several items."""
+    return any(sum(b in blanks([a]) for a in actions) > 1 for b in _ASK & set(blanks(actions)))
 
 
 def _values(action: Action, answers: Mapping[str, str]) -> dict[str, str]:
@@ -108,34 +118,47 @@ def _values(action: Action, answers: Mapping[str, str]) -> dict[str, str]:
     return values
 
 
+def _wrong(blank: str, actions: Sequence[Action], answers: Mapping[str, str]) -> str:
+    """Why this answer cannot be used, or nothing."""
+    words, answer = BLANKS[blank], answers.get(blank, "").strip()
+    if not answer:
+        return f"Missing: {words}."
+    if _ODD.search(answer) or clean(answer) != answer:
+        return (f"It cannot start with ~ - @, end with \\ or contain & | < > ^ % ! \" `. "
+                f"See: {words}.")  # fmt: skip
+    if set(_PART.sub("", answer)) & set("{}"):
+        return f"Only {{name}}, {{project}}, {{location}} and {{variable}} are known. See: {words}."
+    used: dict[str, set[str]] = {}
+    variables: dict[str, set[str]] = {}
+    for action in actions:
+        if blank in blanks([action]):
+            values = _values(action, answers)
+            value = values[f"your_{blank}"]
+            used.setdefault(value, set()).add(action.closes[0].key)
+            variables.setdefault(value, set()).add(values.get("your_variable", ""))
+    if blank == "secret" and any(len(names) > 1 for names in variables.values()):
+        return (
+            f"Different variables need different secrets. Write {{variable}} in it. See: {words}."
+        )
+    if any(len(items) > 1 for items in used.values()):
+        if blank in _DIFFERENT:
+            return ("Every item needs its own value here. Write {name}, {location} or {project} "
+                    f"in it. See: {words}.")  # fmt: skip
+        if blank in _ASK and not answers.get(SHARED):
+            return f"Is one value right for all of them? Then tick the box. See: {words}."
+    return ""
+
+
 def problem(actions: Sequence[Action], answers: Mapping[str, str]) -> str:
     """The first reason why there can be no script, or nothing."""
     if not actions:
         return "Choose something first."
     if all(by_hand(a.template) for a in actions):
         return "No command makes this change. Take it with you as a ticket."
-    for blank in blanks(actions):
-        words = BLANKS[blank]
-        answer = answers.get(blank, "").strip()
-        if not answer:
-            return f"Missing: {words}."
-        if _ODD.search(answer) or clean(answer) != answer:
-            return f'It cannot start with ~ - @ or contain & | < > ^ % ! " `. See: {words}.'
-        used: dict[str, set[str]] = {}
-        for action in actions:
-            if blank in blanks([action]):
-                values = _values(action, answers)
-                about = (
-                    values.get("your_variable", "") if blank == "secret" else action.closes[0].key
-                )
-                used.setdefault(values[f"your_{blank}"], set()).add(about)
-        if (blank in _DIFFERENT or blank == "secret") and any(len(v) > 1 for v in used.values()):
-            part = "{variable}" if blank == "secret" else "{name}, {location} or {project}"
-            return f"Every item needs its own value here. Write {part} in it. See: {words}."
-    return ""
+    return next(filter(None, (_wrong(b, actions, answers) for b in blanks(actions))), "")
 
 
-def _change(action: Action, answers: Mapping[str, str]) -> Change:
+def _change(job: Job, action: Action, answers: Mapping[str, str]) -> Change:
     result = action.closes[0]
     argv: tuple[str, ...] = ()
     if not by_hand(action.template):
@@ -143,14 +166,21 @@ def _change(action: Action, answers: Mapping[str, str]) -> Change:
         used = re.findall(r"\{(?:opt_)?(\w+)\}", action.template)
         odd = any(_ODD.search(v) or clean(v) != v for v in (values.get(n, "") for n in used))
         words = tuple(shlex.split(fill(action.template, values, "posix")))
-        if not odd and not any("YOUR_" in word for word in words):
+        if not odd and not any("YOUR_" in w or w.endswith("\\") for w in words):
             argv = words
-    return Change(item_name(action), result.resource.name, argv, action.warning, action.advice)
+    return Change(
+        item_name(action),
+        result.resource.name,
+        argv,
+        action.warning,
+        action.advice,
+        job.accepted_elsewhere(action),
+    )
 
 
-def not_in_script(actions: Iterable[Action], answers: Mapping[str, str]) -> int:
+def not_in_script(job: Job, actions: Iterable[Action], answers: Mapping[str, str]) -> int:
     """How many items a person has to do by hand."""
-    return sum(not _change(action, answers).argv for action in actions)
+    return sum(not _change(job, action, answers).argv for action in actions)
 
 
 def _checked(job: Job, actions: Sequence[Action]) -> Sequence[Action]:
@@ -176,11 +206,11 @@ def _powershell(text: str) -> str:
 
 _START_BASH = r"""
 set -u
-total=@TOTAL@ number=0 ran=0 left_out=0 all=
+total=@TOTAL@ number=0 ran=0 failed=0 left_out=0 all=
 
 finish() {
-  printf '\n%s run, %s left out, %s not reached.\nScan again to see what is fixed.\n' \
-    "$ran" "$left_out" "$((total - ran - left_out))"
+  printf '\n%s run, %s failed, %s left out, %s not reached.\nScan again to see what is fixed.\n' \
+    "$ran" "$failed" "$left_out" "$((total - ran - failed - left_out))"
 }
 
 change() {
@@ -202,6 +232,7 @@ change() {
   done
   "$@" || code=$?
   if [ "$code" -ne 0 ]; then
+    failed=1
     printf '\nThis command failed with code %s, so nothing more is run.\n' "$code"
     finish
     exit 1
@@ -215,12 +246,14 @@ done
 """
 
 _START_POWERSHELL = r"""
-$Total = @TOTAL@; $script:Number = 0; $script:Ran = 0; $script:LeftOut = 0; $script:All = $false
+$Total = @TOTAL@; $script:Number = 0; $script:Ran = 0; $script:Failed = 0
+$script:LeftOut = 0; $script:All = $false
 
 function Show-End {
-    $rest = $Total - $script:Ran - $script:LeftOut
+    $rest = $Total - $script:Ran - $script:Failed - $script:LeftOut
     Write-Host ''
-    Write-Host "$script:Ran run, $script:LeftOut left out, $rest not reached."
+    $lines = "$script:Ran run, $script:Failed failed, $script:LeftOut left out, $rest not reached."
+    Write-Host $lines
     Write-Host 'Scan again to see what is fixed.'
 }
 
@@ -242,6 +275,7 @@ function Invoke-Change([string]$Name, [string]$Shown, [string]$Program, [string[
     $worked = $true
     try { & $Program @Words; $worked = $? } catch { Write-Host "$_"; $worked = $false }
     if ($LASTEXITCODE -ne 0 -or -not $worked) {
+        $script:Failed = 1
         Write-Host ''
         Write-Host "This command failed with code $LASTEXITCODE, so nothing more is run."
         Show-End
@@ -263,7 +297,7 @@ def script(job: Job, actions: Sequence[Action], answers: Mapping[str, str], shel
     """Asks before each command, and ends at the first error."""
     if wrong := problem(_checked(job, actions), answers):
         raise HandoverError(wrong)
-    changes = [_change(action, answers) for action in actions]
+    changes = [_change(job, action, answers) for action in actions]
     ready = [c for c in changes if c.argv]
     rest = [c for c in changes if not c.argv]
     if not ready:
@@ -287,12 +321,15 @@ def script(job: Job, actions: Sequence[Action], answers: Mapping[str, str], shel
     )
     for change in ready:
         shown = _shown(change.argv, shell)
+        name = clean(change.name)
+        if change.accepted:
+            name += f" (somebody accepted this access: {clean(change.accepted)})"
         words = [text(word) for word in change.argv]
         if power:
             call = f"{words[0]} @({', '.join(words[1:])})"
-            lines.append(f"Invoke-Change {text(change.name)} {text(shown)} {call}")
+            lines.append(f"Invoke-Change {text(name)} {text(shown)} {call}")
         else:
-            lines.append(f"change {text(change.name)} {text(shown)} {' '.join(words)}")
+            lines.append(f"change {text(name)} {text(shown)} {' '.join(words)}")
     lines += ["", "Show-End" if power else "finish", ""]
     return "\n".join(lines if power else ["#!/usr/bin/env bash", *lines])
 
@@ -336,7 +373,9 @@ def ticket(job: Job, actions: Sequence[Action], answers: Mapping[str, str]) -> s
     """For a colleague who has never seen gcpguard."""
     if not _checked(job, actions):
         raise HandoverError("Choose something first.")
-    changes = [_change(action, answers) for action in actions]
+    # What a script would refuse is no better in a ticket. The colleague fills it in.
+    answers = {b: answers[b] for b in blanks(actions) if not _wrong(b, actions, answers)}
+    changes = [_change(job, action, answers) for action in actions]
     check = load_checks().get(job.key)
     lines = [_head(job), "", f"Severity: {job.severity.value}", ""]
     if check:
@@ -345,19 +384,23 @@ def ticket(job: Job, actions: Sequence[Action], answers: Mapping[str, str]) -> s
     lines += [f"- [ ] {_code(change.place)}" for change in changes]
     if job.key.startswith("identity."):
         lines += ["", "In detail:", "", *(f"- {_code(change.name)}" for change in changes)]
+    if noted := [c for c in changes if c.accepted]:
+        lines += ["", "## Somebody accepted this access", "", "Ask first:", ""]
+        lines += [f"- {_code(c.name)}: {_code(c.accepted)}" for c in noted]
     lines += ["", "## What to do", ""]
     advice = dict.fromkeys(c.advice for c in changes if c.advice)
     commands = [fill(a.template, _values(a, answers), "posix") for a in actions if a.template]
     if commands:
-        lines += ["Replace every `YOUR_...` first. These commands are for bash and zsh.", ""]
+        first = "Replace every `YOUR_...` first. " if any("YOUR_" in c for c in commands) else ""
+        lines += [f"{first}These commands are for bash and zsh.", ""]
         lines += [*_block(commands, "bash"), ""]
     lines += [f"- {_code(text)}" for text in advice if not commands or not check]
     if warnings := dict.fromkeys(c.warning for c in changes if c.warning):
         lines += ["", "## Before you start", "", *(f"- {warning}" for warning in warnings)]
     lines += [
         "", "## How to check it", "",
-        "Scan again with gcpguard. It is fixed when these resources are no longer listed for:",
-        _code(job.key) + ".",
+        "Scan again with gcpguard and open the page Changes. These resources must be listed as",
+        f"fixed for {_code(job.key)}. Lost from view is not fixed.",
         "", f"{NOBODY}", "",
     ]  # fmt: skip
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
@@ -400,7 +443,7 @@ def code_change(job: Job, actions: Sequence[Action]) -> str:
     """What to change in Terraform. Only settings that were compared with the provider."""
     if not _checked(job, actions):
         raise HandoverError("Choose something first.")
-    changes = [_change(action, {}) for action in actions]
+    changes = [_change(job, action, {}) for action in actions]
     check = load_checks().get(job.key)
     lines = [_head(job), ""]
     if check and check.terraform:
@@ -457,7 +500,18 @@ def save(text: str, folder: Path, job: Job, kind: str, now: datetime) -> Path:
 
 
 __all__ = [
-    "BLANKS", "Change", "HandoverError", "blanks", "code_change", "example",
-    "not_in_script", "problem", "save",
-    "script", "settings", "ticket",
+    "BLANKS",
+    "SHARED",
+    "Change",
+    "HandoverError",
+    "asks_to_share",
+    "blanks",
+    "code_change",
+    "example",
+    "not_in_script",
+    "problem",
+    "save",
+    "script",
+    "settings",
+    "ticket",
 ]  # fmt: skip

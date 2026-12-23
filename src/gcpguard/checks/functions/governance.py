@@ -276,7 +276,8 @@ def audit_excluded(asset: Asset, context: Context) -> Iterator[Seen]:
             bad = True
             name = str(exclusion.get("name", "?"))
             words = "drops" if drops else "may drop"
-            yield Seen(drops, f"the exclusion {name} {words} audit logs", part=name)
+            yield Seen(drops, f"the exclusion {name} {words} audit logs", part=name,
+                       values=(("your_exclusion", name),) if name != "?" else ())  # fmt: skip
     if not bad:
         yield Seen(False)
 

@@ -8,11 +8,22 @@ from gcpguard.export.data import IDENTITY_TITLES
 from gcpguard.model import Completeness, Evidence, Resource, Result, Severity, Source, decide
 from gcpguard.review.diff import Changes
 from gcpguard.review.exceptions import accept
-from gcpguard.review.jobs import IDENTITY_JOBS, Job, cuts_off, item_name, make_jobs
+from gcpguard.review.jobs import IDENTITY_JOBS, Job, by_hand, item_name, make_jobs
 from gcpguard.review.plan import make_plan
 
 FULL = (Evidence("u", Completeness.COMPLETE),)
 ACCESS_OFF = "network.google_access_off"
+
+
+# A person read what these changes do. Each one only adds something, and costs money at most.
+HARMLESS = {
+    "alloydb.no_backups", "artifact.scanning_off", "bigtable.no_backups",
+    "bigtable.no_delete_protection", "firestore.no_delete_protection", "firestore.no_recovery",
+    "gke.logs_off", "gke.no_workload_identity", "logging.audit_excluded",
+    "logging.short_retention", "logging.sink_disabled", "network.firewall_logs_off",
+    "network.google_access_off", "network.nat_logs_off", "scheduler.no_identity",
+    "spanner.no_backups", "spanner.no_drop_protection", "sql.no_password_policy",
+}  # fmt: skip
 
 
 def jobs_of(results: list[Result], changes: Changes | None = None) -> list[Job]:
@@ -66,6 +77,21 @@ def test_two_secrets_of_one_service_can_be_told_apart() -> None:
     assert [item_name(a) for a in job.actions] == ["a  API_KEY", "a  DB_PASSWORD"]
 
 
+def test_one_answer_never_hides_a_second_problem() -> None:
+    results = [
+        fail("compute.secret_in_metadata", "vm", part=f"metadata.items[{i}]") for i in range(2)
+    ]
+    (job,) = jobs_of(results)
+    assert len(job.actions) == 2, "one key name would take away only one of the two secrets"
+
+
+def test_access_that_somebody_accepted_is_named_in_every_job() -> None:
+    node = "//run.googleapis.com/projects/p/locations/l/services/website"
+    path = grant(node, check="takeover_path")
+    (job,) = jobs_of([path, accept(grant(node), "the website (accepted by ann until 2027-06-30)")])
+    assert "ann" in job.accepted_elsewhere(job.actions[0])
+
+
 def test_only_what_is_proven_to_be_gone_counts_as_fixed() -> None:
     open_, gone, lost = (fail(ACCESS_OFF, name) for name in "abc")
     (job,) = jobs_of([open_], Changes(new=(), fixed=(gone,), lost=(lost,), back=()))
@@ -98,8 +124,8 @@ def test_every_check_says_what_to_do(check: object) -> None:
     assert 8 <= len(check.job) <= 52, "a job needs a short instruction"
     assert not check.job.endswith(".")
     assert check.job != check.finding
-    if cuts_off(check):
-        assert check.choose_first, "this change can stop something, so nobody may choose it for you"
+    if not check.choose_first and not by_hand(check.fix):
+        assert check.id in HARMLESS, "can this change stop something? Then set choose_first"
 
 
 def test_the_words_of_all_jobs_are_different() -> None:

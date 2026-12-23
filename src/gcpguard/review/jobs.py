@@ -8,7 +8,7 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from gcpguard.checks.engine import Check, load_checks
+from gcpguard.checks.engine import load_checks
 from gcpguard.model import Result, Severity, Source, Status
 from gcpguard.review.diff import Changes
 from gcpguard.review.plan import Action
@@ -28,25 +28,15 @@ IDENTITY_JOBS = {
 
 
 # Commands that only look, or that make something new and leave the old thing as it is.
-_BY_HAND = re.compile(r" (?:create|describe|show|jobs run) |^bq show |^firebase deploy ")
-_CUTS = re.compile(
-    r" (?:delete|cancel|disable|enforce) | --(?:deactivate|disabled|remove-env-variables)\b"
-    r"|remove-metadata| --[a-z-]*(?:no-public|public-access-prevention)"
-)
-_STOPS = re.compile(
-    r"\b(?:lose|loses) |\bstops?\b|\bstopped\b|no longer|refused|(?<!that )\bfail\b"
-    r"|need another way|may be blocked"
-)
+_BY_HAND = re.compile(
+    r" (?:create|describe|show|jobs run) |^bq show |^firebase deploy "
+    r"| --enable-network-policy$"
+)  # needs another command before it
 
 
 def by_hand(template: str) -> bool:
     """Whether no single command makes this change on the resource itself."""
     return not template or bool(_BY_HAND.search(template))
-
-
-def cuts_off(check: Check) -> bool:
-    """Whether the change can stop something that works today."""
-    return not by_hand(check.fix) and bool(_CUTS.search(check.fix) or _STOPS.search(check.warning))
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +50,12 @@ class Job:
     choose_first: bool = False
     reason: str = ""
     warning: str = ""
+    decided: tuple[tuple[str, str], ...] = ()  # items whose access was accepted in another job
+
+    def accepted_elsewhere(self, action: Action) -> str:
+        """Why somebody accepted the access that this change would take away."""
+        known = dict(self.decided)
+        return next((known[r.key] for r in action.closes if r.key in known), "")
 
     @property
     def score(self) -> int:
@@ -105,6 +101,7 @@ def make_jobs(
     for result in results:
         if result.status is Status.EXCEPTED:
             accepted.setdefault(result.check_id, []).append(result)
+    grants = {_grant(r): r.exception for r in results if r.status is Status.EXCEPTED and _grant(r)}
     fixed: dict[str, int] = {}
     for result in changes.fixed if changes else ():
         fixed[result.check_id] = fixed.get(result.check_id, 0) + 1
@@ -120,9 +117,18 @@ def make_jobs(
                 tuple(actions), tuple(accepted.get(key, ())), fixed.get(key, 0),
                 any(_choose_first(r) for a in actions for r in a.closes),
                 check.reason if check else "", " ".join(warnings),
+                tuple((r.key, grants[_grant(r)]) for a in actions for r in a.closes
+                      if _grant(r) in grants),
             )
         )  # fmt: skip
     return sorted(jobs, key=lambda job: (-job.score, job.title))
+
+
+def _grant(result: Result) -> tuple[str, ...]:
+    """The access that a result is about: where, who and what."""
+    values = dict(result.values)
+    grant = tuple(values.get(f"grant_{part}", "") for part in ("node", "member", "role"))
+    return grant if all(grant) else ()
 
 
 def _worst(results: Sequence[Result]) -> Result:
@@ -142,4 +148,4 @@ def item_name(action: Action) -> str:
     return f"{result.resource.short}  {variable}" if variable else result.resource.short
 
 
-__all__ = ["Job", "by_hand", "cuts_off", "item_name", "make_jobs"]
+__all__ = ["Job", "by_hand", "item_name", "make_jobs"]
