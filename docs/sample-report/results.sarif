@@ -110,7 +110,7 @@
         "text": "One broken pod can reach every other one."
        },
        "help": {
-        "text": "One broken pod can reach every other one. Before you change it: Nodes are recreated. Dataplane V2 has this built in, but only for new clusters."
+        "text": "One broken pod can reach every other one. Before you change it: First switch on the add-on with --update-addons=NetworkPolicy=ENABLED. Nodes are recreated, and policies that exist already start to count. Dataplane V2 has this built in, but only for new clusters."
        }
       },
       {
@@ -611,7 +611,7 @@
         "text": "Everyone who may view the service can read it, and old revisions keep it."
        },
        "help": {
-        "text": "Everyone who may view the service can read it, and old revisions keep it. Before you change it: Change the secret itself too. It has been readable until now."
+        "text": "Everyone who may view the service can read it, and old revisions keep it. Before you change it: The account of the service must be allowed to read the new secret first, or it cannot start. Change the secret itself too. It has been readable until now."
        }
       },
       {
@@ -851,7 +851,7 @@
      "kind": "fail",
      "level": "error",
      "message": {
-      "text": "nodePools[].config.workloadMetadataConfig.mode is not set"
+      "text": "node pool main: nodePools[].config.workloadMetadataConfig.mode is not set"
      },
      "locations": [
       {
@@ -869,7 +869,7 @@
       }
      ],
      "partialFingerprints": {
-      "gcpguardKey/v1": "4382d56a45a3445d31f1ec99"
+      "gcpguardKey/v1": "7580494c6c0490241289707a"
      }
     },
     {
@@ -1111,7 +1111,7 @@
      "kind": "fail",
      "level": "warning",
      "message": {
-      "text": "nodePools[].management.autoUpgrade is not set"
+      "text": "node pool main: nodePools[].management.autoUpgrade is not set"
      },
      "locations": [
       {
@@ -1129,7 +1129,7 @@
       }
      ],
      "partialFingerprints": {
-      "gcpguardKey/v1": "dc155b705f5b8258c58725d3"
+      "gcpguardKey/v1": "23fbcd4d578ffb3fe60bed98"
      }
     },
     {
@@ -1215,7 +1215,7 @@
      "kind": "fail",
      "level": "warning",
      "message": {
-      "text": "node pools: main"
+      "text": "node pool main"
      },
      "locations": [
       {
@@ -1233,7 +1233,7 @@
       }
      ],
      "partialFingerprints": {
-      "gcpguardKey/v1": "12490bf3a081bfb3ad17a85a"
+      "gcpguardKey/v1": "21c3baeafad62ee58985cadd"
      }
     },
     {
@@ -1631,7 +1631,7 @@
      "kind": "fail",
      "level": "note",
      "message": {
-      "text": "nodePools[].management.autoRepair is not set"
+      "text": "node pool main: nodePools[].management.autoRepair is not set"
      },
      "locations": [
       {
@@ -1649,7 +1649,7 @@
       }
      ],
      "partialFingerprints": {
-      "gcpguardKey/v1": "456c4172a4a872a0bb1390f8"
+      "gcpguardKey/v1": "302e96e2e724ed8640356c17"
      }
     },
     {
@@ -1657,7 +1657,7 @@
      "kind": "fail",
      "level": "note",
      "message": {
-      "text": "nodePools[].config.shieldedInstanceConfig.enableSecureBoot is not set"
+      "text": "node pool main: nodePools[].config.shieldedInstanceConfig.enableSecureBoot is not set"
      },
      "locations": [
       {
@@ -1675,7 +1675,7 @@
       }
      ],
      "partialFingerprints": {
-      "gcpguardKey/v1": "f4f2ec13686147110610b36f"
+      "gcpguardKey/v1": "6e856ef42115b56bb77a600a"
      }
     },
     {
@@ -1943,7 +1943,7 @@
      "kind": "open",
      "level": "none",
      "message": {
-      "text": "Could not be checked. Missing: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set"
+      "text": "Could not be checked. Missing: node pool main: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set"
      },
      "locations": [
       {
@@ -1961,7 +1961,7 @@
       }
      ],
      "partialFingerprints": {
-      "gcpguardKey/v1": "331ed7d3bb1d57f7d5039a28"
+      "gcpguardKey/v1": "ffe01369db86228e5eabb412"
      }
     }
    ]

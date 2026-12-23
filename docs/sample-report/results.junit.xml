@@ -239,13 +239,13 @@
     </testcase>
   </testsuite>
   <testsuite name="gke.auto_repair_off" tests="1" failures="1" errors="0" skipped="0">
-    <testcase classname="gke.auto_repair_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
-      <failure type="low" message="Broken nodes are not repaired automatically. nodePools[].management.autoRepair is not set" />
+    <testcase classname="gke.auto_repair_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop [main]">
+      <failure type="low" message="Broken nodes are not repaired automatically. node pool main: nodePools[].management.autoRepair is not set" />
     </testcase>
   </testsuite>
   <testsuite name="gke.auto_upgrade_off" tests="1" failures="1" errors="0" skipped="0">
-    <testcase classname="gke.auto_upgrade_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
-      <failure type="medium" message="Nodes are not updated automatically. nodePools[].management.autoUpgrade is not set" />
+    <testcase classname="gke.auto_upgrade_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop [main]">
+      <failure type="medium" message="Nodes are not updated automatically. node pool main: nodePools[].management.autoUpgrade is not set" />
     </testcase>
   </testsuite>
   <testsuite name="gke.client_certificate" tests="1" failures="0" errors="0" skipped="0">
@@ -268,8 +268,8 @@
     <testcase classname="gke.default_account" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop [main]" />
   </testsuite>
   <testsuite name="gke.insecure_kubelet_port" tests="1" failures="0" errors="1" skipped="0">
-    <testcase classname="gke.insecure_kubelet_port" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
-      <error type="unknown" message="Could not see: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set" />
+    <testcase classname="gke.insecure_kubelet_port" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop [main]">
+      <error type="unknown" message="Could not see: node pool main: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set" />
     </testcase>
   </testsuite>
   <testsuite name="gke.legacy_abac" tests="1" failures="0" errors="0" skipped="0">
@@ -301,13 +301,13 @@
     </testcase>
   </testsuite>
   <testsuite name="gke.node_metadata_exposed" tests="1" failures="1" errors="0" skipped="0">
-    <testcase classname="gke.node_metadata_exposed" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
-      <failure type="high" message="Pods can read the metadata of their node. nodePools[].config.workloadMetadataConfig.mode is not set" />
+    <testcase classname="gke.node_metadata_exposed" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop [main]">
+      <failure type="high" message="Pods can read the metadata of their node. node pool main: nodePools[].config.workloadMetadataConfig.mode is not set" />
     </testcase>
   </testsuite>
   <testsuite name="gke.public_nodes" tests="1" failures="1" errors="0" skipped="0">
-    <testcase classname="gke.public_nodes" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
-      <failure type="medium" message="Kubernetes nodes have public addresses. node pools: main" />
+    <testcase classname="gke.public_nodes" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop [main]">
+      <failure type="medium" message="Kubernetes nodes have public addresses. node pool main" />
     </testcase>
   </testsuite>
   <testsuite name="gke.secrets_plain" tests="1" failures="1" errors="0" skipped="0">
@@ -316,8 +316,8 @@
     </testcase>
   </testsuite>
   <testsuite name="gke.secure_boot_off" tests="1" failures="1" errors="0" skipped="0">
-    <testcase classname="gke.secure_boot_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop">
-      <failure type="low" message="Nodes start without Secure Boot. nodePools[].config.shieldedInstanceConfig.enableSecureBoot is not set" />
+    <testcase classname="gke.secure_boot_off" name="//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop [main]">
+      <failure type="low" message="Nodes start without Secure Boot. node pool main: nodePools[].config.shieldedInstanceConfig.enableSecureBoot is not set" />
     </testcase>
   </testsuite>
   <testsuite name="gke.shielded_nodes_off" tests="1" failures="1" errors="0" skipped="0">

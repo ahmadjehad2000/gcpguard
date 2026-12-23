@@ -270,7 +270,8 @@
   fix: gcloud run services update {name} --region={location} --project={project}
     {opt_container} --remove-env-vars={your_variable}
     --update-secrets={your_variable}={your_secret}:latest
-  warning: Change the secret itself too. It has been readable until now.
+  warning: The account of the service must be allowed to read the new secret first, or it cannot start.
+    Change the secret itself too. It has been readable until now.
 
 - id: run_job.default_account
   tier: 1
@@ -308,7 +309,8 @@
   fix: gcloud run jobs update {name} --region={location} --project={project}
     {opt_container} --remove-env-vars={your_variable}
     --update-secrets={your_variable}={your_secret}:latest
-  warning: Change the secret itself too. It has been readable until now.
+  warning: The account of the job must be allowed to read the new secret first, or it cannot start.
+    Change the secret itself too. It has been readable until now.
 
 - id: functions.secret_in_variables
   tier: 1

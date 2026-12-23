@@ -246,7 +246,7 @@ def _plan(report: Report) -> Iterator[Flowable]:
     for number, job in enumerate(report.jobs[:MOST_JOBS], 1):
         about = [SCALE[job.severity.value]]
         if job.choose_first:
-            about.append("choose first, because it can stop something that works today")
+            about.append("Choose first, because it can stop something that works today")
         if job.accepted:
             about.append(f"{len(job.accepted):,} more are meant to be like this")
         parts: list[Flowable] = [

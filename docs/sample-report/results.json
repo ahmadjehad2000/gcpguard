@@ -194,20 +194,20 @@
    "verified": true
   },
   {
-   "key": "4382d56a45a3445d31f1ec99",
+   "key": "7580494c6c0490241289707a",
    "check": "gke.node_metadata_exposed",
    "status": "FAIL",
    "severity": "high",
    "source": "native",
    "title": "Pods can read the metadata of their node",
-   "detail": "nodePools[].config.workloadMetadataConfig.mode is not set",
+   "detail": "node pool main: nodePools[].config.workloadMetadataConfig.mode is not set",
    "resource": {
     "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
     "type": "container.googleapis.com/Cluster",
     "project": "projects/501",
     "location": "europe-west1"
    },
-   "part": "",
+   "part": "main",
    "gaps": [],
    "other_answer": "",
    "exception": "",
@@ -404,20 +404,20 @@
    "verified": true
   },
   {
-   "key": "dc155b705f5b8258c58725d3",
+   "key": "23fbcd4d578ffb3fe60bed98",
    "check": "gke.auto_upgrade_off",
    "status": "FAIL",
    "severity": "medium",
    "source": "native",
    "title": "Nodes are not updated automatically",
-   "detail": "nodePools[].management.autoUpgrade is not set",
+   "detail": "node pool main: nodePools[].management.autoUpgrade is not set",
    "resource": {
     "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
     "type": "container.googleapis.com/Cluster",
     "project": "projects/501",
     "location": "europe-west1"
    },
-   "part": "",
+   "part": "main",
    "gaps": [],
    "other_answer": "",
    "exception": "",
@@ -488,20 +488,20 @@
    "verified": true
   },
   {
-   "key": "12490bf3a081bfb3ad17a85a",
+   "key": "21c3baeafad62ee58985cadd",
    "check": "gke.public_nodes",
    "status": "FAIL",
    "severity": "medium",
    "source": "native",
    "title": "Kubernetes nodes have public addresses",
-   "detail": "node pools: main",
+   "detail": "node pool main",
    "resource": {
     "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
     "type": "container.googleapis.com/Cluster",
     "project": "projects/501",
     "location": "europe-west1"
    },
-   "part": "",
+   "part": "main",
    "gaps": [],
    "other_answer": "",
    "exception": "",
@@ -824,20 +824,20 @@
    "verified": true
   },
   {
-   "key": "456c4172a4a872a0bb1390f8",
+   "key": "302e96e2e724ed8640356c17",
    "check": "gke.auto_repair_off",
    "status": "FAIL",
    "severity": "low",
    "source": "native",
    "title": "Broken nodes are not repaired automatically",
-   "detail": "nodePools[].management.autoRepair is not set",
+   "detail": "node pool main: nodePools[].management.autoRepair is not set",
    "resource": {
     "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
     "type": "container.googleapis.com/Cluster",
     "project": "projects/501",
     "location": "europe-west1"
    },
-   "part": "",
+   "part": "main",
    "gaps": [],
    "other_answer": "",
    "exception": "",
@@ -845,20 +845,20 @@
    "verified": true
   },
   {
-   "key": "f4f2ec13686147110610b36f",
+   "key": "6e856ef42115b56bb77a600a",
    "check": "gke.secure_boot_off",
    "status": "FAIL",
    "severity": "low",
    "source": "native",
    "title": "Nodes start without Secure Boot",
-   "detail": "nodePools[].config.shieldedInstanceConfig.enableSecureBoot is not set",
+   "detail": "node pool main: nodePools[].config.shieldedInstanceConfig.enableSecureBoot is not set",
    "resource": {
     "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
     "type": "container.googleapis.com/Cluster",
     "project": "projects/501",
     "location": "europe-west1"
    },
-   "part": "",
+   "part": "main",
    "gaps": [],
    "other_answer": "",
    "exception": "",
@@ -1086,23 +1086,23 @@
    "verified": true
   },
   {
-   "key": "331ed7d3bb1d57f7d5039a28",
+   "key": "ffe01369db86228e5eabb412",
    "check": "gke.insecure_kubelet_port",
    "status": "UNKNOWN",
    "severity": "medium",
    "source": "native",
    "title": "The kubelet answers without a password on port 10255",
-   "detail": "nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set",
+   "detail": "node pool main: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set",
    "resource": {
     "name": "//container.googleapis.com/projects/id-501/locations/europe-west1/clusters/shop",
     "type": "container.googleapis.com/Cluster",
     "project": "projects/501",
     "location": "europe-west1"
    },
-   "part": "",
+   "part": "main",
    "gaps": [
     {
-     "missing": "nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set",
+     "missing": "node pool main: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set",
      "how_to_clear": "check this setting in the Google Cloud console"
     }
    ],
@@ -3535,9 +3535,9 @@
    "closes": [
     "d0386fdec1841cfeb51a5fe0"
    ],
-   "bash": "gcloud run services update shop-api --region=europe-west1 --project=id-501 --update-secrets=YOUR_VARIABLE=YOUR_SECRET:latest",
-   "powershell": "gcloud run services update shop-api --region=europe-west1 --project=id-501 --update-secrets=YOUR_VARIABLE=YOUR_SECRET:latest",
-   "warning": "Change the secret itself too. It has been readable until now.",
+   "bash": "gcloud run services update shop-api --region=europe-west1 --project=id-501 --remove-env-vars=DB_PASSWORD --update-secrets=DB_PASSWORD=YOUR_SECRET:latest",
+   "powershell": "gcloud run services update shop-api --region=europe-west1 --project=id-501 --remove-env-vars=DB_PASSWORD --update-secrets=DB_PASSWORD=YOUR_SECRET:latest",
+   "warning": "The account of the service must be allowed to read the new secret first, or it cannot start. Change the secret itself too. It has been readable until now.",
    "advice": "Everyone who may view the service can read it, and old revisions keep it."
   },
   {
@@ -3610,10 +3610,10 @@
    "title": "Pods can read the metadata of their node: shop",
    "severity": "high",
    "closes": [
-    "4382d56a45a3445d31f1ec99"
+    "7580494c6c0490241289707a"
    ],
-   "bash": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --workload-metadata=GKE_METADATA",
-   "powershell": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --workload-metadata=GKE_METADATA",
+   "bash": "gcloud container node-pools update main --cluster=shop --location=europe-west1 --project=id-501 --workload-metadata=GKE_METADATA",
+   "powershell": "gcloud container node-pools update main --cluster=shop --location=europe-west1 --project=id-501 --workload-metadata=GKE_METADATA",
    "warning": "Nodes are recreated, and pods that used the node's identity need their own.",
    "advice": "The metadata server hands out access tokens of the node's service account."
   },
@@ -3709,10 +3709,10 @@
    "title": "Kubernetes nodes have public addresses: shop",
    "severity": "medium",
    "closes": [
-    "12490bf3a081bfb3ad17a85a"
+    "21c3baeafad62ee58985cadd"
    ],
-   "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-private-nodes",
-   "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-private-nodes",
+   "bash": "gcloud container node-pools update main --cluster=shop --location=europe-west1 --project=id-501 --enable-private-nodes",
+   "powershell": "gcloud container node-pools update main --cluster=shop --location=europe-west1 --project=id-501 --enable-private-nodes",
    "warning": "Nodes are recreated, and they need Cloud NAT to reach the internet.",
    "advice": "Every node can be reached and probed from the internet."
   },
@@ -3753,10 +3753,10 @@
    "title": "Nodes are not updated automatically: shop",
    "severity": "medium",
    "closes": [
-    "dc155b705f5b8258c58725d3"
+    "23fbcd4d578ffb3fe60bed98"
    ],
-   "bash": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autoupgrade",
-   "powershell": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autoupgrade",
+   "bash": "gcloud container node-pools update main --cluster=shop --location=europe-west1 --project=id-501 --enable-autoupgrade",
+   "powershell": "gcloud container node-pools update main --cluster=shop --location=europe-west1 --project=id-501 --enable-autoupgrade",
    "warning": "Nodes are recreated from time to time.",
    "advice": "Known flaws stay open."
   },
@@ -3779,7 +3779,7 @@
    ],
    "bash": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-network-policy",
    "powershell": "gcloud container clusters update shop --location=europe-west1 --project=id-501 --enable-network-policy",
-   "warning": "Nodes are recreated. Dataplane V2 has this built in, but only for new clusters.",
+   "warning": "First switch on the add-on with --update-addons=NetworkPolicy=ENABLED. Nodes are recreated, and policies that exist already start to count. Dataplane V2 has this built in, but only for new clusters.",
    "advice": "One broken pod can reach every other one."
   },
   {
@@ -3918,10 +3918,10 @@
    "title": "Broken nodes are not repaired automatically: shop",
    "severity": "low",
    "closes": [
-    "456c4172a4a872a0bb1390f8"
+    "302e96e2e724ed8640356c17"
    ],
-   "bash": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autorepair",
-   "powershell": "gcloud container node-pools update YOUR_POOL --cluster=shop --location=europe-west1 --project=id-501 --enable-autorepair",
+   "bash": "gcloud container node-pools update main --cluster=shop --location=europe-west1 --project=id-501 --enable-autorepair",
+   "powershell": "gcloud container node-pools update main --cluster=shop --location=europe-west1 --project=id-501 --enable-autorepair",
    "warning": "Nodes that fail are recreated.",
    "advice": "Workloads stay on nodes that no longer answer."
   },
@@ -3951,7 +3951,7 @@
    "title": "Nodes start without Secure Boot: shop",
    "severity": "low",
    "closes": [
-    "f4f2ec13686147110610b36f"
+    "6e856ef42115b56bb77a600a"
    ],
    "bash": "gcloud container node-pools create YOUR_NEW_POOL --cluster=shop --location=europe-west1 --project=id-501 --shielded-secure-boot",
    "powershell": "gcloud container node-pools create YOUR_NEW_POOL --cluster=shop --location=europe-west1 --project=id-501 --shielded-secure-boot",
@@ -3979,6 +3979,456 @@
    "powershell": "gcloud org-policies set-policy YOUR_POLICY_FILE",
    "warning": "Repairs through the serial console need an exception.",
    "advice": "It can be reached without a firewall rule."
+  }
+ ],
+ "jobs": [
+  {
+   "check": "network.all_ports_open",
+   "title": "Close firewall rules that open every port",
+   "severity": "critical",
+   "choose_first": true,
+   "closes": [
+    "bc34332d799eb906dc0ef3f0",
+    "02dbae62302d425fbe28fbf9",
+    "84ae32fbd8ccb82199e7c4e8",
+    "e9f54da7146e6cb4ea40d393"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "identity.takeover_path",
+   "title": "Cut the takeover paths",
+   "severity": "critical",
+   "choose_first": true,
+   "closes": [
+    "ddcc42e937e3405f54cc3d92",
+    "3741191cfc88e1c5d0e49769",
+    "ab4f23b43f8689097bcb2d2f"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.member_domains",
+   "title": "Allow access for your own domains only",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "68a3d35c7d684b1d990c5696"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.control_plane_open",
+   "title": "Close the Kubernetes control plane to the internet",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "9083e0ebad5b302e603ecb97"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "logging.no_org_sink",
+   "title": "Collect the audit logs of the organization",
+   "severity": "high",
+   "choose_first": false,
+   "closes": [
+    "bbc62d75449236987c21958c"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.key_creation",
+   "title": "Forbid new service account keys",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "d0a11173b0452a7ae0b94671"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.sql_networks",
+   "title": "Forbid open networks on Cloud SQL",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "49edad915d9378cc74fc40a8"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.sql_public_ip",
+   "title": "Forbid public addresses on Cloud SQL",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "7145270d8bce19b5189780d7"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.public_buckets",
+   "title": "Forbid public buckets",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "8f4ad2a52b22d11427389702"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.node_metadata_exposed",
+   "title": "Hide the node metadata from pods",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "7580494c6c0490241289707a"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "run.secret_in_variables",
+   "title": "Move secrets out of Cloud Run variables",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "d0386fdec1841cfeb51a5fe0"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "identity.basic_role_above_project",
+   "title": "Replace basic roles on folders and the organization",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "064870c99b26180d143eec25"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.automatic_grants",
+   "title": "Stop making default accounts editors",
+   "severity": "high",
+   "choose_first": true,
+   "closes": [
+    "11872081d4b36a3baa1d1dc4"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.no_workload_identity",
+   "title": "Switch on Workload Identity Federation",
+   "severity": "high",
+   "choose_first": false,
+   "closes": [
+    "5183d346db5ce7d87235e87f"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.identity_providers",
+   "title": "Allow only identity providers that you know",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "cc1e4ac5b1b898359e1fa06e"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "redis.no_auth",
+   "title": "Ask for a password in Redis",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "bd91cf704a8a535f9d2257eb"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.no_binary_authorization",
+   "title": "Check images before a cluster runs them",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "c903f5c83856e68d3502ad89"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "run.public_ingress",
+   "title": "Close Cloud Run services to the internet",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "12f3de721479d2370f28bec0"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.os_login",
+   "title": "Demand OS Login on machines",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "dc85fc02ba6ea17e71c48647"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.secrets_plain",
+   "title": "Encrypt Kubernetes secrets with your own key",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "c13c506a3031454ccb1d6628"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "redis.plain_connections",
+   "title": "Encrypt Redis traffic",
+   "severity": "medium",
+   "choose_first": false,
+   "closes": [
+    "8b6b1fea018c74fd2cf25cd8"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.uniform_access",
+   "title": "Forbid access lists on single files",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "50b906aec93651e0981cf450"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.external_ips",
+   "title": "Forbid public addresses on machines",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "45ce5d7a9afd58fb0b16d949"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.key_upload",
+   "title": "Forbid uploading service account keys",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "c99577961aa48791a762fc6b"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.public_nodes",
+   "title": "Give Kubernetes nodes private addresses only",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "21c3baeafad62ee58985cadd"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "storage.public_prevention_off",
+   "title": "Keep buckets from becoming public",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "e29bc1137b5c0018029cd137"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.run_ingress",
+   "title": "Limit how Cloud Run may be reached",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "591bb2d062f445c8d7728116"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.no_network_policy",
+   "title": "Limit which pods may talk to each other",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "730987657a5101e4f16f9970"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.no_release_channel",
+   "title": "Put clusters into a release channel",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "2dae32a7872faed77258a914"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.tls_versions",
+   "title": "Refuse old encryption for Google APIs",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "bb89389021fae6026757d22a"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.shielded_nodes_off",
+   "title": "Switch on Shielded Nodes",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "869bd6e166c84884348ce9d5"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "network.firewall_logs_off",
+   "title": "Switch on firewall logs",
+   "severity": "low",
+   "choose_first": false,
+   "closes": [
+    "7c7e875e8bf2cbd77ef9a8a3",
+    "3ce3167da860878a8daa868e",
+    "4355ad2500e339634364c66b",
+    "c555209cca544b1fd9a10814"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "identity.external_member",
+   "title": "Take access away from outsiders",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "909e59abc1a42a67da8d0d94"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.auto_upgrade_off",
+   "title": "Update nodes automatically",
+   "severity": "medium",
+   "choose_first": true,
+   "closes": [
+    "23fbcd4d578ffb3fe60bed98"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.shielded_vm",
+   "title": "Demand Shielded VM",
+   "severity": "low",
+   "choose_first": true,
+   "closes": [
+    "b243b53917c540823d695f10"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.serial_port",
+   "title": "Forbid the serial console",
+   "severity": "low",
+   "choose_first": true,
+   "closes": [
+    "cc01ae0b6e581f471b6c1374"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.locations",
+   "title": "Name the places where resources may be",
+   "severity": "low",
+   "choose_first": true,
+   "closes": [
+    "692367b657d16036840762a6"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.auto_repair_off",
+   "title": "Repair nodes automatically",
+   "severity": "low",
+   "choose_first": true,
+   "closes": [
+    "302e96e2e724ed8640356c17"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "gke.secure_boot_off",
+   "title": "Start nodes with Secure Boot",
+   "severity": "low",
+   "choose_first": false,
+   "closes": [
+    "6e856ef42115b56bb77a600a"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
+  },
+  {
+   "check": "orgpolicy.default_network",
+   "title": "Stop creating default networks",
+   "severity": "low",
+   "choose_first": true,
+   "closes": [
+    "04f2eda9574abd234bad8427"
+   ],
+   "accepted": [],
+   "fixed_since_last_scan": 0
   }
  ],
  "switched_off": [],
@@ -4040,7 +4490,7 @@
  ],
  "could_not_see": [
   {
-   "missing": "nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set",
+   "missing": "node pool main: nodePools[].config.kubeletConfig.insecureKubeletReadonlyPortEnabled is not set",
    "how_to_clear": "check this setting in the Google Cloud console",
    "answers": 1
   },
@@ -4081,43 +4531,43 @@
   "verification": "yes",
   "events": [
    {
-    "at": "2026-12-22T23:28:42+00:00",
+    "at": "2026-12-23T14:20:07+00:00",
     "unit": "sqladmin.googleapis.com/User|RESOURCE|organizations/100200300",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T23:28:42+00:00",
+    "at": "2026-12-23T14:20:07+00:00",
     "unit": "storage.googleapis.com/HmacKey|RESOURCE|organizations/100200300",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T23:28:42+00:00",
+    "at": "2026-12-23T14:20:07+00:00",
     "unit": "sqladmin.googleapis.com/User|RESOURCE|folders/11",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T23:28:42+00:00",
+    "at": "2026-12-23T14:20:07+00:00",
     "unit": "sqladmin.googleapis.com/User|RESOURCE|folders/12",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T23:28:42+00:00",
+    "at": "2026-12-23T14:20:07+00:00",
     "unit": "storage.googleapis.com/HmacKey|RESOURCE|folders/11",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T23:28:42+00:00",
+    "at": "2026-12-23T14:20:07+00:00",
     "unit": "storage.googleapis.com/HmacKey|RESOURCE|folders/12",
     "kind": "split",
     "text": "reading smaller scopes instead"
    },
    {
-    "at": "2026-12-22T23:28:42+00:00",
+    "at": "2026-12-23T14:20:07+00:00",
     "unit": "verify",
     "kind": "verified",
     "text": "6 nodes compared, 0 differ"
