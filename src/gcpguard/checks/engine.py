@@ -61,6 +61,7 @@ class Check:
     needs: tuple[str, ...] = ()  # other asset types the function reads
     whole_scope: bool = False  # the function looks at all assets at once
     job: str = ""  # what to do about it, for one resource or for fifty
+    terraform: tuple[str, ...] = ()  # "google_x.block.setting = value", compared with the provider
     choose_first: bool = False  # it is often meant to be like this, so nothing is chosen for you
 
     @property
@@ -89,6 +90,7 @@ _KEYS = {
     "id", "tier", "severity", "type", "content", "field", "op", "value", "missing", "function",
     "args", "schema", "needs", "whole_scope", "finding", "reason", "fix", "warning", "cis",
     "verified", "unverified_because", "job", "choose_first",
+    "terraform",
 }  # fmt: skip
 
 
@@ -135,6 +137,7 @@ def parse_check(raw: Mapping[str, Any]) -> Check:
         whole_scope=raw.get("whole_scope", False),
         job=raw.get("job", ""),
         choose_first=raw.get("choose_first", False),
+        terraform=tuple(raw.get("terraform", ())),
     )
 
 
@@ -393,7 +396,8 @@ def quote(value: str, shell: str) -> str:
     from gcpguard.safetext import clean
 
     value = clean(value)
-    if _SAFE.match(value) and not value.startswith(("-", "@", "~")):
+    comma = shell == "powershell" and "," in value  # it would become a list of two arguments
+    if _SAFE.match(value) and not value.startswith(("-", "@", "~")) and not comma:
         return value
     if shell == "powershell":
         # PowerShell accepts five characters as a single quote. Doubling makes each one a letter.
@@ -421,4 +425,7 @@ def fill(template: str, values: Mapping[str, str], shell: str = "posix") -> str:
         blank = "YOUR_" + match[1].removeprefix("your_").upper()
         return quote(values.get(match[1]) or blank, shell)
 
-    return " ".join(_PLACEHOLDER.sub(one, " ".join(template.split())).split(" ")).strip()
+    words = template.split()
+    if shell == "powershell":
+        words = [f"'{w}'" if "," in w and not set(w) & set("'\"{") else w for w in words]
+    return " ".join(_PLACEHOLDER.sub(one, " ".join(words)).split()).strip()
