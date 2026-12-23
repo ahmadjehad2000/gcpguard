@@ -24,7 +24,25 @@ def bind(role: str, *members: str, condition: str = "") -> dict[str, Any]:
     return made
 
 
-def demo_cloud(*, hostile: bool = True, fixed: bool = False) -> DemoCloud:
+SERVICES = ("cart", "checkout", "login", "mail", "prices", "search", "stock", "tax", "website")
+
+
+def _busy(cloud: DemoCloud, project: str, *, earlier: bool) -> None:
+    """Many resources with the same few problems, as in most real projects."""
+    for number in range(1, 16):
+        place = f"projects/id-503/regions/europe-west{number}/subnetworks/net-{number:02}"
+        cloud.add("compute.googleapis.com/Subnetwork", project, place, purpose="PRIVATE",
+                  privateIpGoogleAccess=number > 12 and not earlier)  # fmt: skip
+    for name in SERVICES:
+        env = [] if name == "website" else [{"name": "API_KEY", "value": "not-a-real-value"}]
+        cloud.add("run.googleapis.com/Service", project,
+                  f"projects/id-503/locations/europe-west1/services/{name}",
+                  ingress="INGRESS_TRAFFIC_ALL",
+                  template={"serviceAccount": "api@id-503.iam.gserviceaccount.com",
+                            "containers": [{"env": env}]})  # fmt: skip
+
+
+def demo_cloud(*, hostile: bool = True, fixed: bool = False, busy: bool = False) -> DemoCloud:
     web, data, clean = "projects/501", "projects/502", "projects/503"
     cloud = DemoCloud(
         {
@@ -94,6 +112,8 @@ def demo_cloud(*, hostile: bool = True, fixed: bool = False) -> DemoCloud:
         data,
         "projects/id-502/locations/europe-west1/instances/cache",
     )
+    if busy:
+        _busy(cloud, clean, earlier=fixed)
     cloud.add("apigee.googleapis.com/Instance", data, "organizations/id-502/instances/eu")
     return cloud
 

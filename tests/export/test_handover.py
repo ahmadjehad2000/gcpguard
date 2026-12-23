@@ -360,3 +360,33 @@ def test_five_thousand_items_are_quick() -> None:
     ticket(job, job.actions, {})
     assert text.count("\nInvoke-Change ") == 5000
     assert time.perf_counter() - start < 8
+
+
+def test_the_code_form_names_the_verified_setting_and_the_danger() -> None:
+    job = job_of(fail("redis.plain_connections", "cache"))
+    text = code_change(job, job.actions)
+    assert 'resource "google_redis_instance" "..." {' in text
+    assert '  transit_encryption_mode = "SERVER_AUTHENTICATION"' in text
+    assert "must be replaced" in text, "Terraform would delete the data"
+
+
+def test_the_tool_finds_wrong_terraform_settings() -> None:
+    sys.path.insert(0, str(Path(__file__).parent.parent.parent / "tools"))
+    from verify_terraform import mistake
+
+    words = 'Mode. Possible values: ["ON", "OFF"]'
+    schema = {
+        "attributes": {
+            "size": {"type": "number", "optional": True},
+            "mode": {"type": "string", "optional": True, "description": words},
+            "seen": {"type": "string", "computed": True},
+        },
+        "block_types": {"log": {"block": {"attributes": {"on": {"type": "bool", "required": 1}}}}},
+    }
+    assert not mistake(schema, ("log", "on"), "true")
+    assert not mistake(schema, ("mode",), '"ON"')
+    assert "no block" in mistake(schema, ("logs", "on"), "true")
+    assert "no setting" in mistake(schema, ("log", "off"), "true")
+    assert "only be read" in mistake(schema, ("seen",), '"x"')
+    assert "is a number" in mistake(schema, ("size",), "true")
+    assert "does not allow" in mistake(schema, ("mode",), '"on"')

@@ -12,6 +12,7 @@ from textual.widgets import Input
 
 from gcpguard.model import Status
 from gcpguard.tui.app import GcpguardApp, Sidebar
+from gcpguard.tui.job import JobScreen
 from gcpguard.tui.keys import Hint, that_fit
 from gcpguard.tui.pages import PAGES, AllResults, Count, Detail
 from gcpguard.tui.rows import Rows
@@ -63,20 +64,20 @@ async def test_every_page_can_be_walked_with_arrows_alone(
         assert app.page.number == len(PAGES)
 
 
-async def test_enter_leads_from_the_overview_to_the_fix_and_esc_back(make_app: Make) -> None:
+async def test_enter_leads_from_the_overview_into_the_job_and_esc_back(make_app: Make) -> None:
     app = make_app()
     async with app.run_test(size=(120, 40)) as pilot:
         report = (await ready(pilot)).report
         assert report is not None
         await pilot.press("down", "enter")
-        assert app.page.number == 2 and app.page.rows.current is report.plan[1]
+        assert app.page.number == 2 and app.page.rows.current is report.jobs[1]
         await pilot.press("enter")
-        assert isinstance(app.focused, Detail)
+        await until(pilot, lambda: isinstance(app.screen, JobScreen))
         await pilot.press("escape")
-        await pilot.pause()
+        await until(pilot, lambda: not isinstance(app.screen, JobScreen))
         assert app.focused is app.page.rows
         await pilot.press("escape")
-        assert app.page.number == 1 and app.page.rows.current.lead.item is report.plan[1]
+        assert app.page.number == 1 and app.page.rows.current.lead.item is report.jobs[1]
 
 
 async def test_a_gap_leads_to_the_answers_that_wait_for_it(make_app: Make) -> None:
@@ -151,7 +152,7 @@ async def test_details_fill_a_small_screen_and_leave_it_again(make_app: Make) ->
     app = make_app()
     async with app.run_test(size=(80, 24)) as pilot:
         await ready(pilot)
-        await pilot.press("2", "enter")
+        await pilot.press("3", "enter")
         await pilot.pause()
         assert not app.page.rows.display and app.page.query_one(Detail).size.height > 15
         await pilot.press("escape")

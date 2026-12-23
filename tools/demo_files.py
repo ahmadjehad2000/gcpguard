@@ -69,7 +69,7 @@ def make_example(folder: Path) -> None:
             moment = datetime(2026, 12, day, 9, 0, tzinfo=UTC)
             name, snapshot = library.create(ORG, moment)
             with snapshot:
-                cloud = demo_cloud(hostile=False, fixed=fixed)
+                cloud = demo_cloud(hostile=False, fixed=fixed, busy=True)
                 asyncio.run(
                     scan(snapshot, cloud, kinds, clock=FakeClock(), call=direct_call,
                          rng=random.Random(day))

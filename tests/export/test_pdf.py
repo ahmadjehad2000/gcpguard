@@ -120,5 +120,7 @@ def test_a_logo_of_any_shape(report: Report, tmp_path: Path, size: tuple[int, in
 
 
 def test_an_empty_report_still_makes_a_pdf(report: Report) -> None:  # noqa: F811
-    empty = replace(report, results=(), score=score([]), plan=(), paths=(), gaps=(), changes=None)
+    empty = replace(
+        report, results=(), score=score([]), plan=(), jobs=(), paths=(), gaps=(), changes=None
+    )
     assert "Nothing was checked" in read(make_pdf(empty, NOW))[1][0]

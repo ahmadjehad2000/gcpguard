@@ -93,6 +93,26 @@ def test_fixes_are_commands_and_comments_only(report: Report) -> None:
             shlex.split(line)
 
 
+def test_a_careful_command_is_only_a_comment_in_the_fixes(report: Report) -> None:
+    careful = [a for j in report.jobs if j.choose_first for a in j.actions if a.template]
+    others = [a for j in report.jobs if not j.choose_first for a in j.actions if a.template]
+    assert careful and others
+    lines = to_fixes(report).splitlines()
+    for action in (a for a in careful if "YOUR_" not in a.command("posix")):
+        assert f"# {action.command('posix')}" in lines
+        assert action.command("posix") not in lines
+    for action in others:
+        assert action.command("posix") in lines
+
+
+def test_every_failure_is_in_one_job_of_the_data(report: Report) -> None:
+    data = json.loads(to_json(report))
+    closed = [key for job in data["jobs"] for key in job["closes"]]
+    failed = [r["key"] for r in data["results"] if r["status"] == "FAIL"]
+    assert sorted(closed) == sorted(failed)
+    assert len(data["plan"]) >= len(data["jobs"])
+
+
 def test_the_bundle_is_complete_and_its_checksums_are_right(report: Report, tmp_path: Path) -> None:
     saved = write_bundle(report, tmp_path / "reports", now=NOW)
     names = {f.name for f in saved.folder.iterdir()}

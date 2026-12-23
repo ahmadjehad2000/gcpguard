@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 from collections import Counter, deque
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -105,16 +106,23 @@ class ReportSaved(Window):
 class AcceptRisk(Window):
     """Asks for a reason, an owner and an end. Returns them, or nothing."""
 
-    def __init__(self, result: Result, today: date) -> None:
+    def __init__(self, results: Sequence[Result], today: date, items: int = 1) -> None:
         super().__init__()
-        self._result, self._today = result, today
+        self._results, self._today, self._items = results, today, items
 
     def compose(self) -> ComposeResult:
-        with Vertical(classes="box"):
+        many = self._items > 1
+        names = list(dict.fromkeys(result.resource.name for result in self._results))
+        heading = f"Accept {self._items:,} items as they are" if many else "Accept this risk"
+        shown: list[Line] = [((name, "quiet"),) for name in names[:3]]
+        if len(names) > 3:
+            shown.append(((f"and {len(names) - 3:,} more", "quiet"),))
+        with VerticalScroll(classes="box"):
             yield Say(
-                (("Accept this risk", "bold"),), (), (title(self._result),),
-                ((self._result.resource.name, "quiet"),), (),
-                ("The failure stays visible as accepted, and returns on the end date.",), (),
+                ((heading, "bold"),), (), (title(self._results[0]),), *shown, (),
+                ("They stay" if many else "The failure stays",
+                 " visible as accepted, and ", "return" if many else "returns",
+                 " on the end date.",), (),
             )  # fmt: skip
             yield Say(("Reason",))
             yield Input(id="reason", max_length=500)
@@ -259,12 +267,14 @@ class Help(Window):
 
         keys = (
             ("Up, Down", "choose a row"), ("Left, Right", "pages, list, details"),
-            ("Enter", "go deeper: to the fix, the answers or the details"),
+            ("Enter", "go deeper: to a job, the answers or the details"),
             ("Esc", "go back"), ("1-9", "go to a page"),
             ("Shift+Up, Down", "scroll the details from the list"),
             ("/", "search all results"), ("f", "failed, unknown, passed, all"),
             ("g", "group results"), ("c", "copy the fix, never run it"),
-            ("x", "accept a risk for some time"), ("e", "save a report"), ("s", "set up a scan"),
+            ("x", "accept a risk for some time"),
+            ("Space, a", "in a job: choose one, choose all or none"),
+            ("e", "save a report"), ("s", "set up a scan"),
             ("t", "light or dark"), ("m", "menu"), ("Ctrl+P", "commands"), ("q", "quit"),
         )  # fmt: skip
         with VerticalScroll(classes="box"):

@@ -155,9 +155,9 @@ async def test_the_footer_shows_only_keys_that_work(make_app: Make) -> None:
     async with app.run_test(size=(140, 40)) as pilot:
         await ready(pilot)
         overview = await shown(pilot, "1")
-        assert "Enter Show the fix" in overview and "Group" not in overview
+        assert "Enter Show the job" in overview and "Group" not in overview
         plan = await shown(pilot, "2")
-        assert "Copy fix" in plan and "Enter Read" in plan and "Group" not in plan
+        assert "Enter Open the job" in plan and "Group" not in plan
         results = await shown(pilot, "4")
         assert "Search" in results and "Status" in results and "Group" in results
         app.query_one(AllResults).set_filter("status:pass")
@@ -171,7 +171,18 @@ async def test_copy_sends_the_command_and_runs_nothing(make_app: Make) -> None:
     app = make_app()
     async with app.run_test(size=(120, 40)) as pilot:
         await ready(pilot)
-        await pilot.press("2", "c")
+        await pilot.press("2")
+        assert app.report is not None
+        rows = app.page.rows
+        rows.select(
+            next(j for j in app.report.jobs if len(j.actions) > 1 and j.actions[0].template)
+        )
+        await pilot.press("c")
+        assert not app.clipboard, "one command would not be the whole job"
+        rows.select(
+            next(j for j in app.report.jobs if len(j.actions) == 1 and j.actions[0].template)
+        )
+        await pilot.press("c")
         assert app.clipboard.startswith("gcloud ")
 
 

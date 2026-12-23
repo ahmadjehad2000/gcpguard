@@ -77,7 +77,7 @@ def not_covered(report: Report) -> list[str]:
 
 
 def first_steps(report: Report) -> list[str]:
-    return [action.summary for action in report.plan[:3]]
+    return [job.summary for job in report.jobs[:3]]
 
 
 __all__ = [

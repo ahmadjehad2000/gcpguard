@@ -11,6 +11,7 @@ from gcpguard.checks.engine import load_checks
 from gcpguard.identity.paths import Path as Takeover
 from gcpguard.model import Result, Source, Status
 from gcpguard.report import Report
+from gcpguard.review.jobs import item_name
 from gcpguard.safetext import clean
 
 FORMAT = 1
@@ -122,6 +123,18 @@ def to_dict(report: Report) -> dict[str, Any]:
             }
             for action in report.plan
         ],
+        "jobs": [
+            {
+                "check": job.key,
+                "title": job.title,
+                "severity": job.severity.value,
+                "choose_first": job.choose_first,
+                "closes": [r.key for action in job.actions for r in action.closes],
+                "accepted": [r.key for r in job.accepted],
+                "fixed_since_last_scan": job.fixed,
+            }
+            for job in report.jobs
+        ],
         "switched_off": list(report.switched_off),
         "made": dict(report.made),
         "coverage": [
@@ -193,21 +206,27 @@ def to_fixes(report: Report) -> str:
         "# Fixes suggested by gcpguard. Nothing here was run.",
         "# Read each warning, replace every YOUR_... value, and test before production.",
         "# The commands are for bash and zsh. A different PowerShell form follows as a comment.",
+        "# Where a change can stop something that works today, every command is a comment.",
         "",
     ]
-    for number, action in enumerate(report.plan, 1):
-        lines.append(f"# {number}. {clean(action.summary)}")
-        if action.warning:
-            lines.append(f"#    May break: {clean(action.warning)}")
-        bash, power = action.command("posix"), action.command("powershell")
-        if bash:
-            lines.append(bash)
-            if power != bash:
-                lines.append(f"# PowerShell: {power}")
-        elif action.advice:
-            lines.append(f"#    {clean(action.advice)}")
+    for number, job in enumerate(report.jobs, 1):
+        lines.append(f"# {number}. {clean(job.summary)}")
+        if job.warning:
+            lines.append(f"#    Before you start: {clean(job.warning)}")
+        if job.choose_first:
+            lines.append("#    Choose first. Only take the # away where you are sure.")
+        for action in job.actions:
+            bash, power = action.command("posix"), action.command("powershell")
+            if bash:
+                lines.append(f"# {bash}" if job.choose_first else bash)
+                if power != bash:
+                    lines.append(f"# PowerShell: {power}")
+            else:
+                lines.append(f"#    {clean(item_name(action))}")
+                if action.advice:
+                    lines.append(f"#    {clean(action.advice)}")
         lines.append("")
-    if not report.plan:
+    if not report.jobs:
         lines.append("# There is nothing to fix.")
     return "\n".join(lines) + "\n"
 

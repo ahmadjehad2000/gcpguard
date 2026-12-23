@@ -145,8 +145,8 @@ def _summary(finished: object) -> None:
     typer.echo(report.proven)
     counts = report.score.counts
     typer.echo(", ".join(f"{counts[s]} {WORD[s]}" for s in WORD))
-    for number, action in enumerate(report.plan[:3], 1):
-        typer.echo(f"  {number}. {shorten(clean(action.summary), 150)}")
+    for number, job in enumerate(report.jobs[:3], 1):
+        typer.echo(f"  {number}. {shorten(clean(job.summary), 150)}")
     if counts[Status.UNKNOWN] and report.gaps:
         typer.echo(f"Could not see, for example: {shorten(clean(report.gaps[0].missing), 150)}")
     for warning in report.rule_warnings:

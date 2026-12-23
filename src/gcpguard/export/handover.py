@@ -89,6 +89,15 @@ def blanks(actions: Iterable[Action]) -> tuple[str, ...]:
     return tuple(found)
 
 
+def example(blank: str) -> str:
+    """How one answer can fit many items."""
+    if blank == "secret":
+        return "For different secrets, write {name} or {variable} in it"
+    if blank in _DIFFERENT:
+        return "Write {name} where the name of each item goes"
+    return "The same for all"
+
+
 def _values(action: Action, answers: Mapping[str, str]) -> dict[str, str]:
     values = dict(action.values)
     parts = {k: values.get(k, "") for k in ("name", "project", "location")}
@@ -137,6 +146,11 @@ def _change(action: Action, answers: Mapping[str, str]) -> Change:
         if not odd and not any("YOUR_" in word for word in words):
             argv = words
     return Change(item_name(action), result.resource.name, argv, action.warning, action.advice)
+
+
+def not_in_script(actions: Iterable[Action], answers: Mapping[str, str]) -> int:
+    """How many items a person has to do by hand."""
+    return sum(not _change(action, answers).argv for action in actions)
 
 
 def _checked(job: Job, actions: Sequence[Action]) -> Sequence[Action]:
@@ -349,6 +363,11 @@ def ticket(job: Job, actions: Sequence[Action], answers: Mapping[str, str]) -> s
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
 
 
+# Some settings can only be chosen when a resource is made. Terraform then makes a new one.
+_REPLACED = (
+    "Read the output of `terraform plan` before you apply it. If it says that a resource "
+    "**must be replaced**, stop: it would be deleted, with its data, and made again."
+)
 _SETTING = re.compile(r"^(google_\w+)\.([\w.]+) = (.+)$")
 
 
@@ -392,7 +411,7 @@ def code_change(job: Job, actions: Sequence[Action]) -> str:
         body: list[str] = []
         for kind, entries in settings(check.terraform).items():
             body += [f'resource "{kind}" "..." {{', *_nested(entries, 1), "}", ""]
-        lines += [*_block(body[:-1], "terraform"), ""]
+        lines += [*_block(body[:-1], "terraform"), "", _REPLACED, ""]
     elif actions[0].closes[0].source is Source.IDENTITY:
         lines += [
             "Look for the code that gives this access, and remove it. In Terraform these are "
@@ -437,5 +456,8 @@ def save(text: str, folder: Path, job: Job, kind: str, now: datetime) -> Path:
     return path
 
 
-__all__ = ["BLANKS", "Change", "HandoverError", "blanks", "code_change", "problem", "save",
-           "script", "settings", "ticket"]  # fmt: skip
+__all__ = [
+    "BLANKS", "Change", "HandoverError", "blanks", "code_change", "example",
+    "not_in_script", "problem", "save",
+    "script", "settings", "ticket",
+]  # fmt: skip

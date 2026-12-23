@@ -23,6 +23,7 @@ from gcpguard.export.words import (
 from gcpguard.model import Status
 from gcpguard.palette import SIGN, WORD
 from gcpguard.report import Report
+from gcpguard.review.jobs import item_name
 from gcpguard.safetext import clean
 
 NO_PATHS = {
@@ -93,6 +94,7 @@ def to_html(report: Report) -> str:
         how=how_it_ran(report),
         limits=not_covered(report),
         coverage_words=coverage_words(report),
+        item_name=item_name,
         no_paths=NO_PATHS[paths_were_proven(report)],
         confidential=CONFIDENTIAL,
         switched_off=SWITCHED_OFF,

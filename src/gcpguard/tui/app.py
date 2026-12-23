@@ -2,6 +2,8 @@
 
 from collections.abc import Iterable
 from dataclasses import replace
+from datetime import datetime
+from pathlib import Path
 from typing import Any, ClassVar
 
 import rich
@@ -20,16 +22,19 @@ from textual.worker import Worker, WorkerState
 from gcpguard import gcloud
 from gcpguard.app import Finished, Options, ScanRun, clock, export, judge, read_settings
 from gcpguard.connections import Connection, ConnectionFile
+from gcpguard.export.bundle import default_folder
 from gcpguard.library import Library, config_file
 from gcpguard.mark import TEXT
-from gcpguard.model import Status
+from gcpguard.model import Result, Status
 from gcpguard.report import Report
 from gcpguard.review.exceptions import ExceptionFile
+from gcpguard.review.jobs import Job
 from gcpguard.review.lines import FileMistake
 from gcpguard.safetext import clean
 from gcpguard.scan.auth import Way
 from gcpguard.scan.engine import Outcome
 from gcpguard.store import Snapshot
+from gcpguard.tui.job import JobScreen
 from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import THEMES, PlainScrollBar, Say, Signs
 from gcpguard.tui.pages import PAGES, AllResults, Count, Detail, Lead, Page
@@ -158,6 +163,8 @@ class GcpguardApp(App[int]):
         self.report: Report | None = None
         self._engine_options = engine_options or {}
         self._trail: list[tuple[int, Any]] = []  # pages and rows that a link came from
+        self._ticks: dict[str, bool] = {}  # what a person chose in the jobs
+        self._answers: dict[str, dict[str, str]] = {}  # what they filled in, for each job
         self._example: Library | None = None  # invented data, for somebody who only looks
         self._real: Library | None = None
         self._run: ScanRun | None = None
@@ -235,7 +242,7 @@ class GcpguardApp(App[int]):
         label = f"  {self.options.label}" if self.options.label else ""
         if self._example is not None:
             label = "  Example with invented data. Press s to scan yours"
-        self.query_one("#brand", Say).say(
+        self.screen_stack[0].query_one("#brand", Say).say(
             ((f"{TEXT} ", "unknown"), ("gcpguard", "bold"), f"  {name}", (label, "quiet"))
         )
 
@@ -260,8 +267,11 @@ class GcpguardApp(App[int]):
     def show(self, report: Report) -> None:
         self.report = report
         self._brand()
-        for page in self.query(Page):
+        for page in self.screen_stack[0].query(Page):
             page.load(report)
+        for screen in self.screen_stack:
+            if isinstance(screen, JobScreen):
+                screen.reload(report)
         self.refresh_bindings()
 
     def say(self, text: str, *, bad: bool = False) -> None:
@@ -342,8 +352,12 @@ class GcpguardApp(App[int]):
 
     def action_open(self) -> None:
         """Enter goes one step deeper: to the page behind a row, or into its details."""
-        lead = self.page.leads_to(self.page.rows.current) if self.page.rows.current else None
-        if lead is not None:
+        item = self.page.rows.current
+        lead = self.page.leads_to(item) if item else None
+        if isinstance(item, Job):
+            answers = self._answers.setdefault(item.key, {})
+            self.push_screen(JobScreen(item, self._ticks, answers))
+        elif lead is not None:
             self.follow(lead)
         elif self.page.query(Detail) and not self.page.query_one(Detail).has_focus:
             self.action_pane(1)
@@ -514,8 +528,12 @@ class GcpguardApp(App[int]):
     # --- accepting a risk
 
     def action_accept(self) -> None:
-        result = self.page.result()
-        if result is None:
+        if (result := self.page.result()) is not None:
+            self.accept_risks([result], 1)
+
+    def accept_risks(self, results: list[Result], items: int) -> None:
+        if self._example is not None:
+            self.say("This is an example with invented names. Nothing is saved.")
             return
 
         def done(answer: tuple[str, str, Any] | None) -> None:
@@ -524,14 +542,23 @@ class GcpguardApp(App[int]):
             reason, owner, expires = answer
             file = ExceptionFile(self.options.exceptions or config_file("exceptions.yaml"))
             try:
-                file.add(result, reason=reason, owner=owner, expires=expires, today=clock().date())
+                file.add_many(
+                    results, reason=reason, owner=owner, expires=expires, today=clock().date()
+                )
             except (FileMistake, OSError) as error:
                 self.say(str(error), bad=True)
                 return
             self.say(f"Accepted until {expires}. Saved in {file.path}")
             self.load_scan()
 
-        self.push_screen(AcceptRisk(result, clock().date()), done)
+        self.push_screen(AcceptRisk(results, clock().date(), items), done)
+
+    def now(self) -> datetime:
+        return clock()
+
+    def jobs_folder(self) -> Path | None:
+        """Where scripts and tickets go. Nowhere, while only the example is shown."""
+        return None if self._example is not None else (self.options.out or default_folder())
 
     # --- saving
 

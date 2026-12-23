@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
+from rich.cells import cell_len
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
@@ -22,6 +23,7 @@ from gcpguard.identity.paths import Path as Takeover
 from gcpguard.model import Result, Severity, Source, Status, worst
 from gcpguard.palette import SIGN, WORD
 from gcpguard.report import Gap, Report
+from gcpguard.review.jobs import Job, item_name
 from gcpguard.review.plan import Action
 from gcpguard.safetext import clean
 from gcpguard.tui.filter import ResultIndex, parse
@@ -29,7 +31,7 @@ from gcpguard.tui.look import Line, Say, role_of
 from gcpguard.tui.rows import Heading, Rows
 
 SHELL = "powershell" if sys.platform == "win32" else "posix"
-_LETTER = {
+LETTER = {
     Severity.CRITICAL: "CRIT",
     Severity.HIGH: "HIGH",
     Severity.MEDIUM: "MED ",
@@ -197,14 +199,15 @@ def explain_result(result: Result, signs: Any) -> list[Line]:
     return lines
 
 
-def explain_action(action: Action) -> list[Line]:
+def explain_action(action: Action, *, copies: bool = True) -> list[Line]:
     lines: list[Line] = []
     if command := action.command(SHELL):
-        lines += [(("Fix", "bold"), (" (c copies it, nothing is run)", "quiet")), (command,)]
+        about = " (c copies it, nothing is run)" if copies else " (gcpguard never runs it)"
+        lines += [(("Fix", "bold"), (about, "quiet")), (command,)]
     elif action.advice:
         lines += [(("Advice", "bold"),), (action.advice,)]
     if action.warning:
-        lines += [(), (("May break", "bold"),), (action.warning,)]
+        lines += [(), (("Before you start", "bold"),), (action.warning,)]
     return lines
 
 
@@ -326,18 +329,16 @@ class Overview(Page):
 
     def items(self, report: Report) -> Sequence[Any]:
         rows: list[Any] = [Heading("What to do first")]
-        for action in report.plan[:5]:
-            parts: Line = (
-                (f"{_LETTER[action.severity]} ", weight(action.severity)), action.title,
-                (f"  closes {len(action.closes)}" if len(action.closes) > 1 else "", "quiet"),
-            )  # fmt: skip
-            rows.append(Pointer(parts, Lead(2, "Show the fix", item=action)))
-        if not report.plan:
+        for job in report.jobs[:5]:
+            rows.append(
+                Pointer(job_line(job, self.size.width - 4), Lead(2, "Show the job", item=job))
+            )
+        if not report.jobs:
             rows.append(
                 Pointer((("Nothing. There is no failure to fix.", "pass"),), Lead(4, "Show"))
             )
-        if (more := len(report.plan) - 5) and more > 0:
-            text = f"and {more:,} more changes"
+        if (more := len(report.jobs) - 5) > 0:
+            text = f"and {more:,} more jobs"
             rows.append(Pointer(((text, "quiet"),), Lead(2, "Show the plan")))
         if (c := report.changes) is not None:
             text = f"{len(c.new)} new, {len(c.fixed)} fixed, {len(c.lost)} lost from view"
@@ -367,8 +368,9 @@ class Overview(Page):
 
     def fix(self) -> str:
         item = self.rows.current
-        action = item.lead.item if isinstance(item, Pointer) else None
-        return action.command(SHELL) if isinstance(action, Action) else ""
+        job = item.lead.item if isinstance(item, Pointer) else None
+        one = isinstance(job, Job) and len(job.actions) == 1
+        return job.actions[0].command(SHELL) if isinstance(job, Job) and one else ""
 
     def on_resize(self, _: Resize) -> None:
         self._bar()
@@ -418,40 +420,78 @@ def gap_words(gap: Gap, names: dict[str, set[str]]) -> Line:
 
 class Plan(Page):
     number, label, empty = 2, "Action plan", "There is nothing to fix."
+    DEFAULT_CSS = "Plan .split > Rows { width: 2fr; } Plan .detail { width: 1fr; }"
     can = frozenset({"copy", "accept"})
 
     def intro(self, report: Report) -> Sequence[Line]:
-        text = f"{len(report.plan):,} changes, most useful first. gcpguard never runs a command."
+        fails = report.score.counts[Status.FAIL]
+        jobs = f"{len(report.jobs):,} job{'' if len(report.jobs) == 1 else 's'}"
+        text = f"{jobs} for {fails:,} failures, most useful first. gcpguard never runs a command."
         return (((self.label, "bold"), (f"  {text}", "quiet")),)
 
-    def items(self, report: Report) -> Sequence[Action]:
-        return report.plan
+    def items(self, report: Report) -> Sequence[Job]:
+        return report.jobs
 
-    def draw(self, item: Action, width: int) -> Line:
-        many = len(item.closes)
-        return (
-            (f"{_LETTER[item.severity]} ", weight(item.severity)),
-            (f"closes {many}  " if many > 1 else "", "bold"),
-            item.title,
-        )
+    def draw(self, item: Job, width: int) -> Line:
+        return job_line(item, width)
 
-    def explain(self, item: Action) -> Sequence[Line]:
-        lines: list[Line] = [((item.title, "bold"),), (), *explain_action(item), (),
-                             ((f"Closes {len(item.closes)}", "bold"),)]  # fmt: skip
+    def explain(self, item: Job) -> Sequence[Line]:
+        number = len(item.actions)
+        lines: list[Line] = [((item.title, "bold"),)]
+        if item.reason:
+            lines += [(), (("Why it matters", "bold"),), (item.reason,)]
+        if item.warning and number > 1:
+            lines += [(), (("Before you start", "bold"),), (item.warning,)]
+        if item.choose_first:
+            text = "It can stop something that works today. Choose the items yourself."
+            lines += [(), ((text, "unknown"),)]
+        if item.accepted:
+            lines += [(), ((f"{len(item.accepted):,} more are meant to be like this", "quiet"),)]
+        lines += [(), ((f"{number:,} item{'' if number == 1 else 's'}", "bold"),)]
         sign = self.signs.of(Status.FAIL)
-        for result in item.closes[:50]:
-            lines.append(((f"{sign} ", "fail"), title(result)))
-            lines.append(((f"  {result.resource.name}", "quiet"),))
-        if len(item.closes) > 50:
-            lines.append(((f"and {len(item.closes) - 50} more", "quiet"),))
+        for action in item.actions[:50]:
+            lines.append(((f"{sign} ", "fail"), item_name(action)))
+        if number > 50:
+            lines.append(((f"and {number - 50:,} more", "quiet"),))
+        if number == 1:
+            lines += [(), *explain_action(item.actions[0])]
         return lines
 
+    def leads_to(self, item: Any) -> "Lead | None":
+        return Lead(2, "Open the job", item=item) if isinstance(item, Job) else None
+
+    def _only(self) -> Action | None:
+        """The one change of a job. For more, the job itself is the place to choose."""
+        item = self.rows.current
+        return item.actions[0] if item and len(item.actions) == 1 else None
+
     def fix(self) -> str:
-        return self.rows.current.command(SHELL) if self.rows.current else ""
+        action = self._only()
+        return action.command(SHELL) if action else ""
 
     def result(self) -> Result | None:
-        item = self.rows.current
-        return item.closes[0] if item and len(item.closes) == 1 else None
+        action = self._only()
+        return action.closes[0] if action and len(action.closes) == 1 else None
+
+
+def job_line(job: Job, width: int) -> Line:
+    """One job in one line. A note is only there when all of it fits."""
+    notes: list[str] = []
+    left = width - 12 - cell_len(job.title)
+    for note in (
+        f"{job.fixed:,} fixed" if job.fixed else "",
+        "choose first" if job.choose_first else "",
+        f"{len(job.accepted):,} meant to be" if job.accepted else "",
+    ):
+        if note and cell_len(note) + 2 <= left:
+            notes.append(note)
+            left -= cell_len(note) + 2
+    return (
+        (f"{LETTER[job.severity]} ", weight(job.severity)),
+        (f"{len(job.actions):>5,}  ", "bold"),
+        job.title,
+        (f"  {', '.join(notes)}" if notes else "", "quiet"),
+    )
 
 
 # --- 3
@@ -656,7 +696,7 @@ class AllResults(Page):
         return (
             (f"{self.signs.of(item.status)} ", role_of(item.status)),
             (
-                f"{_LETTER[item.severity]} ",
+                f"{LETTER[item.severity]} ",
                 weight(item.severity) if item.status is Status.FAIL else "quiet",
             ),
             f"{name[: room - 1]:{room}}",

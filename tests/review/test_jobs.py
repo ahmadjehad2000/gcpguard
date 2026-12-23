@@ -59,6 +59,13 @@ def test_accepted_items_are_apart_and_never_a_change() -> None:
     assert [r.resource.name.rsplit("/", 1)[-1] for r in job.accepted] == ["b"]
 
 
+def test_two_secrets_of_one_service_can_be_told_apart() -> None:
+    check = "run.secret_in_variables"
+    results = [fail(check, "a", part=p, your_variable=p) for p in ("API_KEY", "DB_PASSWORD")]
+    (job,) = jobs_of(results)
+    assert [item_name(a) for a in job.actions] == ["a  API_KEY", "a  DB_PASSWORD"]
+
+
 def test_only_what_is_proven_to_be_gone_counts_as_fixed() -> None:
     open_, gone, lost = (fail(ACCESS_OFF, name) for name in "abc")
     (job,) = jobs_of([open_], Changes(new=(), fixed=(gone,), lost=(lost,), back=()))

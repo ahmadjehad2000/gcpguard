@@ -39,9 +39,10 @@
 {% else %}<p>{{ no_paths }}</p>{% endfor %}</section>
 
 <section id="plan"><h2>Action plan</h2>
-{% for action in r.plan %}<article><h3 dir="auto">{{ loop.index }}. {{ action.summary|clean }}</h3><p><span class="tag">{{ scale[action.severity.value] }}</span></p>
-{% if action.template %}<pre><code>{{ action.command("posix") }}</code></pre>{% elif action.advice %}<p>{{ action.advice|clean }}</p>{% endif %}
-{% if action.warning %}<p class="quiet">May break: {{ action.warning|clean }}</p>{% endif %}</article>{% else %}<p>There is nothing to fix.</p>{% endfor %}</section>
+{% for job in r.jobs %}<article><h3 dir="auto">{{ loop.index }}. {{ job.summary|clean }}</h3><p><span class="tag">{{ scale[job.severity.value] }}</span>{% if job.choose_first %} <span class="tag">choose first</span>{% endif %}</p>
+{% if job.choose_first %}<p>It can stop something that works today.</p>{% endif %}{% if job.warning %}<p class="quiet">Before you start: {{ job.warning|clean }}</p>{% endif %}
+{% if job.accepted %}<p class="quiet">{{ job.accepted|length }} more are meant to be like this.</p>{% endif %}
+{% if job.actions|length > 1 %}<details{% if job.actions|length < 6 %} open{% endif %}><summary>{{ job.actions|length }} items with their commands</summary>{% endif %}{% for action in job.actions %}{% if job.actions|length > 1 %}<p dir="auto">{{ item_name(action)|clean }}</p>{% endif %}{% if action.template %}<pre><code>{{ action.command("posix") }}</code></pre>{% elif action.advice %}<p>{{ action.advice|clean }}</p>{% endif %}{% endfor %}{% if job.actions|length > 1 %}</details>{% endif %}</article>{% else %}<p>There is nothing to fix.</p>{% endfor %}</section>
 
 <section id="coverage"><h2>Coverage by service</h2><p>{{ coverage_words }}</p>
 {% if r.coverage.rows %}<table><thead><tr><th>Service</th><th>State</th><th class="num">Resources</th><th class="num">Checks</th><th>No check for</th></tr></thead><tbody>{% for row in r.coverage.rows %}<tr><td>{{ row.service|clean }}</td><td>{% if row.state == "not covered" %}<strong>not covered</strong>{% else %}{{ row.state }}{% endif %}</td><td class="num">{{ row.resources }}</td><td class="num">{{ row.checks }}</td><td class="quiet">{{ row.uncovered|map("clean")|join(", ") }}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>

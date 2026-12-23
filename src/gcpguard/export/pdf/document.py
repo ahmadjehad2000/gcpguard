@@ -57,6 +57,7 @@ from gcpguard.export.words import (
 from gcpguard.model import Result, Status
 from gcpguard.palette import LIGHT
 from gcpguard.report import Report
+from gcpguard.review.jobs import item_name
 from gcpguard.safetext import clean, shorten
 
 MARGIN = 22 * mm
@@ -66,7 +67,7 @@ H2 = Style(SANS_BOLD, 17, 22)
 H3 = Style(SANS_BOLD, 10.5, 14.5)
 LEAD = Style(size=13, leading=18)
 SMALL = Style(size=7.5, leading=10, color=LIGHT.muted)
-MOST_PATHS, MOST_ACTIONS = 25, 60
+MOST_PATHS, MOST_JOBS, MOST_NAMES = 25, 60, 12
 
 
 class _Pages(Canvas):  # type: ignore[misc]
@@ -233,7 +234,7 @@ def _paths(report: Report) -> Iterator[Flowable]:
 
 def _plan(report: Report) -> Iterator[Flowable]:
     yield from _section("Action plan", new_page=True)
-    if not report.plan:
+    if not report.jobs:
         yield Text("There is nothing to fix.")
         return
     yield Text(
@@ -242,20 +243,33 @@ def _plan(report: Report) -> Iterator[Flowable]:
         BODY,
         after=12,
     )
-    for number, action in enumerate(report.plan[:MOST_ACTIONS], 1):
+    for number, job in enumerate(report.jobs[:MOST_JOBS], 1):
+        about = [SCALE[job.severity.value]]
+        if job.choose_first:
+            about.append("choose first, because it can stop something that works today")
+        if job.accepted:
+            about.append(f"{len(job.accepted):,} more are meant to be like this")
         parts: list[Flowable] = [
-            Text(f"{number}. {action.summary}", H3, longest=2 * LONGEST, after=1),
-            Text(SCALE[action.severity.value], QUIET),
+            Text(f"{number}. {job.summary}", H3, longest=2 * LONGEST, after=1),
+            Text(". ".join(about), QUIET),
         ]
-        if action.template:
-            parts.append(Command(action.command("posix")))
-        elif action.advice:
-            parts.append(Text(action.advice, BODY, longest=600, after=3))
-        if action.warning:
-            parts.append(Text(f"May break: {action.warning}", QUIET, longest=600))
+        first, many = job.actions[0], len(job.actions)
+        if many > 1:
+            names = ", ".join(shorten(item_name(a), 60) for a in job.actions[:MOST_NAMES])
+            rest = f", and {many - MOST_NAMES:,} more" if many > MOST_NAMES else ""
+            parts.append(Text(names + rest, BODY, longest=1200, after=3))
+        if first.template:
+            if many > 1:
+                parts.append(Text("The command for the first one:", QUIET))
+            parts.append(Command(first.command("posix")))
+        elif first.advice:
+            parts.append(Text(first.advice, BODY, longest=600, after=3))
+        if job.warning:
+            parts.append(Text(f"Before you start: {job.warning}", QUIET, longest=600))
         yield KeepTogether([*parts, Spacer(0, 14)])
-    if (more := len(report.plan) - MOST_ACTIONS) > 0:
-        yield Text(f"{more} more changes are in fixes.txt.", QUIET)
+    more = len(report.jobs) - MOST_JOBS
+    text = f"{more} more jobs, and the commands" if more > 0 else "The commands"
+    yield Text(f"{text} for every item are in fixes.txt.", QUIET)
 
 
 def _coverage(report: Report) -> Iterator[Flowable]:

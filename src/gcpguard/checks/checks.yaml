@@ -17,6 +17,8 @@
   finding: The Kubernetes control plane accepts connections from the whole internet
   job: Close the Kubernetes control plane to the internet
   choose_first: true
+  terraform:
+    - 'google_container_cluster.master_authorized_networks_config.cidr_blocks.cidr_block = "YOUR_CIDR"'
   reason: Anyone can try stolen credentials or a new Kubernetes flaw against the API server.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --enable-master-authorized-networks --master-authorized-networks={your_cidr}
@@ -32,6 +34,8 @@
   finding: The authorized networks of the control plane include every address
   job: Name the networks that may reach the control plane
   choose_first: true
+  terraform:
+    - 'google_container_cluster.master_authorized_networks_config.cidr_blocks.cidr_block = "YOUR_CIDR"'
   reason: The protection looks switched on, but it lets everybody through.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --enable-master-authorized-networks --master-authorized-networks={your_cidr}
@@ -48,6 +52,8 @@
     - container.v1:Cluster.nodePools.networkConfig.enablePrivateNodes
   finding: Kubernetes nodes have public addresses
   job: Give Kubernetes nodes private addresses only
+  terraform:
+    - 'google_container_cluster.private_cluster_config.enable_private_nodes = true'
   reason: Every node can be reached and probed from the internet.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --enable-private-nodes
@@ -64,6 +70,8 @@
   finding: Legacy authorization (ABAC) is on
   job: Switch off legacy authorization in Kubernetes
   choose_first: true
+  terraform:
+    - 'google_container_cluster.enable_legacy_abac = false'
   reason: It gives broad rights to every service account in the cluster and ignores RBAC.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --no-enable-legacy-authorization
@@ -79,6 +87,8 @@
   schema: ["container.v1:Cluster.workloadIdentityConfig.workloadPool"]
   finding: Workload Identity Federation is off
   job: Switch on Workload Identity Federation
+  terraform:
+    - 'google_container_cluster.workload_identity_config.workload_pool = "YOUR_PROJECT.svc.id.goog"'
   reason: Pods use the identity of the node, so one broken pod gets the rights of all of them.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --workload-pool={project}.svc.id.goog
@@ -95,6 +105,8 @@
   schema: ["container.v1:Cluster.nodePools.config.workloadMetadataConfig.mode"]
   finding: Pods can read the metadata of their node
   job: Hide the node metadata from pods
+  terraform:
+    - 'google_container_node_pool.node_config.workload_metadata_config.mode = "GKE_METADATA"'
   reason: The metadata server hands out access tokens of the node's service account.
   fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location}
     --project={project} --workload-metadata=GKE_METADATA
@@ -123,6 +135,8 @@
   schema: ["container.v1:Cluster.nodePools.config.kubeletConfig.insecureKubeletReadonlyPortEnabled"]
   finding: The kubelet answers without a password on port 10255
   job: Close the kubelet port without a password
+  terraform:
+    - 'google_container_node_pool.node_config.kubelet_config.insecure_kubelet_readonly_port_enabled = "FALSE"'
   reason: Any pod can list the workloads and settings of its node.
   fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location}
     --project={project} --no-enable-insecure-kubelet-readonly-port
@@ -138,6 +152,8 @@
     - container.v1:Cluster.nodePools.config.oauthScopes
   finding: Nodes run as the default account with full scope
   job: Give nodes an account of their own
+  terraform:
+    - 'google_container_node_pool.node_config.service_account = "YOUR_ACCOUNT"'
   reason: The default account is often an editor, so one broken node can change the project.
   fix: gcloud container node-pools create {your_new_pool} --cluster={name}
     --location={location} --project={project} --service-account={your_account}
@@ -188,6 +204,8 @@
   finding: Anyone can call this Cloud Run service, because the invoker check is off
   job: Switch on the access check of Cloud Run services
   choose_first: true
+  terraform:
+    - 'google_cloud_run_v2_service.invoker_iam_disabled = false'
   reason: Google does not ask who is calling, whatever the access policy says.
   fix: gcloud run services update {name} --region={location} --project={project}
     --invoker-iam-check
@@ -204,6 +222,8 @@
   finding: The Cloud Run service accepts traffic from the whole internet
   job: Close Cloud Run services to the internet
   choose_first: true
+  terraform:
+    - 'google_cloud_run_v2_service.ingress = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"'
   reason: Requests can skip a load balancer and its Cloud Armor rules.
   fix: gcloud run services update {name} --region={location} --project={project}
     --ingress=internal-and-cloud-load-balancing
@@ -220,6 +240,8 @@
   finding: The Cloud Run service runs as a default account
   job: Give Cloud Run services an account of their own
   choose_first: true
+  terraform:
+    - 'google_cloud_run_v2_service.template.service_account = "YOUR_ACCOUNT"'
   reason: The default account is shared and often an editor of the project.
   fix: gcloud run services update {name} --region={location} --project={project}
     --service-account={your_account}
@@ -236,6 +258,10 @@
     - run.v1:Service.spec.template.spec.containers.env.value
   finding: A secret is stored in an environment variable of a Cloud Run service
   job: Move secrets out of Cloud Run variables
+  terraform:
+    - 'google_cloud_run_v2_service.template.containers.env.name = "YOUR_VARIABLE"'
+    - 'google_cloud_run_v2_service.template.containers.env.value_source.secret_key_ref.secret = "YOUR_SECRET"'
+    - 'google_cloud_run_v2_service.template.containers.env.value_source.secret_key_ref.version = "latest"'
   reason: Everyone who may view the service can read it, and old revisions keep it.
   fix: gcloud run services update {name} --region={location} --project={project}
     {opt_container} --remove-env-vars={your_variable}
@@ -253,6 +279,8 @@
   finding: The Cloud Run job runs as a default account
   job: Give Cloud Run jobs an account of their own
   choose_first: true
+  terraform:
+    - 'google_cloud_run_v2_job.template.template.service_account = "YOUR_ACCOUNT"'
   reason: The default account is shared and often an editor of the project.
   fix: gcloud run jobs update {name} --region={location} --project={project}
     --service-account={your_account}
@@ -267,6 +295,10 @@
   schema: ["run.v2:GoogleCloudRunV2Job.template.template.containers.env.value"]
   finding: A secret is stored in an environment variable of a Cloud Run job
   job: Move secrets out of Cloud Run job variables
+  terraform:
+    - 'google_cloud_run_v2_job.template.template.containers.env.name = "YOUR_VARIABLE"'
+    - 'google_cloud_run_v2_job.template.template.containers.env.value_source.secret_key_ref.secret = "YOUR_SECRET"'
+    - 'google_cloud_run_v2_job.template.template.containers.env.value_source.secret_key_ref.version = "latest"'
   reason: Everyone who may view the job can read it.
   fix: gcloud run jobs update {name} --region={location} --project={project}
     {opt_container} --remove-env-vars={your_variable}
@@ -284,6 +316,11 @@
     - cloudfunctions.v2:Function.buildConfig.environmentVariables
   finding: A secret is stored in an environment variable of a function
   job: Move secrets out of function variables
+  terraform:
+    - 'google_cloudfunctions2_function.service_config.secret_environment_variables.key = "YOUR_VARIABLE"'
+    - 'google_cloudfunctions2_function.service_config.secret_environment_variables.project_id = "YOUR_PROJECT"'
+    - 'google_cloudfunctions2_function.service_config.secret_environment_variables.secret = "YOUR_SECRET"'
+    - 'google_cloudfunctions2_function.service_config.secret_environment_variables.version = "latest"'
   reason: Everyone who may view the function can read it.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --remove-env-vars={your_variable}
@@ -299,6 +336,8 @@
   finding: The function runs as a default account
   job: Give functions an account of their own
   choose_first: true
+  terraform:
+    - 'google_cloudfunctions2_function.service_config.service_account_email = "YOUR_ACCOUNT"'
   reason: The default account is shared and often an editor of the project.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --service-account={your_account}
@@ -316,6 +355,8 @@
   finding: The function accepts traffic from the whole internet
   job: Close functions to the internet
   choose_first: true
+  terraform:
+    - 'google_cloudfunctions2_function.service_config.ingress_settings = "ALLOW_INTERNAL_AND_GCLB"'
   reason: Requests can skip a load balancer and its Cloud Armor rules.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --ingress-settings=internal-and-gclb
@@ -357,6 +398,8 @@
   finding: A firewall rule opens every port to the internet
   job: Close firewall rules that open every port
   choose_first: true
+  terraform:
+    - 'google_compute_firewall.source_ranges = ["YOUR_CIDR"]'
   reason: Everything that listens on these machines can be attacked directly.
   fix: gcloud compute firewall-rules update {name} --project={project} --disabled
   warning: All traffic that needed this rule stops. Create a narrow rule first.
@@ -371,6 +414,8 @@
   finding: A firewall rule opens database ports to the internet
   job: Close database ports to the internet
   choose_first: true
+  terraform:
+    - 'google_compute_firewall.source_ranges = ["YOUR_CIDR"]'
   reason: Databases are found by scanners within minutes and are attacked automatically.
   fix: gcloud compute firewall-rules update {name} --project={project}
     --source-ranges={your_cidr}
@@ -387,6 +432,8 @@
   finding: A firewall rule opens administration ports to the internet
   job: Close administration ports to the internet
   choose_first: true
+  terraform:
+    - 'google_compute_firewall.source_ranges = ["35.235.240.0/20"]'
   reason: Remote administration is the usual way in for ransomware.
   fix: gcloud compute firewall-rules update {name} --project={project}
     --source-ranges=35.235.240.0/20
@@ -467,6 +514,9 @@
     - compute.v1:InstanceTemplate.properties.serviceAccounts.scopes
   finding: An instance template uses the default account with full scope
   job: Give instance templates an account of their own
+  terraform:
+    - 'google_compute_instance_template.service_account.email = "YOUR_ACCOUNT"'
+    - 'google_compute_instance_template.service_account.scopes = ["cloud-platform"]'
   reason: One broken machine can then change the whole project.
   fix: gcloud compute instance-templates create {your_new_template} --project={project}
     --service-account={your_account} --scopes=cloud-platform
@@ -485,6 +535,8 @@
   finding: Nothing prevents this bucket from becoming public
   job: Keep buckets from becoming public
   choose_first: true
+  terraform:
+    - 'google_storage_bucket.public_access_prevention = "enforced"'
   reason: One wrong grant is enough to publish everything in it.
   fix: gcloud storage buckets update gs://{name} --public-access-prevention
   warning: Existing public access stops, including public websites.
@@ -535,6 +587,8 @@
   finding: The AlloyDB instance has a public address
   job: Take public addresses away from AlloyDB
   choose_first: true
+  terraform:
+    - 'google_alloydb_instance.network_config.enable_public_ip = false'
   reason: The database can be attacked from the internet.
   fix: gcloud alloydb instances update {name} --cluster={cluster} --region={location}
     --project={project} --assign-inbound-public-ip=NO_PUBLIC_IP
@@ -566,6 +620,8 @@
   finding: The Redis instance asks for no password
   job: Ask for a password in Redis
   choose_first: true
+  terraform:
+    - 'google_redis_instance.auth_enabled = true'
   reason: Everything in the network can read and change the data.
   fix: gcloud redis instances update {name} --region={location} --project={project}
     --enable-auth
@@ -582,6 +638,8 @@
   schema: ["redis.v1:Cluster.authorizationMode"]
   finding: The Redis cluster accepts everyone in the network
   job: Ask for a sign-in in Redis clusters
+  terraform:
+    - 'google_redis_cluster.authorization_mode = "AUTH_MODE_IAM_AUTH"'
   reason: Everything in the network can read and change the data.
   fix: gcloud redis clusters create {your_new_cluster} --region={location} --project={project}
     --auth-mode=iam-auth --network={your_network}
@@ -598,6 +656,8 @@
   schema: ["memorystore.v1:Instance.authorizationMode"]
   finding: The Valkey instance accepts everyone in the network
   job: Ask for a sign-in in Valkey
+  terraform:
+    - 'google_memorystore_instance.authorization_mode = "IAM_AUTH"'
   reason: Everything in the network can read and change the data.
   fix: gcloud memorystore instances create {your_new_instance} --location={location}
     --project={project} --authorization-mode=iam-auth
@@ -632,6 +692,8 @@
     - pubsub.v1:Subscription.pushConfig.oidcToken.serviceAccountEmail
   finding: Pub/Sub sends messages without proof of who is sending
   job: Let Pub/Sub prove who is sending
+  terraform:
+    - 'google_pubsub_subscription.push_config.oidc_token.service_account_email = "YOUR_ACCOUNT"'
   reason: Anyone who finds the address can send false messages.
   fix: gcloud pubsub subscriptions update {name} --project={project}
     --push-endpoint={your_endpoint} --push-auth-service-account={your_account}
@@ -660,6 +722,8 @@
   schema: ["cloudbuild.v1:BuildTrigger.serviceAccount", "cloudbuild.v1:BuildTrigger.disabled"]
   finding: Builds run as a default account
   job: Give builds an account of their own
+  terraform:
+    - 'google_cloudbuild_trigger.service_account = "YOUR_ACCOUNT"'
   reason: Whoever can change the build script gets the rights of this shared account.
   fix: gcloud builds triggers describe {name} --region={location} --project={project}
   warning: Set your own service account on the trigger, with only the rights the build needs.
@@ -674,6 +738,8 @@
     - cloudbuild.v1:BuildTrigger.repositoryEventConfig.pullRequest.commentControl
   finding: A pull request from anyone starts a build
   job: Ask before building pull requests from outside
+  terraform:
+    - 'google_cloudbuild_trigger.github.pull_request.comment_control = "COMMENTS_ENABLED"'
   reason: Strangers can run their own code with the rights of your build account.
   fix: gcloud builds triggers describe {name} --region={location} --project={project}
   warning: Set comment control to "Required" on the trigger. A maintainer then writes /gcbrun.
@@ -734,6 +800,8 @@
   schema: ["logging.v2:LogSink.disabled"]
   finding: A log sink is switched off
   job: Switch log sinks on again
+  terraform:
+    - 'google_logging_project_sink.disabled = false'
   reason: Somebody wanted these logs, and they are not collected.
   fix: gcloud logging sinks update {name} {owner} --no-disabled
   warning: Delete the sink instead when nobody needs it.
@@ -991,6 +1059,9 @@
   - container.v1:Cluster.databaseEncryption.state
   finding: Kubernetes secrets are not encrypted with your own key
   job: Encrypt Kubernetes secrets with your own key
+  terraform:
+    - 'google_container_cluster.database_encryption.state = "ENCRYPTED"'
+    - 'google_container_cluster.database_encryption.key_name = "YOUR_KEY"'
   reason: Anyone who reads the cluster database also reads the secrets.
   fix: gcloud container clusters update {name} --location={location} --project={project} --database-encryption-key={your_key}
   warning: Do not delete the key later, or the cluster is lost.
@@ -1005,6 +1076,8 @@
   - container.v1:Cluster.loggingService
   finding: The cluster writes no system logs
   job: Switch on the system logs of clusters
+  terraform:
+    - 'google_container_cluster.logging_config.enable_components = ["SYSTEM_COMPONENTS", "WORKLOADS"]'
   reason: An attack on the cluster leaves no trace.
   fix: gcloud container clusters update {name} --location={location} --project={project} --logging=SYSTEM,WORKLOAD
   warning: Storing logs costs money.
@@ -1022,6 +1095,8 @@
   - container.v1:Cluster.releaseChannel.channel
   finding: The cluster is in no release channel
   job: Put clusters into a release channel
+  terraform:
+    - 'google_container_cluster.release_channel.channel = "REGULAR"'
   reason: Security updates then depend on somebody remembering them.
   fix: gcloud container clusters update {name} --location={location} --project={project} --release-channel=regular
   warning: Google then updates the cluster in your maintenance window.
@@ -1036,6 +1111,8 @@
   finding: The cluster runs images from anywhere
   job: Check images before a cluster runs them
   choose_first: true
+  terraform:
+    - 'google_container_cluster.binary_authorization.evaluation_mode = "PROJECT_SINGLETON_POLICY_ENFORCE"'
   reason: Nothing checks who built an image.
   fix: gcloud container clusters update {name} --location={location} --project={project} --binauthz-evaluation-mode=PROJECT_SINGLETON_POLICY_ENFORCE
   warning: Images that the policy does not allow no longer start.
@@ -1051,6 +1128,8 @@
   - container.v1:Cluster.shieldedNodes.enabled
   finding: Shielded nodes are off
   job: Switch on Shielded Nodes
+  terraform:
+    - 'google_container_cluster.enable_shielded_nodes = true'
   reason: A stolen node identity can be used to join the cluster.
   fix: gcloud container clusters update {name} --location={location} --project={project} --enable-shielded-nodes
   warning: Nodes are recreated.
@@ -1081,6 +1160,8 @@
   - container.v1:Cluster.nodePools.management.autoUpgrade
   finding: Nodes are not updated automatically
   job: Update nodes automatically
+  terraform:
+    - 'google_container_node_pool.management.auto_upgrade = true'
   reason: Known flaws stay open.
   fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location} --project={project}
     --enable-autoupgrade
@@ -1097,6 +1178,8 @@
   - container.v1:Cluster.nodePools.management.autoRepair
   finding: Broken nodes are not repaired automatically
   job: Repair nodes automatically
+  terraform:
+    - 'google_container_node_pool.management.auto_repair = true'
   reason: Workloads stay on nodes that no longer answer.
   fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location} --project={project}
     --enable-autorepair
@@ -1113,6 +1196,8 @@
   - container.v1:Cluster.nodePools.config.shieldedInstanceConfig.enableSecureBoot
   finding: Nodes start without Secure Boot
   job: Start nodes with Secure Boot
+  terraform:
+    - 'google_container_node_pool.node_config.shielded_instance_config.enable_secure_boot = true'
   reason: Changed system software is not noticed.
   fix: gcloud container node-pools create {your_new_pool} --cluster={name} --location={location} --project={project}
     --shielded-secure-boot
@@ -1144,6 +1229,8 @@
   - compute.v1:Firewall.logConfig.enable
   finding: A firewall rule keeps no log
   job: Switch on firewall logs
+  terraform:
+    - 'google_compute_firewall.log_config.metadata = "INCLUDE_ALL_METADATA"'
   reason: After an attack nobody can tell who connected.
   fix: gcloud compute firewall-rules update {name} --project={project} --enable-logging
   warning: Busy rules write many logs, which costs money.
@@ -1157,6 +1244,9 @@
   - compute.v1:Router.nats.logConfig.enable
   finding: A NAT gateway keeps no log
   job: Switch on the logs of NAT gateways
+  terraform:
+    - 'google_compute_router_nat.log_config.enable = true'
+    - 'google_compute_router_nat.log_config.filter = "ERRORS_ONLY"'
   reason: Traffic that leaves cannot be traced to a machine.
   fix: gcloud compute routers nats update {nat} --router={name} --region={location} --project={project}
     --enable-logging
@@ -1174,6 +1264,8 @@
   - compute.v1:VpnTunnel.ikeVersion
   finding: A VPN tunnel uses IKE version 1
   job: Move VPN tunnels to IKE version 2
+  terraform:
+    - 'google_compute_vpn_tunnel.ike_version = 2'
   reason: The old protocol has known weaknesses.
   fix: gcloud compute vpn-tunnels create {your_new_tunnel} --region={location} --project={project}
     --ike-version=2
@@ -1203,6 +1295,8 @@
   - compute.v1:Subnetwork.purpose
   finding: Private Google Access is off
   job: Switch on Private Google Access
+  terraform:
+    - 'google_compute_subnetwork.private_ip_google_access = true'
   reason: Machines then need public addresses to reach Google services.
   fix: gcloud compute networks subnets update {name} --region={location} --project={project} --enable-private-ip-google-access
   warning: None is known.
@@ -1221,6 +1315,8 @@
   finding: A load balancer accepts old encryption
   job: Refuse old encryption on load balancers
   choose_first: true
+  terraform:
+    - 'google_compute_target_https_proxy.ssl_policy = "YOUR_SSL_POLICY"'
   reason: TLS 1.0 and 1.1 can be broken on the way.
   fix: gcloud compute target-https-proxies update {name} {place} --project={project} --ssl-policy={your_ssl_policy}
   warning: Very old browsers and devices can no longer connect.
@@ -1255,6 +1351,8 @@
   finding: No Cloud Armor policy protects a public backend
   job: Protect public backends with Cloud Armor
   choose_first: true
+  terraform:
+    - 'google_compute_backend_service.security_policy = "YOUR_POLICY"'
   reason: Attacks on the application reach it unfiltered.
   fix: gcloud compute backend-services update {name} {place} --project={project} --security-policy={your_policy}
   warning: Start the policy in preview, or real visitors may be blocked.
@@ -1320,6 +1418,8 @@
   finding: Every website may read this bucket from a browser
   job: Name the websites that may read a bucket
   choose_first: true
+  terraform:
+    - 'google_storage_bucket.cors.origin = ["YOUR_WEBSITE"]'
   reason: A foreign page can use the access of its visitors.
   fix: gcloud storage buckets update gs://{name} --cors-file={your_cors_file}
   warning: List your own sites, or they stop working.
@@ -1352,6 +1452,9 @@
   - sqladmin.v1:DatabaseInstance.instanceType
   finding: Point-in-time recovery is off
   job: Switch on point-in-time recovery
+  terraform:
+    - 'google_sql_database_instance.settings.backup_configuration.enabled = true'
+    - 'google_sql_database_instance.settings.backup_configuration.point_in_time_recovery_enabled = true'
   reason: After a mistake or an attack, a day of data can be lost.
   fix: gcloud sql instances patch {name} --project={project} --enable-point-in-time-recovery
   warning: The database can restart. MySQL uses --enable-bin-log instead.
@@ -1365,6 +1468,9 @@
   - sqladmin.v1:DatabaseInstance.settings.passwordValidationPolicy.enablePasswordPolicy
   finding: The database accepts weak passwords
   job: Demand strong database passwords
+  terraform:
+    - 'google_sql_database_instance.settings.password_validation_policy.enable_password_policy = true'
+    - 'google_sql_database_instance.settings.password_validation_policy.min_length = 14'
   reason: Weak passwords are guessed by machines.
   fix: gcloud sql instances patch {name} --project={project} --enable-password-policy --password-policy-min-length=14
   warning: Existing passwords stay as they are.
@@ -1397,6 +1503,8 @@
   finding: AlloyDB accepts connections without encryption
   job: Encrypt connections to AlloyDB
   choose_first: true
+  terraform:
+    - 'google_alloydb_instance.client_connection_config.ssl_config.ssl_mode = "ENCRYPTED_ONLY"'
   reason: Passwords and data can be read on the way.
   fix: gcloud alloydb instances update {name} --cluster={cluster} --region={location} --project={project}
     --ssl-mode=ENCRYPTED_ONLY
@@ -1413,6 +1521,8 @@
   - alloydb.v1:Cluster.automatedBackupPolicy.enabled
   finding: AlloyDB makes no automatic backups
   job: Switch on AlloyDB backups
+  terraform:
+    - 'google_alloydb_cluster.automated_backup_policy.enabled = true'
   reason: Lost data cannot be restored.
   fix: gcloud alloydb clusters update {name} --region={location} --project={project} --automated-backup-days-of-week=SUNDAY
     --automated-backup-start-times=02:00
@@ -1429,6 +1539,8 @@
   - spanner.v1:Database.enableDropProtection
   finding: A Spanner database can be deleted by accident
   job: Protect Spanner databases from deletion
+  terraform:
+    - 'google_spanner_database.enable_drop_protection = true'
   reason: One wrong command removes it.
   fix: gcloud spanner databases update {name} --instance={instance} --project={project} --enable-drop-protection
   warning: Scripts that delete databases must switch it off first.
@@ -1446,6 +1558,8 @@
   - spanner.v1:Instance.defaultBackupScheduleType
   finding: New Spanner databases get no backup schedule
   job: Schedule backups for Spanner databases
+  terraform:
+    - 'google_spanner_instance.default_backup_schedule_type = "AUTOMATIC"'
   reason: Lost data cannot be restored.
   fix: gcloud spanner instances update {name} --project={project} --default-backup-schedule-type=AUTOMATIC
   warning: It counts for new databases. Add a schedule to the existing ones.
@@ -1462,6 +1576,8 @@
   - firestore.v1:GoogleFirestoreAdminV1Database.deleteProtectionState
   finding: A Firestore database can be deleted by accident
   job: Protect Firestore databases from deletion
+  terraform:
+    - 'google_firestore_database.delete_protection_state = "DELETE_PROTECTION_ENABLED"'
   reason: One wrong command removes it.
   fix: gcloud firestore databases update --database={name} --project={project} --delete-protection
   warning: Scripts that delete databases must switch it off first.
@@ -1478,6 +1594,8 @@
   - firestore.v1:GoogleFirestoreAdminV1Database.pointInTimeRecoveryEnablement
   finding: Firestore keeps no older versions of data
   job: Keep older versions of Firestore data
+  terraform:
+    - 'google_firestore_database.point_in_time_recovery_enablement = "POINT_IN_TIME_RECOVERY_ENABLED"'
   reason: A mistake cannot be undone.
   fix: gcloud firestore databases update --database={name} --project={project} --enable-pitr
   warning: Older versions use storage, which costs money.
@@ -1493,6 +1611,8 @@
   - bigtableadmin.v2:Table.deletionProtection
   finding: A Bigtable table can be deleted by accident
   job: Protect Bigtable tables from deletion
+  terraform:
+    - 'google_bigtable_table.deletion_protection = "PROTECTED"'
   reason: One wrong command removes it.
   fix: gcloud bigtable instances tables update {name} --instance={instance} --project={project} --deletion-protection
   warning: Scripts that delete tables must switch it off first.
@@ -1508,6 +1628,9 @@
   - bigtableadmin.v2:Table.automatedBackupPolicy
   finding: A Bigtable table has no automatic backups
   job: Switch on Bigtable backups
+  terraform:
+    - 'google_bigtable_table.automated_backup_policy.frequency = "24h0m0s"'
+    - 'google_bigtable_table.automated_backup_policy.retention_period = "168h0m0s"'
   reason: Lost data cannot be restored.
   fix: gcloud bigtable instances tables update {name} --instance={instance} --project={project} --enable-automated-backup
   warning: Backups cost money.
@@ -1524,6 +1647,8 @@
   - redis.v1:Instance.transitEncryptionMode
   finding: Redis traffic is not encrypted
   job: Encrypt Redis traffic
+  terraform:
+    - 'google_redis_instance.transit_encryption_mode = "SERVER_AUTHENTICATION"'
   reason: Data and passwords can be read inside the network.
   fix: gcloud redis instances create {your_new_instance} --region={location} --project={project} --transit-encryption-mode=SERVER_AUTHENTICATION
   warning: This can only be chosen when an instance is created.
@@ -1540,6 +1665,8 @@
   - redis.v1:Cluster.transitEncryptionMode
   finding: Redis cluster traffic is not encrypted
   job: Encrypt Redis cluster traffic
+  terraform:
+    - 'google_redis_cluster.transit_encryption_mode = "TRANSIT_ENCRYPTION_MODE_SERVER_AUTHENTICATION"'
   reason: Data and passwords can be read inside the network.
   fix: gcloud redis clusters create {your_new_cluster} --region={location} --project={project} --network={your_network}
     --transit-encryption-mode=server-authentication
@@ -1557,6 +1684,8 @@
   - memorystore.v1:Instance.transitEncryptionMode
   finding: Valkey traffic is not encrypted
   job: Encrypt Valkey traffic
+  terraform:
+    - 'google_memorystore_instance.transit_encryption_mode = "SERVER_AUTHENTICATION"'
   reason: Data and passwords can be read inside the network.
   fix: gcloud memorystore instances create {your_new_instance} --location={location} --project={project}
     --transit-encryption-mode=server-authentication
@@ -1571,6 +1700,8 @@
   - pubsub.v1:Subscription.pushConfig.pushEndpoint
   finding: Pub/Sub sends messages over plain HTTP
   job: Send Pub/Sub messages over HTTPS
+  terraform:
+    - 'google_pubsub_subscription.push_config.push_endpoint = "YOUR_HTTPS_ENDPOINT"'
   reason: Messages can be read and changed on the way.
   fix: gcloud pubsub subscriptions update {name} --project={project} --push-endpoint={your_https_endpoint}
   warning: The receiver must support HTTPS.
@@ -1586,6 +1717,8 @@
   - cloudscheduler.v1:Job.httpTarget.uri
   finding: A scheduled job calls a plain HTTP address
   job: Call scheduled jobs over HTTPS
+  terraform:
+    - 'google_cloud_scheduler_job.http_target.uri = "YOUR_HTTPS_ADDRESS"'
   reason: The request can be read and changed on the way.
   fix: gcloud scheduler jobs update http {name} --location={location} --project={project} --uri={your_https_address}
   warning: The receiver must support HTTPS.
@@ -1602,6 +1735,8 @@
   - cloudscheduler.v1:Job.httpTarget.oauthToken
   finding: A scheduled job calls without proof of who it is
   job: Let scheduled jobs prove who they are
+  terraform:
+    - 'google_cloud_scheduler_job.http_target.oidc_token.service_account_email = "YOUR_ACCOUNT"'
   reason: The receiver must then be open to everyone.
   fix: gcloud scheduler jobs update http {name} --location={location} --project={project} --oidc-service-account-email={your_account}
   warning: The account needs the right to call the receiver.
@@ -1618,6 +1753,8 @@
   - cloudkms.v1:CryptoKey.destroyScheduledDuration
   finding: A key is destroyed after less than 7 days
   job: Keep destroyed keys for at least 7 days
+  terraform:
+    - 'google_kms_crypto_key.destroy_scheduled_duration = "2592000s"'
   reason: A mistake or an attack destroys all data that needs the key, before anyone reacts.
   fix: gcloud kms keys create {your_new_key} --keyring={keyRing} --location={location} --project={project}
     --purpose=encryption --destroy-scheduled-duration=30d
@@ -1633,6 +1770,8 @@
   - artifactregistry.v1:Repository.format
   finding: Images are not scanned for known flaws
   job: Scan images for known flaws
+  terraform:
+    - 'google_artifact_registry_repository.vulnerability_scanning_config.enablement_config = "INHERITED"'
   reason: Nobody learns that an image in use is broken.
   fix: gcloud artifacts repositories update {name} --location={location} --project={project} --allow-vulnerability-scanning
   warning: Scanning costs money for each new image.
@@ -1648,6 +1787,8 @@
   finding: Image tags can be moved
   job: Keep image tags from moving
   choose_first: true
+  terraform:
+    - 'google_artifact_registry_repository.docker_config.immutable_tags = true'
   reason: The same tag can suddenly mean other code.
   fix: gcloud artifacts repositories update {name} --location={location} --project={project} --immutable-tags
   warning: Pipelines that reuse a tag, like latest, fail.
@@ -1665,6 +1806,8 @@
   finding: Build workers can reach the whole internet
   job: Keep build workers off the internet
   choose_first: true
+  terraform:
+    - 'google_cloudbuild_worker_pool.worker_config.no_external_ip = true'
   reason: A bad package can send your code and secrets away.
   fix: gcloud builds worker-pools update {name} --region={location} --project={project} --no-public-egress
   warning: Builds that load packages from the internet need another way.
@@ -1681,6 +1824,8 @@
   - logging.v2:LogBucket.retentionDays
   finding: Logs are deleted before a year has passed
   job: Keep logs for at least a year
+  terraform:
+    - 'google_logging_project_bucket_config.retention_days = 365'
   reason: Many attacks are found only after months.
   fix: gcloud logging buckets update {name} --location={location} {owner} --retention-days=365
   warning: Keeping logs longer costs money.
@@ -1780,6 +1925,8 @@
   finding: The Airflow page can be opened from every address
   job: Limit who can reach the Airflow page
   choose_first: true
+  terraform:
+    - 'google_composer_environment.config.web_server_network_access_control.allowed_ip_range.value = "YOUR_IP_RANGE"'
   reason: Whoever signs in there can run code in your project.
   fix: gcloud composer environments update {name} --location={location} --project={project} --update-web-server-allow-ip={your_ip_range}
   warning: People outside the range lose access to the page.
@@ -1811,6 +1958,8 @@
   - composer.v1:Environment.config.nodeConfig.serviceAccount
   finding: Composer runs as the default account
   job: Give Composer an account of its own
+  terraform:
+    - 'google_composer_environment.config.node_config.service_account = "YOUR_ACCOUNT"'
   reason: The default account is shared and often an editor of the project.
   fix: gcloud composer environments create {your_new_environment} --location={location} --project={project}
     --service-account={your_account}
@@ -1825,6 +1974,8 @@
   - dataproc.v1:Cluster.config.gceClusterConfig.internalIpOnly
   finding: Dataproc machines have public addresses
   job: Take public addresses away from Dataproc
+  terraform:
+    - 'google_dataproc_cluster.cluster_config.gce_cluster_config.internal_ip_only = true'
   reason: The cluster can be reached from the internet.
   fix: gcloud dataproc clusters create {your_new_cluster} --region={location} --project={project}
     --no-address
@@ -1841,6 +1992,8 @@
   - dataproc.v1:Cluster.config.gceClusterConfig.serviceAccount
   finding: Dataproc runs as the default account
   job: Give Dataproc an account of its own
+  terraform:
+    - 'google_dataproc_cluster.cluster_config.gce_cluster_config.service_account = "YOUR_ACCOUNT"'
   reason: The default account is shared and often an editor of the project.
   fix: gcloud dataproc clusters create {your_new_cluster} --region={location} --project={project}
     --service-account={your_account}
@@ -1886,6 +2039,8 @@
   - notebooks.v1:Instance.serviceAccount
   finding: A notebook runs as the default account
   job: Give notebooks an account of their own
+  terraform:
+    - 'google_workbench_instance.gce_setup.service_accounts.email = "YOUR_ACCOUNT"'
   reason: Everyone who opens the notebook gets the rights of this shared account.
   fix: gcloud workbench instances create {your_new_instance} --location={location} --project={project}
     --service-account-email={your_account}
@@ -1903,6 +2058,8 @@
   finding: Notebooks from this template can reach the internet
   job: Keep notebooks off the internet
   choose_first: true
+  terraform:
+    - 'google_colab_runtime_template.network_spec.enable_internet_access = false'
   reason: Data can leave with one line of code.
   fix: gcloud colab runtime-templates create --display-name={your_name} --region={location} --project={project}
     --no-enable-internet-access
@@ -1935,6 +2092,8 @@
   finding: Looker has a public address
   job: Take the public address away from Looker
   choose_first: true
+  terraform:
+    - 'google_looker_instance.public_ip_enabled = false'
   reason: The sign-in page can be reached from the internet.
   fix: gcloud looker instances update {name} --region={location} --project={project} --no-public-ip-enabled
   warning: People then need a private way to Looker.
@@ -1950,6 +2109,8 @@
   - workstations.v1:WorkstationConfig.host.gceInstance.disablePublicIpAddresses
   finding: Workstations have public addresses
   job: Take public addresses away from workstations
+  terraform:
+    - 'google_workstations_workstation_config.host.gce_instance.disable_public_ip_addresses = true'
   reason: The machines of your developers can be reached from the internet.
   fix: gcloud workstations configs update {name} --cluster={workstationCluster} --region={location}
     --project={project} --disable-public-ip-addresses
@@ -1967,6 +2128,8 @@
   finding: Workstations do not name an account of their own
   job: Give workstations an account of their own
   choose_first: true
+  terraform:
+    - 'google_workstations_workstation_config.host.gce_instance.service_account = "YOUR_ACCOUNT"'
   reason: It is then not visible which rights the machines have.
   fix: gcloud workstations configs update {name} --cluster={workstationCluster} --region={location}
     --project={project} --service-account={your_account}

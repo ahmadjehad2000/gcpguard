@@ -66,6 +66,12 @@ class Job:
         return sum(action.score for action in self.actions)
 
     @property
+    def summary(self) -> str:
+        """For reports, where nobody can choose."""
+        number = len(self.actions)
+        return self.title if number == 1 else f"{self.title} ({number:,} items)"
+
+    @property
     def failures(self) -> int:
         return sum(len(action.closes) for action in self.actions)
 
@@ -132,7 +138,8 @@ def item_name(action: Action) -> str:
             place = re.sub(r"^//[^/]+/", "", node.removeprefix("sa:")).rsplit("/", 1)[-1]
             short = node if node.count("/") == 1 else place
             return f"{short}  {values.get('grant_role', '')} for {values.get('grant_member', '')}"
-    return result.resource.short
+    variable = dict(result.values).get("your_variable", "")
+    return f"{result.resource.short}  {variable}" if variable else result.resource.short
 
 
 __all__ = ["Job", "by_hand", "cuts_off", "item_name", "make_jobs"]
