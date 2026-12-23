@@ -183,7 +183,10 @@ async def scan(
         # Reading the same grants another way would go around the policy that refused them.
         snapshot.set_meta("verified", "not allowed: a security policy blocked the listing")
     if not snapshot.get_meta("verified"):
-        verify_iam(snapshot, tree, google, engine_options.get("rng"))
+        stopped = control.stopped.is_set if control is not None else lambda: False
+        verify_iam(snapshot, tree, google, engine_options.get("rng"), stopped)
+        if stopped():
+            return ScanEnd(Outcome.STOPPED, complete=False)
         if not snapshot.get_meta("verified"):
             snapshot.set_meta("verified", "yes")
     unfinished = [u for u in snapshot.units() if snapshot.state(u) not in FINAL]

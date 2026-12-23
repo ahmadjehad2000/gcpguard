@@ -9,12 +9,13 @@ import os
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+from gcpguard import leaving
 
 _POLL_SECONDS = 0.05  # the longest pause between two looks at the child
 _GRACE_SECONDS = 3.0
@@ -132,6 +133,9 @@ if sys.platform == "win32":
             _kernel.TerminateJobObject(self._job, 1)
             child.wait()
 
+        def kill(self) -> None:
+            _kernel.TerminateJobObject(self._job, 1)
+
         def close(self) -> None:
             _kernel.CloseHandle(self._job)
 
@@ -140,10 +144,13 @@ else:
     class _Family:
         """A process group of its own, stopped politely first and then firmly."""
 
+        def __init__(self) -> None:
+            self._group = 0
+
         def start(
             self, args: Sequence[str], out: int, err: int, env: Mapping[str, str] | None, cwd: Path
         ) -> subprocess.Popen[bytes]:
-            return subprocess.Popen(  # noqa: S603 - argument list, never a shell
+            child = subprocess.Popen(  # noqa: S603 - argument list, never a shell
                 list(args),
                 stdin=subprocess.DEVNULL,
                 stdout=out,
@@ -152,6 +159,12 @@ else:
                 cwd=cwd,
                 start_new_session=True,
             )
+            self._group = child.pid
+            return child
+
+        def kill(self) -> None:
+            if self._group:
+                self._signal(self._group, signal.SIGKILL)
 
         def stop(self, child: subprocess.Popen[bytes]) -> None:
             self._signal(child.pid, signal.SIGTERM)
@@ -170,6 +183,17 @@ else:
             pass
 
 
+_families: set[_Family] = set()
+_families_lock = threading.Lock()
+
+
+def stop_all() -> None:
+    """The program ends now, so every child has to end too."""
+    with _families_lock:
+        for family in _families:
+            family.kill()
+
+
 def run(
     args: Sequence[str],
     *,
@@ -179,10 +203,12 @@ def run(
     cancel: threading.Event | None = None,
 ) -> Finished:
     """Run args to completion, a timeout or a cancel. No family member outlives this call."""
-    with tempfile.TemporaryDirectory(prefix="gcpguard-", ignore_cleanup_errors=True) as folder:
-        out_path, err_path = Path(folder, "out"), Path(folder, "err")
+    with leaving.temporary() as folder:
+        out_path, err_path = folder / "out", folder / "err"
         timed_out = cancelled = False
         family = _Family()
+        with _families_lock:
+            _families.add(family)
         try:
             with out_path.open("wb") as out, err_path.open("wb") as err:
                 child = family.start(args, out.fileno(), err.fileno(), env, cwd or Path.cwd())
@@ -202,6 +228,8 @@ def run(
                 code = child.returncode
                 family.stop(child)
         finally:
+            with _families_lock:
+                _families.discard(family)
             family.close()
         return Finished(
             returncode=code,

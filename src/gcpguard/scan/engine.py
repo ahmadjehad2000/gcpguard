@@ -24,6 +24,7 @@ from gcpguard.store import FINAL, Snapshot, TokenRepeated, Unit, UnitState
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 6
+_LOOK_UP = 0.2  # seconds after which a request to stop is seen, however slow Google is
 MAX_RATE_LIMITS = 12
 RESUME = "run gcpguard scan --resume"
 WALLS = "blocked by a security policy"  # where the snapshot keeps them
@@ -141,9 +142,13 @@ class Engine:
                     busy.add(asyncio.create_task(self._work(self._queue.popleft())))
                 if not busy:
                     break
-                done, busy = await asyncio.wait(busy, return_when=asyncio.FIRST_COMPLETED)
+                done, busy = await asyncio.wait(
+                    busy, timeout=_LOOK_UP, return_when=asyncio.FIRST_COMPLETED
+                )
                 for task in done:
                     task.result()
+                if self._outcome is Outcome.STOPPED:
+                    break  # a question that is still open is asked again when the scan goes on
         finally:
             for task in busy:
                 task.cancel()

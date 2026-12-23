@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from gcpguard import leaving
 from gcpguard.export.data import to_csv, to_fixes, to_json
 from gcpguard.export.html import to_html
 from gcpguard.export.junit import to_junit
@@ -50,6 +51,7 @@ def write_bundle(report: Report, root: Path, *, now: datetime, pdf: bool = True)
         make_private_dir(root)
     draft = root / f".unfinished-{secrets.token_hex(4)}"
     make_private_dir(draft)
+    leaving.remember(draft)  # half a report helps nobody
     # The data comes first: it matters most, and the PDF is the most likely to fail.
     makers: list[tuple[str, Callable[[], bytes]]] = [
         ("results.json", lambda: to_json(report).encode("utf-8")),
@@ -77,6 +79,7 @@ def write_bundle(report: Report, root: Path, *, now: datetime, pdf: bool = True)
         _write(draft / "SHA256SUMS", text.encode("utf-8"))
     except OSError as error:
         problems.append(f"SHA256SUMS could not be written: {error}")
+    leaving.forget(draft)
     if not sums:
         raise OSError(f"no report file could be written to {root}: {'; '.join(problems)}")
     folder, problem = _rename(draft, root / folder_name(report.scope_name, now))

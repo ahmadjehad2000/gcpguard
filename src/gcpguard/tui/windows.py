@@ -66,6 +66,9 @@ class Window(ModalScreen[Any]):
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "close", "Close"),
+        # A window hides the keys of the app, and nobody may be locked in.
+        Binding("q", "quit_from_here", "Quit", show=False),
+        Binding("ctrl+c", "app.quit", "Quit", show=False),
         Binding("up", "app.focus_previous", "Up", show=False),
         Binding("down", "app.focus_next", "Down", show=False),
         Binding("left", "app.focus_previous", "Left", show=False),
@@ -77,6 +80,13 @@ class Window(ModalScreen[Any]):
 
     def action_close(self) -> None:
         self.dismiss(None)
+
+    async def action_quit_from_here(self) -> None:
+        """In a form, a q beside the text field is a slip. It must not cost what was typed."""
+        if any(field.value for field in self.query(Input)):
+            self.app.notify("Esc closes this window. Ctrl+Q quits.", markup=False)
+        else:
+            await self.app.action_quit()
 
 
 class ReportSaved(Window):
@@ -136,6 +146,10 @@ class AcceptRisk(Window):
             with Horizontal(classes="buttons"):
                 yield Button("Accept", id="accept")
                 yield Button("Cancel", id="cancel")
+
+    def on_mount(self) -> None:
+        super().on_mount()
+        self.query_one("#reason", Input).focus()  # otherwise the box itself would take the keys
 
     def _value(self, name: str) -> str:
         return self.query_one(f"#{name}", Input).value.strip()
@@ -261,6 +275,25 @@ class Stopped(Window):
         self.dismiss(event.button.id)
 
 
+class Leave(Window):
+    """Something is still running. Pressing q again means yes. Returns true to quit."""
+
+    def __init__(self, what: str, meaning: str, stay: str) -> None:
+        super().__init__()
+        self._what, self._meaning, self._stay = what, meaning, stay
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="box"):
+            yield Say(((self._what, "bold"),), (), (self._meaning,))
+            with Horizontal(classes="buttons"):
+                yield Button("Quit", id="quit")
+                yield Button(self._stay, id="stay")
+
+    @on(Button.Pressed)
+    def _pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(event.button.id == "quit")
+
+
 class Help(Window):
     def compose(self) -> ComposeResult:
         s = self.app.signs  # type: ignore[attr-defined]
@@ -277,7 +310,7 @@ class Help(Window):
             ("x", "accept a risk for some time"),
             ("Space, a", "in a job: choose one, choose all or none"),
             ("e", "save a report"), ("s", "set up a scan"),
-            ("t", "light or dark"), ("m", "menu"), ("Ctrl+P", "commands"), ("q", "quit"),
+            ("t", "light or dark"), ("m", "menu"), ("Ctrl+P", "commands"), ("q", "quit, at any time"),
         )  # fmt: skip
         with VerticalScroll(classes="box"):
             yield Say(
@@ -347,10 +380,11 @@ class LiveScan(Screen[None]):
         self._total = 0
         self._over = 0
         self._began = time.monotonic()
-        self._dirty = True
+        self._inbox: deque[tuple[str, str, str]] = deque()  # filled by the thread of the scan
         self._heard = 0
         self._shown = -1
         self.name_of_scan = ""
+        self.at_the_end = False  # everything is read, and there is nothing left to stop
 
     def compose(self) -> ComposeResult:
         yield Say(id="head")
@@ -369,6 +403,7 @@ class LiveScan(Screen[None]):
         self.query_one(KeyBar).show([
             Hint("↑↓", "Move", weight=5), Hint("d", other, "screen.technical", 6),
             Hint("Esc", "Stop. Everything that was read is kept", "screen.stop", 9),
+            Hint("q", "Quit", "app.quit", 8),
         ])  # fmt: skip
 
     def _draw(self, item: Cause | tuple[str, str, str], width: int) -> Line:
@@ -386,8 +421,10 @@ class LiveScan(Screen[None]):
         )  # fmt: skip
 
     def note(self, unit: str, kind: str, text: str) -> None:
-        """Called for every event of the scan, so it only remembers. Drawing happens later."""
-        self._dirty = True
+        """Called for every event, in the thread of the scan. So it only puts it into the box."""
+        self._inbox.append((unit, kind, text))
+
+    def _hear(self, unit: str, kind: str, text: str) -> None:
         if kind == "units":
             self._total = int(text)
         elif kind == "finished":
@@ -400,6 +437,9 @@ class LiveScan(Screen[None]):
             self._phase = f"Prowler checks {text}"
         elif kind == "judge":
             self._phase = "Judging what was read"
+            self.at_the_end = True
+        elif kind == "write":
+            self._phase = "Writing the report"
         elif kind in ("page", "done"):
             self._pages[unit] += 1
             self._reading.pop(unit, None)
@@ -413,8 +453,12 @@ class LiveScan(Screen[None]):
             self.story.hear(unit, kind, text)
             self._heard += 1
 
+    def catch_up(self) -> None:
+        while self._inbox:
+            self._hear(*self._inbox.popleft())
+
     def paint(self) -> None:
-        self._dirty = False
+        self.catch_up()
         self.query_one("#head", Say).say(
             ((f"{self._phase}: {self._where()}", "bold"),),
             self._bar(),
@@ -484,5 +528,8 @@ class LiveScan(Screen[None]):
         )  # fmt: skip
 
     def action_stop(self) -> None:
-        self._phase, self._dirty = "Stopping", True
+        if self.at_the_end:
+            self.app.say("Everything is read. The result is there in a moment.")  # type: ignore[attr-defined]
+            return
+        self._phase = "Stopping"
         self.app.stop_scan()  # type: ignore[attr-defined]

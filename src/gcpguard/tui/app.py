@@ -1,10 +1,14 @@
 """The terminal interface."""
 
+import asyncio
+import signal
+import sys
+import traceback
 from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NoReturn
 
 import rich
 from rich.segment import Segments
@@ -19,10 +23,10 @@ from textual.scrollbar import ScrollBar
 from textual.widgets import ContentSwitcher, Input
 from textual.worker import Worker, WorkerState
 
-from gcpguard import gcloud
+from gcpguard import gcloud, leaving
 from gcpguard.app import Finished, Options, ScanRun, clock, export, judge, read_settings
 from gcpguard.connections import Connection, ConnectionFile
-from gcpguard.export.bundle import default_folder
+from gcpguard.export.bundle import Saved, default_folder
 from gcpguard.library import Library, config_file
 from gcpguard.mark import TEXT
 from gcpguard.model import Result, Status
@@ -44,6 +48,7 @@ from gcpguard.tui.windows import (
     AcceptRisk,
     Connections,
     Help,
+    Leave,
     LiveScan,
     Menu,
     ReportSaved,
@@ -169,6 +174,8 @@ class GcpguardApp(App[int]):
         self._example: Library | None = None  # invented data, for somebody who only looks
         self._real: Library | None = None
         self._run: ScanRun | None = None
+        self._saving = False  # a report is being written
+        self._leaving = False
         self._live: LiveScan | None = None
         if plain:
             ScrollBar.renderer = PlainScrollBar
@@ -225,7 +232,8 @@ class GcpguardApp(App[int]):
 
     @staticmethod
     def _end_forgotten_sign_ins() -> None:
-        """After a crash, a browser sign-in can be left that no connection uses."""
+        """After a crash, a browser sign-in or a folder can be left that nobody uses."""
+        leaving.sweep()
         for folder in ConnectionFile().forgotten_sign_ins():
             gcloud.logout(folder)
 
@@ -257,11 +265,17 @@ class GcpguardApp(App[int]):
     @on(Worker.StateChanged)
     def _worker(self, event: Worker.StateChanged) -> None:
         worker = event.worker
+        if worker.group == "export" and event.state in (WorkerState.ERROR, WorkerState.SUCCESS):
+            self._saving = False
+        if self._leaving:
+            return
         if event.state is WorkerState.ERROR:
             self._close_live()
             self.say(f"Problem: {worker.error}", bad=True)
         elif event.state is WorkerState.SUCCESS and isinstance(worker.result, Report):
             self.show(worker.result)
+        elif event.state is WorkerState.SUCCESS and isinstance(worker.result, Saved):
+            self.push_screen(ReportSaved(worker.result))
         elif event.state is WorkerState.SUCCESS and isinstance(worker.result, Finished):
             self._finished(worker.result)
 
@@ -573,14 +587,16 @@ class GcpguardApp(App[int]):
     # --- saving
 
     def action_export(self) -> None:
+        if self._saving:
+            return
+        self._saving = True
         self.say("Writing the report")
         self._export()
 
     @work(thread=True, exclusive=True, group="export", exit_on_error=False)
-    def _export(self) -> None:
+    def _export(self) -> Saved:
         assert self.report is not None  # noqa: S101 - for the type checker
-        saved = export(self.report, self.options)
-        self.call_from_thread(self.push_screen, ReportSaved(saved))
+        return export(self.report, self.options)
 
     # --- scanning
 
@@ -691,16 +707,16 @@ class GcpguardApp(App[int]):
         self.options = options
         live = self._live = LiveScan(options.scope or options.resume)
 
-        def tell(unit: str, kind: str, text: str) -> None:
-            live.note(unit, kind, text)
-
-        self._run = ScanRun(options, self.library, tell=tell, engine_options=self._engine_options)
+        self._run = ScanRun(
+            options, self.library, tell=live.note, engine_options=self._engine_options
+        )
         self.push_screen(live)
         self._scanning(self._run)
 
-    @work(exclusive=True, group="scan", exit_on_error=False)
-    async def _scanning(self, run: ScanRun) -> Finished:
-        return await run.run()
+    @work(thread=True, group="scan", exit_on_error=False)
+    def _scanning(self, run: ScanRun) -> Finished:
+        """In a thread of its own, so that nothing in a scan can freeze the interface."""
+        return run.execute()
 
     def stop_scan(self) -> None:
         if self._run is not None:
@@ -714,6 +730,8 @@ class GcpguardApp(App[int]):
         self._live, self._run = None, None
 
     def _finished(self, finished: Finished) -> None:
+        if self._leaving:
+            return
         self._close_live()
         self.scan_id = finished.scan_id
         if finished.report is None:
@@ -724,9 +742,72 @@ class GcpguardApp(App[int]):
         if finished.saved is not None:
             self.push_screen(ReportSaved(finished.saved))
 
-    async def action_quit(self) -> None:
+    # --- quitting
+
+    def _still_running(self) -> tuple[str, str, str] | None:
+        """What a person should know before they quit, or nothing."""
+        kept = "Everything that was read is saved. You can go on from there later."
         if self._run is not None:
-            self.stop_scan()
-            self.say("Stopping the scan first. Press q again when it has ended.")
-            return
+            if self._live is not None and self._live.at_the_end:
+                text = "The scan is saved. Only its report would be missing."
+                return "The result is almost ready.", text, "Wait for it"
+            return "A scan is running.", kept, "Keep scanning"
+        if self._saving:
+            text = "If you quit now, this report is not saved. The scan itself is."
+            return "The report is still being written.", text, "Wait for it"
+        return None
+
+    async def action_quit(self) -> None:
+        """Works everywhere and never waits. While something runs it asks once."""
+        what = None if isinstance(self.screen, Leave) else self._still_running()
+        if what is None:
+            self.leave()
+        else:
+            self.push_screen(Leave(*what), lambda sure: self.leave() if sure else None)
+
+    def action_help_quit(self) -> None:
+        """People press Ctrl+C to get out, so it gets them out."""
+        self.call_later(self.action_quit)
+
+    def leave(self) -> None:
+        self._leaving = True
+        self.stop_scan()
         self.exit(0)
+
+    def run_and_leave(self, **how: Any) -> NoReturn:
+        """The whole life of the program. It ends at once, whatever is still going on."""
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        if sys.platform != "win32":
+            for ending in (signal.SIGTERM, signal.SIGHUP):  # also when the window is closed
+                loop.add_signal_handler(ending, self.leave)
+        code = 1
+        try:
+            code = self.run(loop=loop, **how) or self.return_code or 0
+        except KeyboardInterrupt:
+            self.leave()
+            code = 130
+        except Exception:
+            traceback.print_exc()
+        run = self._run
+        if run is not None:
+            run.control.stop()
+            if words := self._farewell():
+                print(words)
+        leaving.now(code, [run.over] if run is not None else [])
+
+    def _farewell(self) -> str:
+        """How to go on, because the window with the answer is gone."""
+        live = self._live
+        if live is None:
+            return ""
+        live.catch_up()
+        if not live.name_of_scan:
+            return "The scan had not begun."
+        if live.at_the_end:
+            return "The scan is saved. Open it with: gcpguard ui"
+        return (
+            "The scan was stopped. Everything that was read is saved.\n"
+            f"Go on with: gcpguard scan --resume {live.name_of_scan}\n"
+            "Or start gcpguard ui and press s."
+        )

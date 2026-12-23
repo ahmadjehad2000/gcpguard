@@ -12,6 +12,7 @@ from textual.binding import Binding, BindingType
 from textual.containers import Vertical
 from textual.screen import Screen
 
+from gcpguard import leaving
 from gcpguard.library import Library
 from gcpguard.tui.keys import Hint, KeyBar
 from gcpguard.tui.look import Line, Say
@@ -96,6 +97,7 @@ class Welcome(Screen[str]):
 def example_library() -> Library:
     """Scans of an invented company, in a folder that disappears with the program."""
     folder = Path(tempfile.mkdtemp(prefix="gcpguard-example-"))
+    leaving.remember(folder)
     for item in resources.files("gcpguard").joinpath("example").iterdir():
         if item.name.endswith(".scan"):
             place = folder / "scans" / item.name.removesuffix(".scan")

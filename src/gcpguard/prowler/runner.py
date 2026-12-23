@@ -3,14 +3,13 @@
 import json
 import os
 import re
-import tempfile
 import threading
 from collections.abc import Callable, Sequence
-from pathlib import Path
 from typing import Any
 
 from google.auth.exceptions import GoogleAuthError
 
+from gcpguard import leaving
 from gcpguard.private import make_private_dir
 from gcpguard.procs import find_program, run
 from gcpguard.store import FINAL, Asset, Snapshot, Unit, UnitState
@@ -117,9 +116,9 @@ class ProwlerRunner:
             environment, impersonate = self._sign_in()
         except GoogleAuthError as error:
             raise _Failed(f"the sign-in did not work ({type(error).__name__})") from None
-        with tempfile.TemporaryDirectory(prefix="gcpguard-", ignore_cleanup_errors=True) as name:
+        with leaving.temporary() as place:
             # The raw output has not been filtered yet, so nobody else may see it.
-            folder = Path(name, "out")
+            folder = place / "out"
             make_private_dir(folder)
             log = folder / "prowler.log"
             args = [

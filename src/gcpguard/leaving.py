@@ -1,0 +1,93 @@
+"""End the program at once, and leave nothing behind.
+
+Python waits at its end for every thread, and a thread can wait a minute for Google. Nobody who
+quits should wait for that. Everything that was read is already saved, so it is safe to go.
+"""
+
+import contextlib
+import logging
+import os
+import re
+import shutil
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Iterator, Sequence
+from pathlib import Path
+from typing import NoReturn
+
+GRACE = 1.0  # seconds in which a scan can close its file and stop its helpers by itself
+_OLD = 24 * 3600.0
+_OURS = re.compile(r"^gcpguard-(?:example-)?[a-z0-9_]{8}$")
+_folders: set[Path] = set()
+_lock = threading.Lock()
+
+
+def remember(folder: Path) -> None:
+    """This folder is only needed while the program runs."""
+    with _lock:
+        _folders.add(folder)
+
+
+def forget(folder: Path) -> None:
+    with _lock:
+        _folders.discard(folder)
+
+
+@contextlib.contextmanager
+def temporary() -> Iterator[Path]:
+    """A private folder that also disappears when the program ends in the middle."""
+    folder = Path(tempfile.mkdtemp(prefix="gcpguard-"))
+    remember(folder)
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+        forget(folder)
+
+
+def clean() -> None:
+    from gcpguard import procs
+
+    procs.stop_all()
+    with _lock:
+        left = list(_folders)
+    for _ in range(4):  # Windows holds files for a moment after their process ended
+        left = [folder for folder in left if _is_left(folder)]
+        if not left:
+            return
+        time.sleep(0.05)
+
+
+def _is_left(folder: Path) -> bool:
+    shutil.rmtree(folder, ignore_errors=True)
+    return folder.exists()
+
+
+def sweep() -> None:
+    """After a crash or a power cut: remove our temporary folders that are older than a day."""
+    with contextlib.suppress(OSError):
+        for folder in Path(tempfile.gettempdir()).glob("gcpguard-*"):
+            with contextlib.suppress(OSError):
+                old = time.time() - folder.stat().st_mtime > _OLD
+                if old and _OURS.match(folder.name) and folder.is_dir() and not folder.is_symlink():
+                    shutil.rmtree(folder, ignore_errors=True)
+
+
+def now(code: int, wait_for: Sequence[threading.Event] = ()) -> NoReturn:
+    """Give the scan a moment to end properly, clean up, and go."""
+    with contextlib.suppress(KeyboardInterrupt):  # an impatient person gets it even faster
+        end = time.monotonic() + GRACE
+        for over in wait_for:
+            over.wait(max(0.0, end - time.monotonic()))
+    with contextlib.suppress(KeyboardInterrupt):
+        clean()
+    logging.shutdown()
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.flush()
+    os._exit(code)
+
+
+__all__ = ["GRACE", "clean", "forget", "now", "remember", "sweep", "temporary"]

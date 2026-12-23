@@ -1,11 +1,12 @@
 """Command line entry point."""
 
-import asyncio
 import json
 import os
 import signal
 import sys
+import threading
 from collections.abc import Callable
+from concurrent.futures import Future, wait
 from contextlib import suppress
 from datetime import timedelta
 from io import TextIOWrapper
@@ -15,10 +16,12 @@ from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 import typer
 
 import gcpguard
+from gcpguard import leaving
 from gcpguard.model import Status
 from gcpguard.plain import Story, data_name, place_name
 from gcpguard.safetext import clean, shorten
 
+_stopped = False  # somebody asked a running scan to stop
 app = typer.Typer(
     name="gcpguard",
     help="Security posture scanner for Google Cloud. It only reads.",
@@ -137,6 +140,22 @@ class _Progress:
             typer.echo(f"  {shorten(clean(words), 160)}", err=True)
 
 
+def _in_background[T](work: Callable[[], T]) -> T:
+    """This thread stays free, because a signal is only heard between two steps of it."""
+    result: Future[T] = Future()
+
+    def do() -> None:
+        try:
+            result.set_result(work())
+        except BaseException as error:
+            result.set_exception(error)
+
+    threading.Thread(target=do, daemon=True).start()
+    while not result.done():
+        wait([result], timeout=0.2)
+    return result.result()
+
+
 def _summary(finished: object) -> None:
     from gcpguard.app import Finished
     from gcpguard.palette import WORD
@@ -226,23 +245,32 @@ def scan(
         return _run(options)
 
     def _run(options: "Options") -> object:
+        global _stopped
+        _stopped = False
         run = ScanRun(options, library, tell=_Progress(quiet))
-        previous = signal.getsignal(signal.SIGINT)
+        # Closing the terminal or a stop by the system must end Prowler too, like Ctrl+C.
+        names = ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK")
+        kinds = [getattr(signal, name) for name in names if hasattr(signal, name)]
+        previous = {kind: signal.getsignal(kind) for kind in kinds}
 
         def interrupted(*_: object) -> None:
-            typer.echo(
-                "Stopping after the current page. Press Ctrl+C again to stop hard.", err=True
-            )
+            global _stopped
+            if _stopped:
+                leaving.now(130)
+            _stopped = True
             run.control.stop()
-            signal.signal(signal.SIGINT, previous)
+            with suppress(OSError):  # the terminal may be gone
+                typer.echo("Stopping. Everything that was read is kept.", err=True)
 
         with suppress(ValueError):  # only possible in the main thread
-            signal.signal(signal.SIGINT, interrupted)
+            for kind in kinds:
+                signal.signal(kind, interrupted)
         try:
-            return asyncio.run(run.run())
+            return _in_background(run.execute)
         finally:
             with suppress(ValueError):
-                signal.signal(signal.SIGINT, previous)
+                for kind, handler in previous.items():
+                    signal.signal(kind, handler)
 
     finished = _guarded(work)
     _summary(finished)
@@ -307,7 +335,7 @@ def ui(
 
     base = _options(own_domain, rules, exceptions, label, logo, out)
     options = replace(base, scope=scope, impersonate=impersonate, prowler=not no_prowler)
-    raise typer.Exit(GcpguardApp(options, scan_id=scan_name, plain=ascii_only).run() or 0)
+    GcpguardApp(options, scan_id=scan_name, plain=ascii_only).run_and_leave()
 
 
 @app.command("eval")
@@ -546,4 +574,9 @@ def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, TextIOWrapper):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    app()
+    try:
+        app()
+    except SystemExit as end:
+        if _stopped:  # a question to Google may still be open, and nobody should wait for it
+            leaving.now(end.code if isinstance(end.code, int) else 1)
+        raise

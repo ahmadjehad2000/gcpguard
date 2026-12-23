@@ -1,6 +1,7 @@
 """Do not trust a listing: compare random nodes with what the nodes themselves say."""
 
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,8 +31,9 @@ def _grants(policy: dict[str, Any]) -> set[tuple[str, str, str]]:
 
 
 def verify_iam(
-    snapshot: Snapshot, tree: Hierarchy, google: Caller, rng: random.Random | None = None
-) -> Verification:
+    snapshot: Snapshot, tree: Hierarchy, google: Caller, rng: random.Random | None = None,
+    stopped: Callable[[], bool] = lambda: False,
+) -> Verification:  # fmt: skip
     assets, _ = snapshot.assets("*", IAM_POLICY)
     listed = {a.name.removeprefix(_PREFIX): a.data for a in assets if a.name.startswith(_PREFIX)}
     scope = snapshot.get_meta("scope")
@@ -40,6 +42,8 @@ def verify_iam(
     checked, refused, wrong = 0, 0, []
     ids = tree.projects()
     for node in chosen:
+        if stopped():
+            return Verification(checked, refused, ())
         kind = node.split("/", 1)[0]
         try:
             truth = google.call(

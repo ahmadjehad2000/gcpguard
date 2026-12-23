@@ -3,11 +3,13 @@
 import asyncio
 import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from gcpguard import leaving
 from gcpguard.checks.engine import load_checks, types_to_read
 from gcpguard.export.bundle import Saved, default_folder, write_bundle
 from gcpguard.library import Library, config_file
@@ -146,9 +148,21 @@ class ScanRun:
     control: Control = field(default_factory=Control)
     tell: Callable[[str, str, str], None] = lambda unit, kind, text: None
     engine_options: dict[str, Any] = field(default_factory=dict)
+    over: threading.Event = field(default_factory=threading.Event)  # nothing is open any more
+
+    def execute(self) -> Finished:
+        """Run it in this thread. A question to Google that is still open keeps nobody here."""
+        loop = asyncio.new_event_loop()
+        loop.set_default_executor(ThreadPoolExecutor(thread_name_prefix="gcpguard-google"))
+        try:
+            return loop.run_until_complete(self.run())
+        finally:
+            loop.close()
+            self.over.set()
 
     async def run(self) -> Finished:
         options = self.options
+        leaving.sweep()
         settings = read_settings(options)
         started = asyncio.get_running_loop().time()
         google, signed = connect(options)
@@ -187,10 +201,13 @@ class ScanRun:
                     return Finished(name, Outcome.STOPPED)
             else:
                 snapshot.set_meta("no_prowler", "the time limit came first")
+            if self.control.stopped.is_set():
+                return Finished(name, Outcome.STOPPED)
         self.tell("", "judge", "")
         report = judge(self.library, name, settings)
         with Snapshot.open(self.library.path(name)) as snapshot:
             save_score(snapshot, report)
+        self.tell("", "write", "")
         saved = export(report, options) if options.export else None
         return Finished(name, end.outcome, report, saved)
 

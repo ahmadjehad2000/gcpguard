@@ -16,6 +16,7 @@ First version, not released.
 - Navigation with the arrow keys, Enter and Esc, links from every gap and control to its answers, and an example to look at before signing in
 - The scan says each cause once and in plain words, with names instead of numbers. The technical log is one key away
 - The check before the scan also looks at the folders and the organization above, and writes the text for an admin
+- Quitting works at any moment and at once: during a scan, in every window, and when the terminal is closed. Nothing keeps running, and the scan can go on later
 - Six ways to sign in, and saved connections that hold no secret
 - 61 of 63 kinds of data without Asset Inventory, and organization scans without rights on the organization
 - Logo: a goose in the shape of a G
