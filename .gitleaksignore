@@ -1,0 +1,6 @@
+# Checked by a person: these are not secrets. The field "key" of the invented sample report is a
+# hash of a check and a resource name, which gcpguard uses to compare two scans.
+3a4b8c033a60b1305554290670923863cb44eaf7:docs/sample-report/results.json:generic-api-key:407
+3a4b8c033a60b1305554290670923863cb44eaf7:docs/sample-report/results.json:generic-api-key:491
+3a4b8c033a60b1305554290670923863cb44eaf7:docs/sample-report/results.json:generic-api-key:827
+3a4b8c033a60b1305554290670923863cb44eaf7:docs/sample-report/results.json:generic-api-key:1089
