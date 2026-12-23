@@ -15,6 +15,8 @@
     - container.v1:Cluster.controlPlaneEndpointsConfig.ipEndpointsConfig.authorizedNetworksConfig.enabled
     - container.v1:Cluster.privateClusterConfig.enablePrivateEndpoint
   finding: The Kubernetes control plane accepts connections from the whole internet
+  job: Close the Kubernetes control plane to the internet
+  choose_first: true
   reason: Anyone can try stolen credentials or a new Kubernetes flaw against the API server.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --enable-master-authorized-networks --master-authorized-networks={your_cidr}
@@ -28,6 +30,8 @@
   schema:
     - container.v1:Cluster.controlPlaneEndpointsConfig.ipEndpointsConfig.authorizedNetworksConfig.cidrBlocks.cidrBlock
   finding: The authorized networks of the control plane include every address
+  job: Name the networks that may reach the control plane
+  choose_first: true
   reason: The protection looks switched on, but it lets everybody through.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --enable-master-authorized-networks --master-authorized-networks={your_cidr}
@@ -43,6 +47,7 @@
     - container.v1:Cluster.privateClusterConfig.enablePrivateNodes
     - container.v1:Cluster.nodePools.networkConfig.enablePrivateNodes
   finding: Kubernetes nodes have public addresses
+  job: Give Kubernetes nodes private addresses only
   reason: Every node can be reached and probed from the internet.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --enable-private-nodes
@@ -57,6 +62,8 @@
   missing: pass
   schema: ["container.v1:Cluster.legacyAbac.enabled"]
   finding: Legacy authorization (ABAC) is on
+  job: Switch off legacy authorization in Kubernetes
+  choose_first: true
   reason: It gives broad rights to every service account in the cluster and ignores RBAC.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --no-enable-legacy-authorization
@@ -71,6 +78,7 @@
   missing: fail
   schema: ["container.v1:Cluster.workloadIdentityConfig.workloadPool"]
   finding: Workload Identity Federation is off
+  job: Switch on Workload Identity Federation
   reason: Pods use the identity of the node, so one broken pod gets the rights of all of them.
   fix: gcloud container clusters update {name} --location={location} --project={project}
     --workload-pool={project}.svc.id.goog
@@ -86,6 +94,7 @@
   missing: fail
   schema: ["container.v1:Cluster.nodePools.config.workloadMetadataConfig.mode"]
   finding: Pods can read the metadata of their node
+  job: Hide the node metadata from pods
   reason: The metadata server hands out access tokens of the node's service account.
   fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location}
     --project={project} --workload-metadata=GKE_METADATA
@@ -98,6 +107,7 @@
   function: gke.client_certificate
   schema: ["container.v1:Cluster.masterAuth.clientCertificateConfig.issueClientCertificate"]
   finding: The cluster issues client certificates
+  job: Stop issuing client certificates
   reason: These certificates cannot be revoked and work until they expire.
   fix: gcloud container clusters create {your_new_cluster} --location={location}
     --project={project} --no-issue-client-certificate
@@ -112,6 +122,7 @@
   missing: unknown
   schema: ["container.v1:Cluster.nodePools.config.kubeletConfig.insecureKubeletReadonlyPortEnabled"]
   finding: The kubelet answers without a password on port 10255
+  job: Close the kubelet port without a password
   reason: Any pod can list the workloads and settings of its node.
   fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location}
     --project={project} --no-enable-insecure-kubelet-readonly-port
@@ -126,6 +137,7 @@
     - container.v1:Cluster.nodePools.config.serviceAccount
     - container.v1:Cluster.nodePools.config.oauthScopes
   finding: Nodes run as the default account with full scope
+  job: Give nodes an account of their own
   reason: The default account is often an editor, so one broken node can change the project.
   fix: gcloud container node-pools create {your_new_pool} --cluster={name}
     --location={location} --project={project} --service-account={your_account}
@@ -141,6 +153,8 @@
   verified: false
   unverified_because: Kubernetes objects are not part of Google's API descriptions
   finding: Kubernetes roles are given to unauthenticated or to all authenticated users
+  job: Take Kubernetes roles away from everyone
+  choose_first: true
   reason: Every Google account counts as authenticated, so this is close to public access.
   fix: kubectl delete {binding} {name} --context=gke_{project}_{location}_{cluster} {opt_namespace}
   warning: Check who uses this binding first. The context exists after gcloud container clusters get-credentials.
@@ -155,6 +169,8 @@
   verified: false
   unverified_because: Kubernetes objects are not part of Google's API descriptions
   finding: The cluster-admin role is given to additional identities
+  job: Take the cluster-admin role away
+  choose_first: true
   reason: Whoever controls one of them controls every workload and secret in the cluster.
   fix: kubectl delete {binding} {name} --context=gke_{project}_{location}_{cluster} {opt_namespace}
   warning: Give a smaller role first, or the owner of this binding loses access.
@@ -170,6 +186,8 @@
     - run.v2:GoogleCloudRunV2Service.invokerIamDisabled
     - run.v1:Service.metadata.annotations
   finding: Anyone can call this Cloud Run service, because the invoker check is off
+  job: Switch on the access check of Cloud Run services
+  choose_first: true
   reason: Google does not ask who is calling, whatever the access policy says.
   fix: gcloud run services update {name} --region={location} --project={project}
     --invoker-iam-check
@@ -184,6 +202,8 @@
     - run.v2:GoogleCloudRunV2Service.ingress
     - run.v1:Service.metadata.annotations
   finding: The Cloud Run service accepts traffic from the whole internet
+  job: Close Cloud Run services to the internet
+  choose_first: true
   reason: Requests can skip a load balancer and its Cloud Armor rules.
   fix: gcloud run services update {name} --region={location} --project={project}
     --ingress=internal-and-cloud-load-balancing
@@ -198,6 +218,8 @@
     - run.v2:GoogleCloudRunV2Service.template.serviceAccount
     - run.v1:Service.spec.template.spec.serviceAccountName
   finding: The Cloud Run service runs as a default account
+  job: Give Cloud Run services an account of their own
+  choose_first: true
   reason: The default account is shared and often an editor of the project.
   fix: gcloud run services update {name} --region={location} --project={project}
     --service-account={your_account}
@@ -213,8 +235,10 @@
     - run.v2:GoogleCloudRunV2Service.template.containers.env.value
     - run.v1:Service.spec.template.spec.containers.env.value
   finding: A secret is stored in an environment variable of a Cloud Run service
+  job: Move secrets out of Cloud Run variables
   reason: Everyone who may view the service can read it, and old revisions keep it.
   fix: gcloud run services update {name} --region={location} --project={project}
+    {opt_container} --remove-env-vars={your_variable}
     --update-secrets={your_variable}={your_secret}:latest
   warning: Change the secret itself too. It has been readable until now.
 
@@ -227,6 +251,8 @@
     - run.v2:GoogleCloudRunV2Job.template.template.serviceAccount
     - run.v1:Job.spec.template.spec.template.spec.serviceAccountName
   finding: The Cloud Run job runs as a default account
+  job: Give Cloud Run jobs an account of their own
+  choose_first: true
   reason: The default account is shared and often an editor of the project.
   fix: gcloud run jobs update {name} --region={location} --project={project}
     --service-account={your_account}
@@ -240,8 +266,10 @@
   args: { places: ["env["] }
   schema: ["run.v2:GoogleCloudRunV2Job.template.template.containers.env.value"]
   finding: A secret is stored in an environment variable of a Cloud Run job
+  job: Move secrets out of Cloud Run job variables
   reason: Everyone who may view the job can read it.
   fix: gcloud run jobs update {name} --region={location} --project={project}
+    {opt_container} --remove-env-vars={your_variable}
     --update-secrets={your_variable}={your_secret}:latest
   warning: Change the secret itself too. It has been readable until now.
 
@@ -255,8 +283,10 @@
     - cloudfunctions.v2:Function.serviceConfig.environmentVariables
     - cloudfunctions.v2:Function.buildConfig.environmentVariables
   finding: A secret is stored in an environment variable of a function
+  job: Move secrets out of function variables
   reason: Everyone who may view the function can read it.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
+    --remove-env-vars={your_variable}
     --update-secrets={your_variable}={your_secret}:latest
   warning: This deploys the code from the folder that you name as source. Use the right version. Change the secret itself too.
 
@@ -267,6 +297,8 @@
   function: functions.default_account
   schema: ["cloudfunctions.v2:Function.serviceConfig.serviceAccountEmail"]
   finding: The function runs as a default account
+  job: Give functions an account of their own
+  choose_first: true
   reason: The default account is shared and often an editor of the project.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --service-account={your_account}
@@ -282,6 +314,8 @@
   missing: unknown
   schema: ["cloudfunctions.v2:Function.serviceConfig.ingressSettings"]
   finding: The function accepts traffic from the whole internet
+  job: Close functions to the internet
+  choose_first: true
   reason: Requests can skip a load balancer and its Cloud Armor rules.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --ingress-settings=internal-and-gclb
@@ -297,6 +331,7 @@
     - cloudfunctions.v2:Function.eventTrigger
     - cloudfunctions.v2:Function.serviceConfig.securityLevel
   finding: The function accepts connections without encryption
+  job: Make functions refuse plain HTTP
   reason: Tokens and data can be read on the way.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project}
     --security-level=secure-always
@@ -320,6 +355,8 @@
     - compute.v1:Firewall.priority
     - compute.v1:Firewall.targetTags
   finding: A firewall rule opens every port to the internet
+  job: Close firewall rules that open every port
+  choose_first: true
   reason: Everything that listens on these machines can be attacked directly.
   fix: gcloud compute firewall-rules update {name} --project={project} --disabled
   warning: All traffic that needed this rule stops. Create a narrow rule first.
@@ -332,6 +369,8 @@
   args: { group: database }
   schema: ["compute.v1:Firewall.allowed.ports", "compute.v1:Firewall.sourceRanges"]
   finding: A firewall rule opens database ports to the internet
+  job: Close database ports to the internet
+  choose_first: true
   reason: Databases are found by scanners within minutes and are attacked automatically.
   fix: gcloud compute firewall-rules update {name} --project={project}
     --source-ranges={your_cidr}
@@ -346,6 +385,8 @@
   args: { group: admin }
   schema: ["compute.v1:Firewall.allowed.ports", "compute.v1:Firewall.sourceRanges"]
   finding: A firewall rule opens administration ports to the internet
+  job: Close administration ports to the internet
+  choose_first: true
   reason: Remote administration is the usual way in for ransomware.
   fix: gcloud compute firewall-rules update {name} --project={project}
     --source-ranges=35.235.240.0/20
@@ -365,6 +406,8 @@
     - compute.v1:FirewallPolicy.rules.match.layer4Configs.ipProtocol
     - compute.v1:FirewallPolicy.rules.match.layer4Configs.ports
   finding: A firewall policy opens risky ports to the internet
+  job: Close risky ports in firewall policies
+  choose_first: true
   reason: A policy applies before the rules of the network, and often to many projects.
   fix: gcloud compute firewall-policies rules update {priority} --firewall-policy={name}
     --organization={your_organization} --src-ip-ranges={your_cidr}
@@ -378,6 +421,8 @@
   args: { places: ["metadata.items["] }
   schema: ["compute.v1:Instance.metadata.items.value"]
   finding: A secret is stored in the metadata or startup script of a machine
+  job: Move secrets out of machine metadata
+  choose_first: true
   reason: Every process on the machine and everyone who may view it can read it.
   fix: gcloud compute instances remove-metadata {name} --zone={location} --project={project}
     --keys={your_key}
@@ -391,6 +436,8 @@
   args: { places: ["metadata.items["] }
   schema: ["compute.v1:InstanceTemplate.properties.metadata.items.value"]
   finding: A secret is stored in the metadata of an instance template
+  job: Move secrets out of instance templates
+  choose_first: true
   reason: Every machine made from the template gets a copy.
   fix: gcloud compute instance-templates delete {name} --project={project} {opt_region}
   warning: Templates cannot be changed. Make a new one and move the instance groups first.
@@ -403,6 +450,8 @@
   args: { places: ["etadata.items["] }
   schema: ["compute.v1:Project.commonInstanceMetadata.items.value"]
   finding: A secret is stored in the metadata of the whole project
+  job: Move secrets out of project metadata
+  choose_first: true
   reason: Every machine in the project can read it.
   fix: gcloud compute project-info remove-metadata --project={project} --keys={your_key}
   warning: Move the value to Secret Manager first, and change it. It has been readable.
@@ -417,6 +466,7 @@
     - compute.v1:InstanceTemplate.properties.serviceAccounts.email
     - compute.v1:InstanceTemplate.properties.serviceAccounts.scopes
   finding: An instance template uses the default account with full scope
+  job: Give instance templates an account of their own
   reason: One broken machine can then change the whole project.
   fix: gcloud compute instance-templates create {your_new_template} --project={project}
     --service-account={your_account} --scopes=cloud-platform
@@ -433,6 +483,8 @@
   needs: [orgpolicy.googleapis.com/Policy]
   schema: ["storage.v1:Bucket.iamConfiguration.publicAccessPrevention"]
   finding: Nothing prevents this bucket from becoming public
+  job: Keep buckets from becoming public
+  choose_first: true
   reason: One wrong grant is enough to publish everything in it.
   fix: gcloud storage buckets update gs://{name} --public-access-prevention
   warning: Existing public access stops, including public websites.
@@ -450,6 +502,8 @@
     - bigquery.v2:Dataset.access.specialGroup
     - bigquery.v2:Dataset.access.iamMember
   finding: A dataset is shared outside of the organization
+  job: Stop sharing datasets with outsiders
+  choose_first: true
   reason: People you do not manage can read or copy the data.
   fix: bq show --format=prettyjson {project}:{name}
   warning: Remove the entry under "access", then load the file with bq update --source.
@@ -464,6 +518,8 @@
     - sqladmin.v1:User.host
     - sqladmin.v1:User.type
   finding: The database user root may sign in from every address
+  job: Limit where the user root may sign in from
+  choose_first: true
   reason: Only the password protects the most powerful user of the database.
   fix: gcloud sql users delete root --host=% --instance={instance} --project={project}
   warning: Make sure that another administrator can sign in first.
@@ -477,6 +533,8 @@
   missing: pass
   schema: ["alloydb.v1:Instance.networkConfig.enablePublicIp"]
   finding: The AlloyDB instance has a public address
+  job: Take public addresses away from AlloyDB
+  choose_first: true
   reason: The database can be attacked from the internet.
   fix: gcloud alloydb instances update {name} --cluster={cluster} --region={location}
     --project={project} --assign-inbound-public-ip=NO_PUBLIC_IP
@@ -492,6 +550,7 @@
     - firebaserules.v1:Ruleset.source.files.content
     - firebaserules.v1:Release.rulesetName
   finding: Firebase rules let anyone read or write data
+  job: Close the Firebase rules
   reason: The database is open to every visitor who knows the project name.
   fix: firebase deploy --only firestore:rules,storage --project={project}
   warning: Write rules that check request.auth first. Test them, or your app loses access.
@@ -505,6 +564,8 @@
   missing: fail
   schema: ["redis.v1:Instance.authEnabled"]
   finding: The Redis instance asks for no password
+  job: Ask for a password in Redis
+  choose_first: true
   reason: Everything in the network can read and change the data.
   fix: gcloud redis instances update {name} --region={location} --project={project}
     --enable-auth
@@ -520,6 +581,7 @@
   missing: fail
   schema: ["redis.v1:Cluster.authorizationMode"]
   finding: The Redis cluster accepts everyone in the network
+  job: Ask for a sign-in in Redis clusters
   reason: Everything in the network can read and change the data.
   fix: gcloud redis clusters create {your_new_cluster} --region={location} --project={project}
     --auth-mode=iam-auth --network={your_network}
@@ -535,6 +597,7 @@
   missing: fail
   schema: ["memorystore.v1:Instance.authorizationMode"]
   finding: The Valkey instance accepts everyone in the network
+  job: Ask for a sign-in in Valkey
   reason: Everything in the network can read and change the data.
   fix: gcloud memorystore instances create {your_new_instance} --location={location}
     --project={project} --authorization-mode=iam-auth
@@ -550,6 +613,8 @@
     - file.v1:Instance.fileShares.nfsExportOptions.accessMode
     - file.v1:Instance.fileShares.nfsExportOptions.ipRanges
   finding: Every machine in the network has root rights on the file share
+  job: Take root rights away on file shares
+  choose_first: true
   reason: One broken machine can read and change all files.
   fix: gcloud filestore instances update {name} --location={location} --project={project}
     --flags-file={your_flags_file}
@@ -566,6 +631,7 @@
     - pubsub.v1:Subscription.pushConfig.pushEndpoint
     - pubsub.v1:Subscription.pushConfig.oidcToken.serviceAccountEmail
   finding: Pub/Sub sends messages without proof of who is sending
+  job: Let Pub/Sub prove who is sending
   reason: Anyone who finds the address can send false messages.
   fix: gcloud pubsub subscriptions update {name} --project={project}
     --push-endpoint={your_endpoint} --push-auth-service-account={your_account}
@@ -579,6 +645,8 @@
   function: iam.uploaded_key
   schema: ["iam.v1:ServiceAccountKey.keyOrigin"]
   finding: Someone uploaded their own key for a service account
+  job: Remove uploaded service account keys
+  choose_first: true
   reason: Uploaded keys are a quiet way to keep access, and they never expire.
   fix: gcloud iam service-accounts keys disable {key} --iam-account={serviceAccount}
     --project={project}
@@ -591,6 +659,7 @@
   function: build.default_account
   schema: ["cloudbuild.v1:BuildTrigger.serviceAccount", "cloudbuild.v1:BuildTrigger.disabled"]
   finding: Builds run as a default account
+  job: Give builds an account of their own
   reason: Whoever can change the build script gets the rights of this shared account.
   fix: gcloud builds triggers describe {name} --region={location} --project={project}
   warning: Set your own service account on the trigger, with only the rights the build needs.
@@ -604,6 +673,7 @@
     - cloudbuild.v1:BuildTrigger.github.pullRequest.commentControl
     - cloudbuild.v1:BuildTrigger.repositoryEventConfig.pullRequest.commentControl
   finding: A pull request from anyone starts a build
+  job: Ask before building pull requests from outside
   reason: Strangers can run their own code with the rights of your build account.
   fix: gcloud builds triggers describe {name} --region={location} --project={project}
   warning: Set comment control to "Required" on the trigger. A maintainer then writes /gcbrun.
@@ -616,6 +686,7 @@
   args: { places: ["substitutions.", "env["] }
   schema: ["cloudbuild.v1:BuildTrigger.substitutions", "cloudbuild.v1:BuildTrigger.build.steps.env"]
   finding: A secret is stored in the variables of a build trigger
+  job: Move secrets out of build triggers
   reason: Everyone who may view builds can read it, also in old builds.
   fix: gcloud builds triggers describe {name} --region={location} --project={project}
   warning: Use availableSecrets from Secret Manager, and change the secret.
@@ -634,6 +705,7 @@
     - logging.v2:LogSink.filter
     - logging.v2:LogSink.disabled
   finding: No sink collects the audit logs of the whole organization
+  job: Collect the audit logs of the organization
   reason: An attacker who takes over a project can delete the only copy of its logs.
   fix: gcloud logging sinks create audit-logs {your_destination} --include-children
     --organization={your_organization}
@@ -647,6 +719,7 @@
   function: logging.audit_excluded
   schema: ["logging.v2:LogSink.exclusions.filter", "logging.v2:LogSink.exclusions.disabled"]
   finding: A sink throws audit logs away
+  job: Stop throwing audit logs away
   reason: What an attacker does would leave no trace there.
   fix: gcloud logging sinks update {name} {owner} --remove-exclusions={your_exclusion}
   warning: More logs are stored, which costs money.
@@ -660,6 +733,7 @@
   missing: pass
   schema: ["logging.v2:LogSink.disabled"]
   finding: A log sink is switched off
+  job: Switch log sinks on again
   reason: Somebody wanted these logs, and they are not collected.
   fix: gcloud logging sinks update {name} {owner} --no-disabled
   warning: Delete the sink instead when nobody needs it.
@@ -672,6 +746,8 @@
   needs: [storage.googleapis.com/Bucket]
   schema: ["logging.v2:LogSink.destination"]
   finding: A sink sends logs out of the organization
+  job: Keep logs inside the organization
+  choose_first: true
   reason: Logs contain names, addresses and actions, and may be leaving on purpose.
   fix: gcloud logging sinks describe {name} {owner}
   warning: Ask the owner first. It may be a security service that you pay for.
@@ -690,6 +766,8 @@
     - accesscontextmanager.v1:AccessLevel.basic.combiningFunction
     - accesscontextmanager.v1:AccessLevel.custom.expr
   finding: An access level accepts everyone
+  job: Narrow the access levels
+  choose_first: true
   reason: Every perimeter that trusts this level is open.
   fix: gcloud access-context-manager levels update {name} --policy={accessPolicy}
     --basic-level-spec={your_conditions_file}
@@ -705,6 +783,8 @@
     - accesscontextmanager.v1:ServicePerimeter.status.ingressPolicies.ingressFrom.identityType
     - accesscontextmanager.v1:ServicePerimeter.status.ingressPolicies.ingressFrom.sources.accessLevel
   finding: A perimeter lets any identity in from any place
+  job: Name who may enter the perimeter
+  choose_first: true
   reason: The perimeter then no longer stops stolen credentials.
   fix: gcloud access-context-manager perimeters update {name} --policy={accessPolicy}
     --set-ingress-policies={your_policies_file}
@@ -730,6 +810,8 @@
     - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.inheritFromParent
     - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.reset
   finding: Service account keys may be created
+  job: Forbid new service account keys
+  choose_first: true
   reason: Keys are copied into code and chats, and they never expire.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Programs that still need new keys stop. Existing keys keep working.
@@ -744,6 +826,7 @@
     constraints: [iam.managed.disableServiceAccountKeyUpload, iam.disableServiceAccountKeyUpload]
   schema: *orgpolicy
   finding: Service account keys may be uploaded
+  job: Forbid uploading service account keys
   reason: Uploading a key is a quiet way to keep access.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Existing uploaded keys keep working.
@@ -760,6 +843,7 @@
       - iam.automaticIamGrantsForDefaultServiceAccounts
   schema: *orgpolicy
   finding: Default service accounts become editors automatically
+  job: Stop making default accounts editors
   reason: Every new project then starts with a shared account that can change everything.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: It affects new projects only. Existing grants stay until you remove them.
@@ -774,6 +858,8 @@
     constraints: [iam.managed.allowedPolicyMembers, iam.allowedPolicyMemberDomains]
   schema: *orgpolicy
   finding: Access may be given to any Google account
+  job: Allow access for your own domains only
+  choose_first: true
   reason: Private accounts and other companies can be added to your projects.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Public websites and partners need an exception.
@@ -788,6 +874,8 @@
     constraints: [iam.managed.workloadIdentityPoolProviders, iam.workloadIdentityPoolProviders]
   schema: *orgpolicy
   finding: Any outside identity provider may be trusted
+  job: Allow only identity providers that you know
+  choose_first: true
   reason: Someone can connect a provider that they control and sign in through it.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: List the providers that you use today first.
@@ -801,6 +889,8 @@
   args: { constraints: [storage.publicAccessPrevention] }
   schema: *orgpolicy
   finding: Buckets may be made public
+  job: Forbid public buckets
+  choose_first: true
   reason: One wrong grant can publish data in any project.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Existing public buckets stop being public.
@@ -814,6 +904,7 @@
   args: { constraints: [storage.uniformBucketLevelAccess] }
   schema: *orgpolicy
   finding: Buckets may use access lists on single files
+  job: Forbid access lists on single files
   reason: Access lists are easy to miss and can publish single files.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: It affects new buckets only.
@@ -827,6 +918,7 @@
   args: { constraints: [compute.managed.vmExternalIpAccess, compute.vmExternalIpAccess] }
   schema: *orgpolicy
   finding: Machines may get public addresses
+  job: Forbid public addresses on machines
   reason: Every new machine can be placed directly on the internet.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Existing addresses stay. Machines need Cloud NAT to reach the internet.
@@ -840,6 +932,7 @@
   args: { constraints: [sql.managed.restrictPublicIp, sql.restrictPublicIp] }
   schema: *orgpolicy
   finding: Cloud SQL databases may get public addresses
+  job: Forbid public addresses on Cloud SQL
   reason: A database can be put on the internet with one click.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Existing public addresses stay until you remove them.
@@ -853,6 +946,7 @@
   args: { constraints: [sql.managed.restrictAuthorizedNetworks, sql.restrictAuthorizedNetworks] }
   schema: *orgpolicy
   finding: Cloud SQL databases may accept any network
+  job: Forbid open networks on Cloud SQL
   reason: A database can be opened to every address.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Existing entries stay until you remove them.
@@ -866,6 +960,8 @@
   args: { constraints: [run.allowedIngress], bad: [all] }
   schema: *orgpolicy
   finding: Cloud Run services may be opened to the internet
+  job: Limit how Cloud Run may be reached
+  choose_first: true
   reason: Any developer can publish a service without a load balancer.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: New deployments with public ingress fail.
@@ -881,6 +977,7 @@
   - container.v1:Cluster.networkPolicy.enabled
   - container.v1:Cluster.networkConfig.datapathProvider
   finding: Pods can talk to each other without limits
+  job: Limit which pods may talk to each other
   reason: One broken pod can reach every other one.
   fix: gcloud container clusters update {name} --location={location} --project={project} --enable-network-policy
   warning: Nodes are recreated. Dataplane V2 has this built in, but only for new clusters.
@@ -893,6 +990,7 @@
   schema:
   - container.v1:Cluster.databaseEncryption.state
   finding: Kubernetes secrets are not encrypted with your own key
+  job: Encrypt Kubernetes secrets with your own key
   reason: Anyone who reads the cluster database also reads the secrets.
   fix: gcloud container clusters update {name} --location={location} --project={project} --database-encryption-key={your_key}
   warning: Do not delete the key later, or the cluster is lost.
@@ -906,6 +1004,7 @@
   - container.v1:Cluster.loggingConfig.componentConfig.enableComponents
   - container.v1:Cluster.loggingService
   finding: The cluster writes no system logs
+  job: Switch on the system logs of clusters
   reason: An attack on the cluster leaves no trace.
   fix: gcloud container clusters update {name} --location={location} --project={project} --logging=SYSTEM,WORKLOAD
   warning: Storing logs costs money.
@@ -922,6 +1021,7 @@
   schema:
   - container.v1:Cluster.releaseChannel.channel
   finding: The cluster is in no release channel
+  job: Put clusters into a release channel
   reason: Security updates then depend on somebody remembering them.
   fix: gcloud container clusters update {name} --location={location} --project={project} --release-channel=regular
   warning: Google then updates the cluster in your maintenance window.
@@ -934,6 +1034,8 @@
   schema:
   - container.v1:Cluster.binaryAuthorization.evaluationMode
   finding: The cluster runs images from anywhere
+  job: Check images before a cluster runs them
+  choose_first: true
   reason: Nothing checks who built an image.
   fix: gcloud container clusters update {name} --location={location} --project={project} --binauthz-evaluation-mode=PROJECT_SINGLETON_POLICY_ENFORCE
   warning: Images that the policy does not allow no longer start.
@@ -948,6 +1050,7 @@
   schema:
   - container.v1:Cluster.shieldedNodes.enabled
   finding: Shielded nodes are off
+  job: Switch on Shielded Nodes
   reason: A stolen node identity can be used to join the cluster.
   fix: gcloud container clusters update {name} --location={location} --project={project} --enable-shielded-nodes
   warning: Nodes are recreated.
@@ -962,6 +1065,7 @@
   schema:
   - container.v1:Cluster.enableKubernetesAlpha
   finding: This is an alpha cluster
+  job: Replace alpha clusters
   reason: It gets no security updates and is deleted after 30 days.
   fix: gcloud container clusters create {your_new_cluster} --location={location} --project={project}
   warning: Move the workloads to a normal cluster.
@@ -976,6 +1080,7 @@
   schema:
   - container.v1:Cluster.nodePools.management.autoUpgrade
   finding: Nodes are not updated automatically
+  job: Update nodes automatically
   reason: Known flaws stay open.
   fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location} --project={project}
     --enable-autoupgrade
@@ -991,6 +1096,7 @@
   schema:
   - container.v1:Cluster.nodePools.management.autoRepair
   finding: Broken nodes are not repaired automatically
+  job: Repair nodes automatically
   reason: Workloads stay on nodes that no longer answer.
   fix: gcloud container node-pools update {your_pool} --cluster={name} --location={location} --project={project}
     --enable-autorepair
@@ -1006,6 +1112,7 @@
   schema:
   - container.v1:Cluster.nodePools.config.shieldedInstanceConfig.enableSecureBoot
   finding: Nodes start without Secure Boot
+  job: Start nodes with Secure Boot
   reason: Changed system software is not noticed.
   fix: gcloud container node-pools create {your_new_pool} --cluster={name} --location={location} --project={project}
     --shielded-secure-boot
@@ -1021,6 +1128,7 @@
   schema:
   - cloudfunctions.v2:Function.buildConfig.runtime
   finding: The function uses a runtime without support
+  job: Move functions to a supported runtime
   reason: Flaws in the language are no longer fixed.
   fix: gcloud functions deploy {name} --source={your_source} --region={location} --project={project} --runtime={your_runtime}
   warning: This deploys the code from the folder that you name as source. Use the right version. Test the code with the new version first.
@@ -1035,6 +1143,7 @@
   schema:
   - compute.v1:Firewall.logConfig.enable
   finding: A firewall rule keeps no log
+  job: Switch on firewall logs
   reason: After an attack nobody can tell who connected.
   fix: gcloud compute firewall-rules update {name} --project={project} --enable-logging
   warning: Busy rules write many logs, which costs money.
@@ -1047,6 +1156,7 @@
   schema:
   - compute.v1:Router.nats.logConfig.enable
   finding: A NAT gateway keeps no log
+  job: Switch on the logs of NAT gateways
   reason: Traffic that leaves cannot be traced to a machine.
   fix: gcloud compute routers nats update {nat} --router={name} --region={location} --project={project}
     --enable-logging
@@ -1063,6 +1173,7 @@
   schema:
   - compute.v1:VpnTunnel.ikeVersion
   finding: A VPN tunnel uses IKE version 1
+  job: Move VPN tunnels to IKE version 2
   reason: The old protocol has known weaknesses.
   fix: gcloud compute vpn-tunnels create {your_new_tunnel} --region={location} --project={project}
     --ike-version=2
@@ -1076,6 +1187,8 @@
   schema:
   - compute.v1:PacketMirroring.enable
   finding: Traffic is copied to a collector
+  job: Check who receives copied traffic
+  choose_first: true
   reason: Whoever reads the collector reads the traffic.
   fix: gcloud compute packet-mirrorings update {name} --region={location} --project={project} --no-enable
   warning: Security tools may need this copy. Ask the owner first.
@@ -1089,6 +1202,7 @@
   - compute.v1:Subnetwork.privateIpGoogleAccess
   - compute.v1:Subnetwork.purpose
   finding: Private Google Access is off
+  job: Switch on Private Google Access
   reason: Machines then need public addresses to reach Google services.
   fix: gcloud compute networks subnets update {name} --region={location} --project={project} --enable-private-ip-google-access
   warning: None is known.
@@ -1105,6 +1219,8 @@
   - compute.v1:TargetHttpsProxy.sslPolicy
   - compute.v1:SslPolicy.minTlsVersion
   finding: A load balancer accepts old encryption
+  job: Refuse old encryption on load balancers
+  choose_first: true
   reason: TLS 1.0 and 1.1 can be broken on the way.
   fix: gcloud compute target-https-proxies update {name} {place} --project={project} --ssl-policy={your_ssl_policy}
   warning: Very old browsers and devices can no longer connect.
@@ -1121,6 +1237,8 @@
   - compute.v1:UrlMap.defaultUrlRedirect.httpsRedirect
   - compute.v1:UrlMap.pathMatchers.defaultUrlRedirect.httpsRedirect
   finding: A load balancer answers without encryption
+  job: Send load balancer visitors to HTTPS
+  choose_first: true
   reason: Passwords and cookies can be read on the way.
   fix: gcloud compute url-maps import {your_url_map} --project={project} --source={your_redirect_file}
   warning: Clients that cannot use HTTPS stop working.
@@ -1135,6 +1253,8 @@
   - compute.v1:BackendService.loadBalancingScheme
   - compute.v1:BackendService.protocol
   finding: No Cloud Armor policy protects a public backend
+  job: Protect public backends with Cloud Armor
+  choose_first: true
   reason: Attacks on the application reach it unfiltered.
   fix: gcloud compute backend-services update {name} {place} --project={project} --security-policy={your_policy}
   warning: Start the policy in preview, or real visitors may be blocked.
@@ -1151,6 +1271,7 @@
   - compute.v1:SslCertificate.type
   - compute.v1:SslCertificate.managed.status
   finding: A certificate ends within 30 days
+  job: Renew load balancer certificates
   reason: The site stops working for everyone when it ends.
   fix: gcloud compute ssl-certificates create {your_new_certificate} --project={project} --domains={your_domain}
   warning: Attach the new certificate before the old one ends.
@@ -1166,6 +1287,7 @@
   - certificatemanager.v1:Certificate.expireTime
   - certificatemanager.v1:Certificate.managed
   finding: A certificate in Certificate Manager ends within 30 days
+  job: Renew certificates in Certificate Manager
   reason: The site stops working for everyone when it ends.
   fix: gcloud certificate-manager certificates update {name} --location={location} --project={project}
     --certificate-file={your_file} --private-key-file={your_key_file}
@@ -1180,6 +1302,7 @@
   schema:
   - compute.v1:InstanceTemplate.properties.networkInterfaces.accessConfigs
   finding: An instance template gives machines public addresses
+  job: Take public addresses out of instance templates
   reason: Every new machine can be reached from the internet.
   fix: gcloud compute instance-templates create {your_new_template} --project={project} --no-address
   warning: Machines then need Cloud NAT to reach the internet.
@@ -1195,6 +1318,8 @@
   schema:
   - storage.v1:Bucket.cors.origin
   finding: Every website may read this bucket from a browser
+  job: Name the websites that may read a bucket
+  choose_first: true
   reason: A foreign page can use the access of its visitors.
   fix: gcloud storage buckets update gs://{name} --cors-file={your_cors_file}
   warning: List your own sites, or they stop working.
@@ -1210,6 +1335,8 @@
   - storage.v1:HmacKeyMetadata.timeCreated
   - storage.v1:HmacKeyMetadata.state
   finding: A storage HMAC key is older than 90 days
+  job: Replace old storage HMAC keys
+  choose_first: true
   reason: These keys never end, and are often forgotten in scripts.
   fix: gcloud storage hmac update {name} --deactivate --project={project}
   warning: Whatever uses this key stops working. It can be switched on again.
@@ -1224,6 +1351,7 @@
   - sqladmin.v1:DatabaseInstance.settings.backupConfiguration.binaryLogEnabled
   - sqladmin.v1:DatabaseInstance.instanceType
   finding: Point-in-time recovery is off
+  job: Switch on point-in-time recovery
   reason: After a mistake or an attack, a day of data can be lost.
   fix: gcloud sql instances patch {name} --project={project} --enable-point-in-time-recovery
   warning: The database can restart. MySQL uses --enable-bin-log instead.
@@ -1236,6 +1364,7 @@
   schema:
   - sqladmin.v1:DatabaseInstance.settings.passwordValidationPolicy.enablePasswordPolicy
   finding: The database accepts weak passwords
+  job: Demand strong database passwords
   reason: Weak passwords are guessed by machines.
   fix: gcloud sql instances patch {name} --project={project} --enable-password-policy --password-policy-min-length=14
   warning: Existing passwords stay as they are.
@@ -1248,6 +1377,7 @@
   schema:
   - sqladmin.v1:DatabaseInstance.databaseVersion
   finding: The database version is out of regular support
+  job: Move databases to a supported version
   reason: Flaws are fixed late, or only for extra money.
   fix: gcloud sql instances patch {name} --project={project} --database-version={your_version}
   warning: Try the upgrade on a copy first. It cannot be undone.
@@ -1265,6 +1395,8 @@
   schema:
   - alloydb.v1:Instance.clientConnectionConfig.sslConfig.sslMode
   finding: AlloyDB accepts connections without encryption
+  job: Encrypt connections to AlloyDB
+  choose_first: true
   reason: Passwords and data can be read on the way.
   fix: gcloud alloydb instances update {name} --cluster={cluster} --region={location} --project={project}
     --ssl-mode=ENCRYPTED_ONLY
@@ -1280,6 +1412,7 @@
   schema:
   - alloydb.v1:Cluster.automatedBackupPolicy.enabled
   finding: AlloyDB makes no automatic backups
+  job: Switch on AlloyDB backups
   reason: Lost data cannot be restored.
   fix: gcloud alloydb clusters update {name} --region={location} --project={project} --automated-backup-days-of-week=SUNDAY
     --automated-backup-start-times=02:00
@@ -1295,6 +1428,7 @@
   schema:
   - spanner.v1:Database.enableDropProtection
   finding: A Spanner database can be deleted by accident
+  job: Protect Spanner databases from deletion
   reason: One wrong command removes it.
   fix: gcloud spanner databases update {name} --instance={instance} --project={project} --enable-drop-protection
   warning: Scripts that delete databases must switch it off first.
@@ -1311,6 +1445,7 @@
   schema:
   - spanner.v1:Instance.defaultBackupScheduleType
   finding: New Spanner databases get no backup schedule
+  job: Schedule backups for Spanner databases
   reason: Lost data cannot be restored.
   fix: gcloud spanner instances update {name} --project={project} --default-backup-schedule-type=AUTOMATIC
   warning: It counts for new databases. Add a schedule to the existing ones.
@@ -1326,6 +1461,7 @@
   schema:
   - firestore.v1:GoogleFirestoreAdminV1Database.deleteProtectionState
   finding: A Firestore database can be deleted by accident
+  job: Protect Firestore databases from deletion
   reason: One wrong command removes it.
   fix: gcloud firestore databases update --database={name} --project={project} --delete-protection
   warning: Scripts that delete databases must switch it off first.
@@ -1341,6 +1477,7 @@
   schema:
   - firestore.v1:GoogleFirestoreAdminV1Database.pointInTimeRecoveryEnablement
   finding: Firestore keeps no older versions of data
+  job: Keep older versions of Firestore data
   reason: A mistake cannot be undone.
   fix: gcloud firestore databases update --database={name} --project={project} --enable-pitr
   warning: Older versions use storage, which costs money.
@@ -1355,6 +1492,7 @@
   schema:
   - bigtableadmin.v2:Table.deletionProtection
   finding: A Bigtable table can be deleted by accident
+  job: Protect Bigtable tables from deletion
   reason: One wrong command removes it.
   fix: gcloud bigtable instances tables update {name} --instance={instance} --project={project} --deletion-protection
   warning: Scripts that delete tables must switch it off first.
@@ -1369,6 +1507,7 @@
   schema:
   - bigtableadmin.v2:Table.automatedBackupPolicy
   finding: A Bigtable table has no automatic backups
+  job: Switch on Bigtable backups
   reason: Lost data cannot be restored.
   fix: gcloud bigtable instances tables update {name} --instance={instance} --project={project} --enable-automated-backup
   warning: Backups cost money.
@@ -1384,6 +1523,7 @@
   schema:
   - redis.v1:Instance.transitEncryptionMode
   finding: Redis traffic is not encrypted
+  job: Encrypt Redis traffic
   reason: Data and passwords can be read inside the network.
   fix: gcloud redis instances create {your_new_instance} --region={location} --project={project} --transit-encryption-mode=SERVER_AUTHENTICATION
   warning: This can only be chosen when an instance is created.
@@ -1399,6 +1539,7 @@
   schema:
   - redis.v1:Cluster.transitEncryptionMode
   finding: Redis cluster traffic is not encrypted
+  job: Encrypt Redis cluster traffic
   reason: Data and passwords can be read inside the network.
   fix: gcloud redis clusters create {your_new_cluster} --region={location} --project={project} --network={your_network}
     --transit-encryption-mode=server-authentication
@@ -1415,6 +1556,7 @@
   schema:
   - memorystore.v1:Instance.transitEncryptionMode
   finding: Valkey traffic is not encrypted
+  job: Encrypt Valkey traffic
   reason: Data and passwords can be read inside the network.
   fix: gcloud memorystore instances create {your_new_instance} --location={location} --project={project}
     --transit-encryption-mode=server-authentication
@@ -1428,6 +1570,7 @@
   schema:
   - pubsub.v1:Subscription.pushConfig.pushEndpoint
   finding: Pub/Sub sends messages over plain HTTP
+  job: Send Pub/Sub messages over HTTPS
   reason: Messages can be read and changed on the way.
   fix: gcloud pubsub subscriptions update {name} --project={project} --push-endpoint={your_https_endpoint}
   warning: The receiver must support HTTPS.
@@ -1442,6 +1585,7 @@
   schema:
   - cloudscheduler.v1:Job.httpTarget.uri
   finding: A scheduled job calls a plain HTTP address
+  job: Call scheduled jobs over HTTPS
   reason: The request can be read and changed on the way.
   fix: gcloud scheduler jobs update http {name} --location={location} --project={project} --uri={your_https_address}
   warning: The receiver must support HTTPS.
@@ -1457,6 +1601,7 @@
   - cloudscheduler.v1:Job.httpTarget.oidcToken
   - cloudscheduler.v1:Job.httpTarget.oauthToken
   finding: A scheduled job calls without proof of who it is
+  job: Let scheduled jobs prove who they are
   reason: The receiver must then be open to everyone.
   fix: gcloud scheduler jobs update http {name} --location={location} --project={project} --oidc-service-account-email={your_account}
   warning: The account needs the right to call the receiver.
@@ -1472,6 +1617,7 @@
   schema:
   - cloudkms.v1:CryptoKey.destroyScheduledDuration
   finding: A key is destroyed after less than 7 days
+  job: Keep destroyed keys for at least 7 days
   reason: A mistake or an attack destroys all data that needs the key, before anyone reacts.
   fix: gcloud kms keys create {your_new_key} --keyring={keyRing} --location={location} --project={project}
     --purpose=encryption --destroy-scheduled-duration=30d
@@ -1486,6 +1632,7 @@
   - artifactregistry.v1:Repository.vulnerabilityScanningConfig.enablementState
   - artifactregistry.v1:Repository.format
   finding: Images are not scanned for known flaws
+  job: Scan images for known flaws
   reason: Nobody learns that an image in use is broken.
   fix: gcloud artifacts repositories update {name} --location={location} --project={project} --allow-vulnerability-scanning
   warning: Scanning costs money for each new image.
@@ -1499,6 +1646,8 @@
   - artifactregistry.v1:Repository.dockerConfig.immutableTags
   - artifactregistry.v1:Repository.mode
   finding: Image tags can be moved
+  job: Keep image tags from moving
+  choose_first: true
   reason: The same tag can suddenly mean other code.
   fix: gcloud artifacts repositories update {name} --location={location} --project={project} --immutable-tags
   warning: Pipelines that reuse a tag, like latest, fail.
@@ -1514,6 +1663,8 @@
   schema:
   - cloudbuild.v1:WorkerPool.privatePoolV1Config.networkConfig.egressOption
   finding: Build workers can reach the whole internet
+  job: Keep build workers off the internet
+  choose_first: true
   reason: A bad package can send your code and secrets away.
   fix: gcloud builds worker-pools update {name} --region={location} --project={project} --no-public-egress
   warning: Builds that load packages from the internet need another way.
@@ -1529,6 +1680,7 @@
   schema:
   - logging.v2:LogBucket.retentionDays
   finding: Logs are deleted before a year has passed
+  job: Keep logs for at least a year
   reason: Many attacks are found only after months.
   fix: gcloud logging buckets update {name} --location={location} {owner} --retention-days=365
   warning: Keeping logs longer costs money.
@@ -1549,6 +1701,8 @@
   - run.v2:GoogleCloudRunV2Service.urls
   - cloudfunctions.v2:Function.url
   finding: A name points to something that is gone
+  job: Remove names that point to nothing
+  choose_first: true
   reason: A stranger can create the missing resource and speak in your name.
   fix: gcloud dns record-sets delete {name} --zone={managedZone} --type=CNAME --project={project}
   warning: Make sure that the target is really gone. gcpguard did not contact it.
@@ -1565,6 +1719,7 @@
   schema:
   - appengine.v1:Version.envVariables
   finding: A secret is stored in a variable of an App Engine version
+  job: Move secrets out of App Engine variables
   reason: Everyone who may view the version can read it.
   fix: gcloud app versions describe {name} --service={service} --project={project}
   warning: Move it to Secret Manager and deploy again. Change the secret too.
@@ -1577,6 +1732,8 @@
   schema:
   - appengine.v1:Version.handlers.securityLevel
   finding: App Engine accepts plain HTTP
+  job: Make App Engine refuse plain HTTP
+  choose_first: true
   reason: Passwords and cookies can be read on the way.
   fix: gcloud app deploy {your_app_yaml} --project={project}
   warning: 'Set "secure: always" for each handler first. Old clients may stop working.'
@@ -1591,6 +1748,7 @@
   schema:
   - appengine.v1:Version.serviceAccount
   finding: App Engine runs as the default account
+  job: Give App Engine an account of its own
   reason: The default account is shared and often an editor of the project.
   fix: gcloud app deploy {your_app_yaml} --project={project} --service-account={your_account}
   warning: The new account needs the rights that the app really uses.
@@ -1606,6 +1764,8 @@
   schema:
   - composer.v1:Environment.config.softwareConfig.envVariables
   finding: A secret is stored in a variable of a Composer environment
+  job: Move secrets out of Composer variables
+  choose_first: true
   reason: Everyone who may view the environment can read it.
   fix: gcloud composer environments update {name} --location={location} --project={project} --remove-env-variables={your_variable}
   warning: The environment restarts. Move the value to Secret Manager and change it.
@@ -1618,6 +1778,8 @@
   schema:
   - composer.v1:Environment.config.webServerNetworkAccessControl.allowedIpRanges.value
   finding: The Airflow page can be opened from every address
+  job: Limit who can reach the Airflow page
+  choose_first: true
   reason: Whoever signs in there can run code in your project.
   fix: gcloud composer environments update {name} --location={location} --project={project} --update-web-server-allow-ip={your_ip_range}
   warning: People outside the range lose access to the page.
@@ -1632,6 +1794,7 @@
   schema:
   - composer.v1:Environment.config.privateEnvironmentConfig.enablePrivateEnvironment
   finding: A Composer environment uses public addresses
+  job: Take public addresses away from Composer
   reason: Its machines can be reached from the internet.
   fix: gcloud composer environments create {your_new_environment} --location={location} --project={project}
     --enable-private-environment
@@ -1647,6 +1810,7 @@
   schema:
   - composer.v1:Environment.config.nodeConfig.serviceAccount
   finding: Composer runs as the default account
+  job: Give Composer an account of its own
   reason: The default account is shared and often an editor of the project.
   fix: gcloud composer environments create {your_new_environment} --location={location} --project={project}
     --service-account={your_account}
@@ -1660,6 +1824,7 @@
   schema:
   - dataproc.v1:Cluster.config.gceClusterConfig.internalIpOnly
   finding: Dataproc machines have public addresses
+  job: Take public addresses away from Dataproc
   reason: The cluster can be reached from the internet.
   fix: gcloud dataproc clusters create {your_new_cluster} --region={location} --project={project}
     --no-address
@@ -1675,6 +1840,7 @@
   schema:
   - dataproc.v1:Cluster.config.gceClusterConfig.serviceAccount
   finding: Dataproc runs as the default account
+  job: Give Dataproc an account of its own
   reason: The default account is shared and often an editor of the project.
   fix: gcloud dataproc clusters create {your_new_cluster} --region={location} --project={project}
     --service-account={your_account}
@@ -1689,6 +1855,7 @@
   - dataflow.v1b3:Job.environment.workerPools.ipConfiguration
   - dataflow.v1b3:Job.currentState
   finding: Dataflow workers have public addresses
+  job: Take public addresses away from Dataflow
   reason: The workers can be reached from the internet.
   fix: gcloud dataflow jobs run {your_new_job} --gcs-location={your_template} --region={location}
     --project={project} --disable-public-ips
@@ -1703,6 +1870,7 @@
   - dataflow.v1b3:Job.environment.serviceAccountEmail
   - dataflow.v1b3:Job.currentState
   finding: A Dataflow job runs as the default account
+  job: Give Dataflow jobs an account of their own
   reason: The default account is shared and often an editor of the project.
   fix: gcloud dataflow jobs run {your_new_job} --gcs-location={your_template} --region={location}
     --project={project} --service-account-email={your_account}
@@ -1717,6 +1885,7 @@
   - notebooks.v2:Instance.gceSetup.serviceAccounts.email
   - notebooks.v1:Instance.serviceAccount
   finding: A notebook runs as the default account
+  job: Give notebooks an account of their own
   reason: Everyone who opens the notebook gets the rights of this shared account.
   fix: gcloud workbench instances create {your_new_instance} --location={location} --project={project}
     --service-account-email={your_account}
@@ -1732,6 +1901,8 @@
   schema:
   - aiplatform.v1:GoogleCloudAiplatformV1NotebookRuntimeTemplate.networkSpec.enableInternetAccess
   finding: Notebooks from this template can reach the internet
+  job: Keep notebooks off the internet
+  choose_first: true
   reason: Data can leave with one line of code.
   fix: gcloud colab runtime-templates create --display-name={your_name} --region={location} --project={project}
     --no-enable-internet-access
@@ -1746,6 +1917,8 @@
   - aiplatform.v1:GoogleCloudAiplatformV1CustomJob.jobSpec.enableWebAccess
   - aiplatform.v1:GoogleCloudAiplatformV1CustomJob.state
   finding: People can open a shell inside a training job
+  job: Switch off the shell in training jobs
+  choose_first: true
   reason: They get the rights and the data of the job.
   fix: gcloud ai custom-jobs cancel {name} --region={location} --project={project}
   warning: The training stops. Start it again without web access.
@@ -1760,6 +1933,8 @@
   schema:
   - looker.v1:Instance.publicIpEnabled
   finding: Looker has a public address
+  job: Take the public address away from Looker
+  choose_first: true
   reason: The sign-in page can be reached from the internet.
   fix: gcloud looker instances update {name} --region={location} --project={project} --no-public-ip-enabled
   warning: People then need a private way to Looker.
@@ -1774,6 +1949,7 @@
   schema:
   - workstations.v1:WorkstationConfig.host.gceInstance.disablePublicIpAddresses
   finding: Workstations have public addresses
+  job: Take public addresses away from workstations
   reason: The machines of your developers can be reached from the internet.
   fix: gcloud workstations configs update {name} --cluster={workstationCluster} --region={location}
     --project={project} --disable-public-ip-addresses
@@ -1789,6 +1965,8 @@
   schema:
   - workstations.v1:WorkstationConfig.host.gceInstance.serviceAccount
   finding: Workstations do not name an account of their own
+  job: Give workstations an account of their own
+  choose_first: true
   reason: It is then not visible which rights the machines have.
   fix: gcloud workstations configs update {name} --cluster={workstationCluster} --region={location}
     --project={project} --service-account={your_account}
@@ -1804,6 +1982,8 @@
   - accesscontextmanager.v1:ServicePerimeter.status.restrictedServices
   - accesscontextmanager.v1:ServicePerimeter.spec.restrictedServices
   finding: A perimeter is only tried out
+  job: Put tried-out perimeters into force
+  choose_first: true
   reason: It reports, but it stops nobody.
   fix: gcloud access-context-manager perimeters dry-run enforce {name} --policy={accessPolicy}
   warning: Read the dry-run logs first. What they report is refused from then on.
@@ -1817,6 +1997,8 @@
   schema:
   - accesscontextmanager.v1:ServicePerimeter.status.restrictedServices
   finding: A perimeter protects no service
+  job: Name the services that a perimeter protects
+  choose_first: true
   reason: It looks like a protection, but data can still leave.
   fix: gcloud access-context-manager perimeters update {name} --policy={accessPolicy} --add-restricted-services={your_services}
   warning: Try it in dry-run first. Access from outside is refused.
@@ -1832,6 +2014,8 @@
   schema:
   - binaryauthorization.v1:Policy.defaultAdmissionRule.evaluationMode
   finding: The policy for images allows everything
+  job: Decide which images may run
+  choose_first: true
   reason: Binary Authorization looks switched on, but it checks nothing.
   fix: gcloud container binauthz policy import {your_policy_file} --project={project}
   warning: Images without the needed proof no longer start.
@@ -1844,6 +2028,8 @@
   schema:
   - privateca.v1:CaPool.issuancePolicy.identityConstraints
   finding: The private CA signs any name
+  job: Limit which names the private CA signs
+  choose_first: true
   reason: Whoever may ask for a certificate can pretend to be any of your services.
   fix: gcloud privateca pools update {name} --location={location} --project={project} --issuance-policy={your_policy_file}
   warning: Requests that the policy does not allow fail.
@@ -1862,6 +2048,8 @@
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
   finding: Machines may use their own SSH keys
+  job: Demand OS Login on machines
+  choose_first: true
   reason: People who leave can keep their access.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: It affects new projects and machines. Old SSH keys stop working there.
@@ -1879,6 +2067,7 @@
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
   finding: New projects get a default network
+  job: Stop creating default networks
   reason: That network has open firewall rules from the start.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: It affects new projects only.
@@ -1897,6 +2086,7 @@
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
   finding: The serial console of machines may be opened
+  job: Forbid the serial console
   reason: It can be reached without a firewall rule.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Repairs through the serial console need an exception.
@@ -1914,6 +2104,8 @@
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
   finding: Machines may start without Shielded VM
+  job: Demand Shielded VM
+  choose_first: true
   reason: Changed system software is not noticed.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Very old images no longer start.
@@ -1934,6 +2126,8 @@
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
   finding: Google APIs accept old encryption
+  job: Refuse old encryption for Google APIs
+  choose_first: true
   reason: TLS 1.0 and 1.1 can be broken on the way.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: Very old programs can no longer call Google APIs.
@@ -1951,6 +2145,8 @@
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.enforce
   - orgpolicy.v2:GoogleCloudOrgpolicyV2Policy.spec.rules.values.allowedValues
   finding: Resources may be created in every country
+  job: Name the places where resources may be
+  choose_first: true
   reason: Data can end up where your rules do not allow it.
   fix: gcloud org-policies set-policy {your_policy_file}
   warning: New resources elsewhere fail. Existing ones stay.
@@ -1965,6 +2161,7 @@
   - dataproc.v1:Cluster.config.gceClusterConfig.metadata
   - dataproc.v1:Cluster.config.softwareConfig.properties
   finding: A secret is stored in the settings of a Dataproc cluster
+  job: Move secrets out of Dataproc settings
   reason: Everyone who may view the cluster can read it, and so can every job.
   fix: gcloud dataproc clusters create {your_new_cluster} --region={location} --project={project}
   warning: Read the value from Secret Manager in the job, and change the secret.
@@ -1977,6 +2174,7 @@
   args: { places: ["sdkPipelineOptions"] }
   schema: ["dataflow.v1b3:Job.environment.sdkPipelineOptions"]
   finding: A secret is stored in the options of a Dataflow job
+  job: Move secrets out of Dataflow options
   reason: Everyone who may view the job can read it, also after it has ended.
   fix: gcloud dataflow jobs show {name} --region={location} --project={project}
   warning: Read the value from Secret Manager in the job, and change the secret.

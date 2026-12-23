@@ -60,6 +60,8 @@ class Check:
     schema: tuple[str, ...] = ()  # "container.v1:Cluster.legacyAbac.enabled"
     needs: tuple[str, ...] = ()  # other asset types the function reads
     whole_scope: bool = False  # the function looks at all assets at once
+    job: str = ""  # what to do about it, for one resource or for fifty
+    choose_first: bool = False  # it is often meant to be like this, so nothing is chosen for you
 
     @property
     def service(self) -> str:
@@ -86,7 +88,7 @@ def check_function(name: str) -> Callable[[Function], Function]:
 _KEYS = {
     "id", "tier", "severity", "type", "content", "field", "op", "value", "missing", "function",
     "args", "schema", "needs", "whole_scope", "finding", "reason", "fix", "warning", "cis",
-    "verified", "unverified_because",
+    "verified", "unverified_because", "job", "choose_first",
 }  # fmt: skip
 
 
@@ -131,6 +133,8 @@ def parse_check(raw: Mapping[str, Any]) -> Check:
         schema=tuple(raw.get("schema", ())),
         needs=tuple(raw.get("needs", ())),
         whole_scope=raw.get("whole_scope", False),
+        job=raw.get("job", ""),
+        choose_first=raw.get("choose_first", False),
     )
 
 

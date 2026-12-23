@@ -27,6 +27,7 @@ from gcpguard.prowler.runner import CONTENT as PROWLER_CONTENT
 from gcpguard.review.diff import Changes, compare
 from gcpguard.review.exceptions import RiskException, apply_exceptions
 from gcpguard.review.history import History
+from gcpguard.review.jobs import Job, make_jobs
 from gcpguard.review.plan import Action, make_plan
 from gcpguard.review.rules import Rule, check_rules
 from gcpguard.store import FINAL, Snapshot, Unit, UnitState
@@ -61,6 +62,7 @@ class Report:
     score: Score
     complete: bool
     plan: tuple[Action, ...]
+    jobs: tuple[Job, ...]
     paths: tuple[Takeover, ...]
     admins: tuple[Admin, ...]
     coverage: Coverage
@@ -194,6 +196,7 @@ def evaluate(
         )
         changes = compare(before.results, results)
     scope = snapshot.get_meta("scope")
+    plan = make_plan(results)
     return Report(
         scope=scope,
         scope_name=_scope_name(identity, scope),
@@ -201,7 +204,8 @@ def evaluate(
         results=results,
         score=score(results),
         complete=unfinished == 0 and bool(states),
-        plan=tuple(make_plan(results)),
+        plan=tuple(plan),
+        jobs=tuple(make_jobs(plan, results, changes)),
         paths=risks.paths,
         admins=risks.admins,
         coverage=coverage(snapshot, checks, results),

@@ -1,5 +1,6 @@
 """Cloud Run services and jobs, and Cloud Functions."""
 
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -22,9 +23,40 @@ def secrets_in(asset: Asset, context: Context, places: list[str]) -> Iterator[Se
     """Secrets were found and removed while reading. Only their places are left."""
     hits = [hit for hit in asset.secrets if any(place in hit.path for place in places)]
     for hit in hits:
-        yield Seen(True, f"{hit.kind} at {hit.path}", part=hit.path)
+        name = _variable(hit.path, places)
+        known = {"your_variable": name, "your_key": name, "container": _container(asset, hit.path)}
+        values = tuple((key, value) for key, value in known.items() if value)
+        yield Seen(True, f"{hit.kind} at {hit.path}", part=hit.path, values=values)
     if not hits:
         yield Seen(False)
+
+
+def _variable(path: str, places: list[str]) -> str:
+    """The name of the variable, which is the end of the place. Never its value."""
+    if path.startswith("buildConfig."):
+        return ""  # another kind of variable, which these commands do not change
+    place = next(p for p in places if p in path)
+    name = path[path.rindex(place) + len(place) :]
+    if place.endswith("["):
+        if not name.endswith("]"):
+            return ""
+        name = name[:-1]
+    # A number is a position, for a variable without a name.
+    return name if re.fullmatch(r"[A-Za-z_][\w.-]*", name, re.ASCII) else ""
+
+
+def _container(asset: Asset, path: str) -> str:
+    """Which container has the variable, when there are several."""
+    match = re.match(r"((?:spec\.)?(?:template\.)+(?:spec\.)?(?:template\.)?(?:spec\.)?)"
+                     r"containers\[(\d+)\]", path)  # fmt: skip
+    if not match:
+        return ""
+    data: Any = asset.data
+    for word in match[1].split(".")[:-1]:
+        data = data.get(word, {}) if isinstance(data, dict) else {}
+    every = data.get("containers", []) if isinstance(data, dict) else []
+    one = every[int(match[2])] if len(every) > 1 and int(match[2]) < len(every) else {}
+    return str(one.get("name", "")) if isinstance(one, dict) else ""
 
 
 def _annotations(data: dict[str, Any]) -> dict[str, str]:
