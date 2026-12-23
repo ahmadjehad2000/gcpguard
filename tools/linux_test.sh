@@ -10,5 +10,6 @@ mkdir -p "$work"
 find "$work" -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
 tar -C "$src" --exclude=.venv --exclude=.git --exclude=.tools --exclude=.hypothesis --exclude='.*_cache' -cf - . | tar -C "$work" -xf -
 cd "$work"
+export PYTHONWARNDEFAULTENCODING=1  # as strict as the tests on GitHub
 uv sync --locked --quiet
 uv run --locked pytest -n 2 "$@"

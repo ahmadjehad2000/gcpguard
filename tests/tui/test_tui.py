@@ -127,10 +127,11 @@ async def test_the_filter_and_the_groups(make_app: Make) -> None:
         assert rows.items and all(r.check_id.startswith("network.") for r in rows.items)
         await pilot.press("enter")
         assert app.focused is rows
+        title = app.page.query_one(".title", Say)
         await pilot.press("g")
-        assert "grouped by check" in app.page.query_one(".title", Say).plain
+        await until(pilot, lambda: "grouped by check" in title.plain)
         await pilot.press("slash", *" colour:red")
-        assert "colour: is not known" in app.page.query_one(".title", Say).plain
+        await until(pilot, lambda: "colour: is not known" in title.plain)
 
 
 async def test_the_five_numbers_open_their_results(make_app: Make) -> None:

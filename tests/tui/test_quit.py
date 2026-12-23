@@ -43,7 +43,7 @@ CHILD = Path(__file__).with_name("quit_child.py")
 def alive(pid: int) -> bool:
     if sys.platform == "win32":
         done = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True, check=False  # noqa: S607
+            ["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, encoding="utf-8", errors="replace", check=False  # noqa: S607
         )  # fmt: skip
         return str(pid) in done.stdout
     try:
@@ -77,7 +77,7 @@ def ended(child: subprocess.Popen[bytes], home: Path) -> str:
     left = [p.name for p in home.glob("gcpguard-*")] + [p.name for p in home.glob("*/.unfinished*")]
     assert not left, "nothing may be left behind"
     if (kid := home / "kid").exists():
-        pid, end = int(kid.read_text()), time.monotonic() + 5
+        pid, end = int(kid.read_text("utf-8")), time.monotonic() + 5
         while alive(pid) and time.monotonic() < end:
             time.sleep(0.1)
         assert not alive(pid), "Prowler goes on without us"
@@ -96,7 +96,7 @@ def test_quitting_ends_the_process_at_once(stage: str, key: str, tmp_path: Path)
     home = tmp_path / "home"
     child = start(stage, key, home)
     out = ended(child, home)
-    took = time.time() - float((home / "pressed").read_text())
+    took = time.time() - float((home / "pressed").read_text("utf-8"))
     assert child.returncode == 0
     assert took < 8, f"it took {took:.1f} seconds"  # a call to Google takes 60 here
     if stage in ("reading", "prowler"):
@@ -266,7 +266,7 @@ async def test_a_report_that_is_being_written_is_not_lost_without_a_question(
 
 def test_temporary_folders_go_away_in_every_case(tmp_path: Path) -> None:
     with leaving.temporary() as folder:
-        (folder / "x").write_text("raw")
+        (folder / "x").write_text("raw", encoding="utf-8")
     assert not folder.exists()
     kept = tmp_path / "half"
     kept.mkdir()
@@ -274,6 +274,15 @@ def test_temporary_folders_go_away_in_every_case(tmp_path: Path) -> None:
     leaving.clean()
     assert not kept.exists()
     leaving.forget(kept)
+
+
+def test_a_folder_that_somebody_still_holds_is_not_forgotten() -> None:
+    """Windows deletes no open file. A virus scanner or a dying child can hold one for a moment."""
+    with leaving.temporary() as folder:
+        held = (folder / "log").open("w", encoding="utf-8")
+    threading.Timer(0.6, held.close).start()
+    leaving.clean()
+    assert not folder.exists()
 
 
 def test_only_our_own_old_folders_are_swept(

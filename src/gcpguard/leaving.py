@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import NoReturn
 
 GRACE = 1.0  # seconds in which a scan can close its file and stop its helpers by itself
+_PATIENCE = 3.0  # Windows can hold files for a moment after their process ended
 _OLD = 24 * 3600.0
 _OLD_EXAMPLE = 7 * _OLD  # only invented data, and an interface can stay open for days
 _OURS = re.compile(r"^gcpguard-(?:example-)?[a-z0-9_]{8}$")
@@ -63,8 +64,8 @@ def temporary() -> Iterator[Path]:
     try:
         yield folder
     finally:
-        shutil.rmtree(folder, ignore_errors=True)
-        forget(folder)
+        if not _is_left(folder):  # otherwise it is tried again at the end
+            forget(folder)
 
 
 def clean() -> None:
@@ -73,9 +74,9 @@ def clean() -> None:
     procs.stop_all()
     with _lock:
         left = list(_folders)
-    for _ in range(4):  # Windows holds files for a moment after their process ended
-        left = [folder for folder in left if _is_left(folder)]
-        if not left:
+    end = time.monotonic() + _PATIENCE
+    while left := [folder for folder in left if _is_left(folder)]:
+        if time.monotonic() > end:
             return
         time.sleep(0.05)
 
