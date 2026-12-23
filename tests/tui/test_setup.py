@@ -1,6 +1,7 @@
 """Everything from the sign-in to the report, without leaving the interface."""
 
 import shutil
+import threading
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import replace
@@ -72,6 +73,27 @@ async def open_setup(app: GcpguardApp, pilot: Any) -> Setup:
     assert isinstance(setup, Setup)
     await until(pilot, lambda: "ann@x.test" in screen_text(app))
     return setup
+
+
+async def stop_in_the_middle(app: GcpguardApp, pilot: Any, desk: Desk, options: Options) -> None:
+    """The scan has begun, and Google has not answered everything yet."""
+    real, go = desk.cloud.call, threading.Event()
+
+    def slow(api: str, method: str, **params: Any) -> dict[str, Any]:
+        if not method.endswith("s.get"):
+            go.wait(20)
+        return real(api, method, **params)  # type: ignore[no-any-return]
+
+    desk.cloud.call = slow
+    app._engine_options.pop("call")  # like the real one, it asks in another thread
+    try:
+        app.start_scan(options)
+        await until(pilot, lambda: app._live is not None and bool(app._live.name_of_scan))
+        app.stop_scan()
+        await until(pilot, lambda: isinstance(app.screen, Stopped))
+    finally:
+        go.set()
+        desk.cloud.call = real
 
 
 async def step(setup: Setup, pilot: Any, number: int) -> None:
@@ -356,9 +378,7 @@ async def test_a_stopped_scan_is_offered_after_a_restart(make_app: Make, desk: D
     app = make_app()
     async with app.run_test(size=(120, 40)) as pilot:
         await ready(pilot)
-        app.start_scan(replace(SHOP.options(), connection="Shop"))
-        app.stop_scan()
-        await until(pilot, lambda: isinstance(app.screen, Stopped))
+        await stop_in_the_middle(app, pilot, desk, replace(SHOP.options(), connection="Shop"))
         await pilot.pause()
         await pilot.click("#later")
         name = app.scan_id
@@ -477,9 +497,9 @@ async def test_a_scan_of_unknown_origin_needs_a_new_sign_in(make_app: Make, desk
     app = make_app()
     async with app.run_test(size=(120, 40)) as pilot:
         await ready(pilot)
-        app.start_scan(replace(SHOP.options(), connection="deleted since", label="Client A"))
-        app.stop_scan()
-        await until(pilot, lambda: isinstance(app.screen, Stopped))
+        await stop_in_the_middle(
+            app, pilot, desk, replace(SHOP.options(), connection="deleted since", label="Client A")
+        )
         await pilot.pause()
         await pilot.click("#later")
         await pilot.pause()
@@ -496,10 +516,8 @@ async def test_a_broken_file_does_not_end_the_interface(make_app: Make, desk: De
     app = make_app()
     async with app.run_test(size=(120, 40)) as pilot:
         await ready(pilot)
-        app.start_scan(SHOP.options())
+        await stop_in_the_middle(app, pilot, desk, SHOP.options())
         file.path.write_text("connections: nonsense", encoding="utf-8")
-        app.stop_scan()
-        await until(pilot, lambda: isinstance(app.screen, Stopped))
         await pilot.pause()
         await pilot.click("#later")
         await pilot.press("s")
