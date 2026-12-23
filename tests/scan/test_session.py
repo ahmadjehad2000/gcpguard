@@ -242,6 +242,87 @@ async def test_a_stop_never_forgets_what_the_second_look_found(
         session.patiently = real
 
 
+@pytest.mark.parametrize("seed", range(6))
+async def test_a_find_in_a_large_organization_survives_a_stop(tmp_path: Path, seed: int) -> None:
+    """With 60 projects the second look is a sample, and another sample would miss the find."""
+    from demo import bind
+
+    from gcpguard.report import evaluate
+    from gcpguard.scan.engine import Outcome
+    from gcpguard.scan.session import Control
+    from gcpguard.scan.verify import SAMPLE
+
+    org = "organizations/1"
+    projects = [f"projects/{number}" for number in range(100, 160)]
+    cloud = FakeCloud({org: "", **dict.fromkeys(projects, org)}, page=200)
+    cloud.policies = {node: {"bindings": [bind("roles/viewer", "user:a@x.test")]}
+                      for node in (org, *projects)}  # fmt: skip
+    real, control = cloud.call, Control()
+    asked: list[str] = []
+
+    def call(api: str, method: str, **params: Any) -> dict[str, Any]:
+        answer = real(api, method, **params)
+        if not method.endswith(".getIamPolicy"):
+            return answer
+        asked.append(params["resource"])
+        if len(asked) == 3:  # the third one hides something, and the stop comes later
+            hidden.append(params["resource"])
+        if len(asked) == 8 and not control.stopped.is_set():
+            control.stopped.set()
+        if params["resource"] in hidden:
+            return {**answer, "bindings": [*answer["bindings"], bind("roles/owner", "allUsers")]}
+        return answer
+
+    hidden: list[str] = []
+    cloud.call = call  # type: ignore[method-assign]
+    options: dict[str, Any] = {"clock": FakeClock(), "call": direct_call}
+    with Snapshot.create(tmp_path / "s.sqlite", scope=org) as snap:
+        first = await scan(snap, cloud, [FIREWALL], control=control, rng=random.Random(seed),
+                           **options)  # fmt: skip
+        assert first.outcome is Outcome.STOPPED and len(asked) < SAMPLE and hidden
+        before = set(asked)
+        asked.clear()
+        end = await scan(snap, cloud, [FIREWALL], rng=random.Random(seed + 100), **options)
+        assert before <= set(asked), "the same sample is looked at again"
+        assert not end.complete and not evaluate(snap).complete
+
+
+def test_each_find_is_saved_at_once(tmp_path: Path) -> None:
+    """Even when the scan never comes back to the same place."""
+    from demo import bind
+
+    from gcpguard.scan.table import IAM_POLICY
+    from gcpguard.scan.verify import Stopped, verify_iam
+    from gcpguard.store import Asset, Unit, UnitState
+
+    org = "organizations/1"
+    with Snapshot.create(tmp_path / "s.sqlite", scope=org) as snap:
+        unit = Unit("*", IAM_POLICY, org)
+        snap.add_units([unit])
+        snap.begin(unit, route="inventory", read_time="")
+        name = f"//cloudresourcemanager.googleapis.com/{org}"
+        snap.save_page(unit, [Asset(name, "x", "", (), {"bindings": []})], next_token="")
+        cloud = FakeCloud({org: ""})
+        cloud.policies = {org: {"bindings": [bind("roles/owner", "allUsers")]}}
+        states = []
+
+        def patiently(work: Any) -> Any:
+            answer = work()
+            real_log = snap.log
+
+            def stop(*_: Any) -> None:
+                states.append(snap.state(unit))
+                snap.log = real_log  # type: ignore[method-assign]
+                raise Stopped
+
+            snap.log = stop  # type: ignore[method-assign]
+            return answer
+
+        with pytest.raises(Stopped):
+            verify_iam(snap, Hierarchy(snap), cloud, patiently=patiently)
+        assert states == [UnitState.PARTIAL]
+
+
 async def test_one_time_limit_counts_for_the_whole_scan(tmp_path: Path) -> None:
     from demo import ORG, demo_cloud
     from world import FakeClock, direct_call
