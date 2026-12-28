@@ -5,6 +5,7 @@ on:
   pull_request:
   schedule:
     - cron: "17 5 * * 1"
+  workflow_dispatch:  # by hand, and like every week over the whole history
 permissions:
   contents: read
 concurrency:
