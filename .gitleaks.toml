@@ -1,0 +1,15 @@
+# The scanner keeps all of its own rules. This names one false alarm, as narrowly as possible.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+# The field "key" of the invented sample report is a hash of a check and a resource name, which
+# gcpguard uses to compare two scans. Both have to be true: this file, and exactly such a line.
+[[rules.allowlists]]
+description = "Hashes in the invented sample report"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^docs/sample-report/results\.json$''']
+regexes = ['''^\s*"key": "[0-9a-f]{24}",?\s*$''']
