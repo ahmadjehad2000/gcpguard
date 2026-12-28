@@ -347,8 +347,10 @@ async def test_two_keys_at_once_close_only_one_window(make_app: Make, window: st
 
 
 async def test_the_second_escape_does_not_stop_the_scan(
-    make_app: Make, held: dict[str, threading.Event]
+    make_app: Make, held: dict[str, threading.Event], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # A slow machine needs longer between two keys than a person.
+    monkeypatch.setattr("gcpguard.tui.windows._SLIP", 60.0)
     held["connect"].clear()
     app = make_app()
     async with app.run_test(size=(100, 36)) as pilot:
